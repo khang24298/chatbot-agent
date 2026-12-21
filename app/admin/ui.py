@@ -1,0 +1,1529 @@
+"""Self-contained 3-tab Admin Console HTML served at GET /admin (Self-Hosted Docker/SQLite)."""
+
+from __future__ import annotations
+
+_ADMIN_PAGE_HTML = r"""<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Local MCP Support — Admin Console</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --brand: #2563eb;
+    --brand-hover: #1d4ed8;
+    --ok: #16a34a;
+    --ok-bg: #dcfce7;
+    --warn: #d97706;
+    --warn-bg: #fef3c7;
+    --err: #dc2626;
+    --err-bg: #fee2e2;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  header {
+    background: #0f172a;
+    color: #fff;
+    padding: 14px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .auth-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .auth-bar input {
+    background: #1e293b;
+    border: 1px solid #334155;
+    color: #fff;
+    padding: 7px 10px;
+    border-radius: 7px;
+    width: 240px;
+    font-size: 13px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    padding: 7px 12px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { background: #f1f5f9; }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.primary:hover { background: var(--brand-hover); }
+  .btn.danger { background: #fff; border-color: #fecaca; color: var(--err); }
+  .btn.danger:hover { background: var(--err-bg); }
+  .btn.sm { padding: 4px 8px; font-size: 12px; }
+  nav.tabs {
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    display: flex;
+    gap: 4px;
+  }
+  nav.tabs button {
+    border: none;
+    background: none;
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  nav.tabs button.active { color: var(--brand); border-bottom-color: var(--brand); }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.err { background: var(--err-bg); color: var(--err); }
+  .badge.muted { background: #e2e8f0; color: #334155; }
+  main { max-width: 1200px; margin: 18px auto; padding: 0 18px 40px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .between { justify-content: space-between; }
+  .grid { display: grid; gap: 10px; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #334155; }
+  label.field input, label.field select, label.field textarea {
+    font: inherit;
+    font-weight: 400;
+    padding: 7px 9px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+  }
+  label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  .route-card {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 12px;
+    margin-bottom: 10px;
+    background: #fcfdff;
+  }
+  .route-card.disabled { opacity: 0.65; background: #f8fafc; }
+  .route-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .probe-out { font-size: 12px; margin-top: 8px; padding: 7px 10px; border-radius: 6px; background: #f1f5f9; white-space: pre-wrap; }
+  .split { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+  .list-item {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    background: #fff;
+  }
+  .list-item:hover { border-color: #93c5fd; }
+  .list-item.selected { border-color: var(--brand); background: #eff6ff; }
+  .list-item.flagged { border-left: 4px solid var(--err); }
+  .toast {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    background: #0f172a;
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    display: none;
+    max-width: 420px;
+    z-index: 999;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+  }
+  .toast.show { display: block; }
+  .msg-box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .msg-box.user { background: #eff6ff; border-color: #bfdbfe; }
+  .msg-box.assistant { background: #fff; }
+  .msg-box.rated-down { border: 2px solid var(--err); background: #fef2f2; }
+  .msg-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .msg-content { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Local MCP Support — Admin Console <span class="badge muted" style="font-size:11px">Self-Hosted Docker / SQLite</span></h1>
+  <div class="auth-bar">
+    <input id="apiKeyInput" type="password" placeholder="Bearer ADMIN_API_KEY" autocomplete="off" />
+    <button class="btn primary" id="connectBtn">Connect</button>
+    <span id="authStatus" class="badge muted">Disconnected</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="active" data-tab="models">Model Fallback</button>
+  <button data-tab="kb">Knowledge Base Docs</button>
+  <button data-tab="conversations">Conversations <span id="flaggedBadge" class="badge err" style="display:none">0</span></button>
+</nav>
+
+<main>
+  <!-- TAB 1: MODEL FALLBACK -->
+  <section id="tab-models" class="panel active">
+    <div class="card" id="vaultCard">
+      <div class="row between" style="margin-bottom:10px">
+        <div>
+          <strong>API Keys Vault</strong>
+          <div class="muted" style="font-size:12px">Encrypted (AES-256-GCM) in SQLite. Vault keys override container env vars; values are write-only and never returned in plaintext.</div>
+        </div>
+        <button class="btn sm" id="toggleVaultListBtn">Hide Keys</button>
+      </div>
+      <div class="grid grid-3" style="margin-bottom:10px;align-items:end">
+        <label class="field">
+          Key Name (A-Z, 0-9, _)
+          <input id="vaultKeyName" list="vaultKeyNameList" placeholder="e.g. OPENAI_API_KEY or OPENROUTER_API_KEY" autocomplete="off" />
+          <datalist id="vaultKeyNameList"></datalist>
+        </label>
+        <label class="field">
+          Secret Value
+          <div class="row" style="gap:4px">
+            <input id="vaultKeyValue" type="password" placeholder="Paste API key..." autocomplete="new-password" style="flex:1" />
+            <button type="button" class="btn sm" id="toggleVaultValBtn">Show</button>
+          </div>
+        </label>
+        <div class="row" style="padding-bottom:1px">
+          <button type="button" class="btn primary" id="saveVaultKeyBtn">Save Key</button>
+          <button type="button" class="btn" id="clearVaultFormBtn">Clear</button>
+        </div>
+      </div>
+      <div id="vaultKeysWrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="row between" style="margin-bottom:12px">
+        <div class="row">
+          <strong>Ordered Model Fallback Chain</strong>
+          <span id="routingSourceBadge" class="badge muted">-</span>
+        </div>
+        <div class="row">
+          <button class="btn sm" id="presetNimBtn">+ NIM Nemotron VL</button>
+          <button class="btn sm" id="presetGeminiBtn">+ Gemini 2.5 Flash</button>
+          <button class="btn sm" id="presetOpenAiBtn">+ OpenAI GPT-4o-mini</button>
+          <button class="btn sm" id="addRouteBtn">+ Custom Route</button>
+        </div>
+      </div>
+
+      <div class="grid grid-3" style="margin-bottom:12px">
+        <label class="field">
+          Cooldown (seconds, 0 = off)
+          <input id="cooldownInput" type="number" min="0" max="3600" value="60" />
+        </label>
+        <label class="field">
+          Max Retries / Route (0-1)
+          <input id="retriesInput" type="number" min="0" max="1" value="0" />
+        </label>
+        <div class="field">
+          <span>Configured Env / Vault Bindings</span>
+          <div id="keyEnvsList" class="row" style="padding-top:4px"></div>
+        </div>
+      </div>
+
+      <div id="routesContainer"></div>
+
+      <div class="row between" style="margin-top:14px">
+        <div class="row">
+          <button class="btn primary" id="saveModelsBtn">Save Model Config</button>
+          <button class="btn" id="reloadModelsBtn">Reload</button>
+          <button class="btn" id="resetCooldownBtn">Reset All Cooldowns</button>
+        </div>
+        <button class="btn danger" id="revertModelsBtn">Revert to Env Default</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: KNOWLEDGE BASE DOCS + HOT-DATA -->
+  <section id="tab-kb" class="panel">
+    <div class="card" style="padding:10px 14px">
+      <div class="row between">
+        <div class="row">
+          <button class="btn sm primary" id="subTabRagBtn" data-kb-sub="rag">RAG Docs (SQLite Vector Store)</button>
+          <button class="btn sm" id="subTabHotBtn" data-kb-sub="hot">⚡ Hot-Data (Live / No Vector)</button>
+        </div>
+        <span class="muted" style="font-size:12px">Dùng <code>{{hot:tag}}</code> trong RAG Doc để gắn nhanh Hot-Data mà không lưu vào Vector Store.</span>
+      </div>
+    </div>
+
+    <div id="kbSubRag">
+    <div class="card">
+      <div class="row between">
+        <div class="row">
+          <strong>Knowledge Base Documents</strong>
+          <span id="kbMetaSummary" class="muted"></span>
+        </div>
+        <div class="row">
+          <button class="btn sm primary" id="newDocBtn">+ New Doc</button>
+          <label class="btn sm" style="margin:0">
+            Upload .md/.txt
+            <input id="uploadDocInput" type="file" accept=".md,.markdown,.txt" style="display:none" />
+          </label>
+          <button class="btn sm" id="reindexAllBtn">Reindex All Vectors</button>
+          <button class="btn sm" id="syncDriveBtn">Sync Google Drive</button>
+          <button class="btn sm" id="reloadKbBtn">Reload</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="card" style="padding:12px">
+        <div id="kbList"></div>
+      </div>
+      <div class="card">
+        <div class="grid grid-2" style="margin-bottom:10px">
+          <label class="field">
+            Source ID (slug)
+            <input id="docSourceId" placeholder="e.g. admin-troubleshooting-v2" />
+          </label>
+          <label class="field">
+            Document Name
+            <input id="docName" placeholder="e.g. 06-custom-faq.md" />
+          </label>
+          <label class="field">
+            Language
+            <select id="docLang">
+              <option value="bilingual">bilingual</option>
+              <option value="vi">vi</option>
+              <option value="en">en</option>
+            </select>
+          </label>
+          <label class="field">
+            Category
+            <select id="docCategory">
+              <option value="general">general</option>
+              <option value="pricing">pricing</option>
+              <option value="install">install</option>
+              <option value="troubleshooting">troubleshooting</option>
+              <option value="security">security</option>
+              <option value="benchmark">benchmark</option>
+              <option value="faq">faq</option>
+            </select>
+          </label>
+        </div>
+        <div id="docReconstructedNote" class="muted" style="margin-bottom:6px;display:none">
+          Loaded from existing chunks (legacy seed doc). Saving will store the clean raw Markdown.
+        </div>
+        <label class="field" style="margin-bottom:10px">
+          Markdown Content
+          <textarea id="docContent" rows="18" placeholder="# Title&#10;&#10;Write Markdown content here..."></textarea>
+        </label>
+        <div class="row between">
+          <div class="row">
+            <button class="btn primary" id="saveDocBtn">Save &amp; Re-index</button>
+            <span id="docStats" class="muted"></span>
+          </div>
+          <button class="btn danger" id="deleteDocBtn">Delete Doc</button>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <!-- SUB-TAB 2B: HOT-DATA (NON-VECTOR LIVE CONTEXT) -->
+    <div id="kbSubHot" style="display:none">
+      <div class="card">
+        <div class="row between">
+          <div class="row">
+            <strong>⚡ Hot-Data (Non-Vector Live Context)</strong>
+            <span id="hotMetaSummary" class="muted"></span>
+          </div>
+          <div class="row">
+            <button class="btn sm primary" id="newHotBtn">+ Add Hot-Data</button>
+            <button class="btn sm" id="syncAllHotBtn">Sync All Links</button>
+            <button class="btn sm" id="reloadHotBtn">Reload</button>
+          </div>
+        </div>
+        <div id="hotTagFilters" class="row" style="margin-top:8px;flex-wrap:wrap"></div>
+      </div>
+
+      <div class="split">
+        <div class="card" style="padding:12px">
+          <div id="hotList"></div>
+        </div>
+        <div class="card">
+          <div class="grid grid-2" style="margin-bottom:10px">
+            <label class="field">
+              ID (slug)
+              <input id="hotId" placeholder="e.g. pricing-live, changelog" />
+            </label>
+            <label class="field">
+              Display Name
+              <input id="hotName" placeholder="e.g. Bảng giá &amp; Khuyến mãi" />
+            </label>
+            <label class="field">
+              Input Mode
+              <select id="hotInputMode">
+                <option value="url">🔗 Link (Sheet / Excel / CSV / JSON / MD)</option>
+                <option value="file">📄 File Upload (.xlsx / .csv / .json / .md) or Quick Text</option>
+                <option value="webhook">🪝 Webhook Push (Provider Adapter)</option>
+              </select>
+            </label>
+            <label class="field">
+              Tags (comma-separated)
+              <input id="hotTags" placeholder="pricing, promo, changelog" />
+            </label>
+            <label class="field">
+              Inject Mode
+              <select id="hotInjectMode">
+                <option value="always">⚡ always (direct into LLM turn)</option>
+                <option value="keyword">🔑 keyword (inject on keywords)</option>
+                <option value="on-demand">🔧 on-demand (LLM calls get_hot_data)</option>
+              </select>
+            </label>
+            <label class="field">
+              Cache Policy
+              <select id="hotCachePolicy">
+                <option value="versioned">versioned (auto-invalidate on change)</option>
+                <option value="bypass">bypass (always live, skip L0/L1)</option>
+              </select>
+            </label>
+            <label class="field">
+              Language
+              <select id="hotLang">
+                <option value="bilingual">bilingual</option>
+                <option value="vi">vi</option>
+                <option value="en">en</option>
+              </select>
+            </label>
+            <label class="field">
+              Refresh Interval (min, 0 = manual)
+              <input id="hotRefreshMin" type="number" min="0" max="10080" value="15" />
+            </label>
+          </div>
+
+          <div class="grid grid-2" style="margin-bottom:10px">
+            <label class="field">
+              Trigger Keywords (for keyword / bypass)
+              <input id="hotKeywords" placeholder="giá, price, promo, khuyến mãi" />
+            </label>
+            <div class="row" style="align-items:flex-end;gap:12px">
+              <label class="field" style="flex:1">
+                Max Chars
+                <input id="hotMaxChars" type="number" min="200" max="12000" value="4000" />
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;padding-bottom:8px;font-weight:600">
+                <input id="hotEnabled" type="checkbox" checked /> Enabled
+              </label>
+            </div>
+          </div>
+
+          <!-- URL-specific inputs -->
+          <div id="hotUrlSection" style="margin-bottom:10px">
+            <label class="field" style="margin-bottom:8px">
+              Source URL (Google Sheet, .xlsx, .csv, .json, .md, GitHub...)
+              <input id="hotUrl" placeholder="https://docs.google.com/spreadsheets/d/.../edit#gid=0" />
+            </label>
+            <div class="grid grid-2">
+              <label class="field">
+                Sheet Name / JSON Path (optional)
+                <input id="hotSelector" placeholder="Sheet1 hoặc data.pricing" />
+              </label>
+              <div class="row" style="align-items:flex-end;gap:10px">
+                <label style="display:flex;align-items:center;gap:6px;padding-bottom:8px;font-size:13px">
+                  <input id="hotUseSa" type="checkbox" /> Private Sheet (Service Account)
+                </label>
+                <button class="btn sm" id="previewHotUrlBtn" type="button">Read &amp; Preview Link</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- File-specific inputs -->
+          <div id="hotFileSection" style="display:none;margin-bottom:10px">
+            <div class="row" style="margin-bottom:8px">
+              <label class="btn sm" style="margin:0">
+                Choose File (.xlsx, .csv, .json, .md, .txt)
+                <input id="hotFileInput" type="file" accept=".xlsx,.csv,.tsv,.json,.md,.markdown,.txt" style="display:none" />
+              </label>
+              <span id="hotFileNameLabel" class="muted">No file chosen (or edit quick text below)</span>
+            </div>
+          </div>
+
+          <!-- Webhook-specific inputs -->
+          <div id="hotWebhookSection" style="display:none;margin-bottom:10px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px">
+            <div class="grid grid-2" style="margin-bottom:8px">
+              <label class="field">
+                Webhook Adapter
+                <select id="hotWebhookAdapter">
+                  <option value="auto">auto (auto-detect provider)</option>
+                  <option value="generic">generic (raw MD/CSV or JSON)</option>
+                  <option value="google-apps-script">google-apps-script (Sheets push)</option>
+                  <option value="github-release">github-release (auto changelog)</option>
+                </select>
+              </label>
+              <label class="field">
+                Secret Env Binding
+                <select id="hotWebhookSecretEnv">
+                  <option value="HOT_DATA_WEBHOOK_SECRET">HOT_DATA_WEBHOOK_SECRET</option>
+                  <option value="HOT_DATA_WEBHOOK_SECRET_1">HOT_DATA_WEBHOOK_SECRET_1</option>
+                  <option value="HOT_DATA_WEBHOOK_SECRET_2">HOT_DATA_WEBHOOK_SECRET_2</option>
+                  <option value="HOT_DATA_WEBHOOK_SECRET_3">HOT_DATA_WEBHOOK_SECRET_3</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid grid-2" style="margin-bottom:6px">
+              <label class="field">
+                Update Mode
+                <select id="hotUpdateMode">
+                  <option value="replace">replace (pricing tables, full sync)</option>
+                  <option value="prepend">prepend (changelogs, append top)</option>
+                </select>
+              </label>
+              <div class="field">
+                Push Endpoint
+                <input id="hotWebhookUrlDisplay" readonly style="background:#eef2f7;font-family:monospace;font-size:12px" />
+              </div>
+            </div>
+            <div class="muted" style="font-size:12px">
+              Send <code>POST</code> with header <code>X-Webhook-Secret: &lt;secret&gt;</code> or <code>X-HotData-Signature: sha256=&lt;hmac&gt;</code>.
+            </div>
+          </div>
+
+          <label class="field" style="margin-bottom:10px">
+            Cached / Previewed Content (sent directly to LLM — 0 Vector Store)
+            <textarea id="hotContentPreview" rows="10" placeholder="Click 'Read & Preview' for links/files, or type quick Markdown here..."></textarea>
+          </label>
+
+          <div class="row between">
+            <div class="row">
+              <button class="btn primary" id="saveHotBtn">Save &amp; Sync</button>
+              <button class="btn" id="syncOneHotBtn">Sync Now</button>
+              <button class="btn sm" id="copyHotTagBtn">Copy {{hot:id}}</button>
+              <span id="hotStats" class="muted"></span>
+            </div>
+            <button class="btn danger" id="deleteHotBtn">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: CONVERSATIONS & FEEDBACK -->
+  <section id="tab-conversations" class="panel">
+    <div class="card">
+      <div class="row between">
+        <div class="row">
+          <strong>User Conversations</strong>
+          <button class="btn sm" data-conv-filter="flagged">Flagged</button>
+          <button class="btn sm" data-conv-filter="all">All</button>
+          <button class="btn sm" data-conv-filter="open">Open</button>
+          <button class="btn sm" data-conv-filter="resolved">Resolved</button>
+        </div>
+        <div class="row">
+          <span id="notifyStatusBadge" class="badge muted"></span>
+          <button class="btn sm" id="reloadConvBtn">Refresh</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="card" style="padding:12px">
+        <div id="convList"></div>
+      </div>
+      <div class="card" id="convDetailPane">
+        <div class="muted">Select a conversation on the left to inspect transcript and resolve flagged issues.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(function () {
+  const KEY_STORAGE = "lmcp_admin_api_key";
+  let apiKey = sessionStorage.getItem(KEY_STORAGE) || "";
+  let modelsState = { routes: [], cooldownSeconds: 60, maxRetriesPerRoute: 0, availableKeyEnvs: [], health: [] };
+  let kbDocs = [];
+  let selectedDocId = null;
+  let convFilter = "flagged";
+  let selectedSessionId = null;
+
+  const $ = (id) => document.getElementById(id);
+  const apiKeyInput = $("apiKeyInput");
+  const authStatus = $("authStatus");
+  apiKeyInput.value = apiKey;
+
+  function toast(msg, isErr) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.style.background = isErr ? "#991b1b" : "#0f172a";
+    el.classList.add("show");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("show"), 3600);
+  }
+
+  function esc(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  async function api(path, opts = {}) {
+    if (!apiKey) throw new Error("Please enter ADMIN_API_KEY and click Connect.");
+    const headers = Object.assign({ Authorization: "Bearer " + apiKey }, opts.headers || {});
+    if (opts.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+    const res = await fetch(path, Object.assign({}, opts, { headers }));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.detail || "HTTP " + res.status);
+    return data;
+  }
+
+  // Tabs
+  document.querySelectorAll("nav.tabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("section.panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      $("tab-" + btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Tab 1: Model Fallback
+  // ---------------------------------------------------------------------------
+  function renderKeyEnvs() {
+    const wrap = $("keyEnvsList");
+    const keys = modelsState.availableKeyEnvs || [];
+    wrap.innerHTML = keys
+      .map((k) => {
+        const srcTag = k.source === "vault+env" ? " (vault*)" : k.source === "vault" ? " (vault)" : k.source === "env" ? " (env)" : "";
+        return '<span class="badge ' + (k.configured ? "ok" : "muted") + '">' + esc(k.name) + (k.configured ? " ✓" + srcTag : "") + "</span>";
+      })
+      .join("");
+    const dl = $("vaultKeyNameList");
+    if (dl) {
+      dl.innerHTML = keys.map((k) => '<option value="' + esc(k.name) + '"></option>').join("");
+    }
+    renderVaultKeys();
+  }
+
+  function renderVaultKeys() {
+    const wrap = $("vaultKeysWrap");
+    if (!wrap) return;
+    const keys = modelsState.availableKeyEnvs || [];
+    if (!keys.length) {
+      wrap.innerHTML = '<div class="muted">No keys loaded.</div>';
+      return;
+    }
+    wrap.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px">' +
+      keys.map((k) => {
+        const badgeClass = k.source === "vault" || k.source === "vault+env" ? "ok" : k.source === "env" ? "warn" : "muted";
+        const badgeText = k.source === "vault+env" ? "Vault (overrides Env)" : k.source === "vault" ? "Vault" : k.source === "env" ? "Env Var" : "Missing";
+        const canDel = k.source === "vault" || k.source === "vault+env";
+        return '<div class="row between" style="border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;background:#f8fafc">' +
+          '<div style="min-width:0">' +
+            '<div class="row" style="gap:6px"><code style="font-size:12px;font-weight:600">' + esc(k.name) + '</code><span class="badge ' + badgeClass + '">' + badgeText + '</span></div>' +
+            '<div class="muted" style="font-size:11px;margin-top:2px">' + (k.maskedPreview ? esc(k.maskedPreview) : "Not configured") + '</div>' +
+          '</div>' +
+          '<div class="row" style="gap:4px">' +
+            '<button type="button" class="btn sm" data-vact="edit" data-vname="' + esc(k.name) + '">' + (k.configured ? "Edit" : "Set") + '</button>' +
+            (canDel ? '<button type="button" class="btn sm danger" data-vact="del" data-vname="' + esc(k.name) + '">Del</button>' : "") +
+          '</div>' +
+        '</div>';
+      }).join("") +
+    '</div>';
+
+    wrap.querySelectorAll("[data-vact]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const act = btn.dataset.vact;
+        const name = btn.dataset.vname;
+        if (act === "edit") {
+          $("vaultKeyName").value = name;
+          $("vaultKeyValue").value = "";
+          $("vaultKeyValue").focus();
+          $("vaultCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } else if (act === "del") {
+          if (!confirm('Remove "' + name + '" from encrypted SQLite Vault?')) return;
+          try {
+            const res = await api("/api/admin/keys/" + encodeURIComponent(name), { method: "DELETE" });
+            modelsState.availableKeyEnvs = res.keys || [];
+            renderKeyEnvs();
+            renderRoutes();
+            toast('Removed "' + name + '" from Vault.');
+          } catch (err) { toast(err.message, true); }
+        }
+      });
+    });
+  }
+
+  function routeHealthBadges(routeId) {
+    const items = (modelsState.health || []).filter((h) => h.routeId === routeId);
+    if (!items.length) return '<span class="badge muted">No traffic yet</span>';
+    const now = Date.now();
+    return items.map((h) => {
+      const cdMs = h.cooldownUntil ? Date.parse(h.cooldownUntil) - now : 0;
+      if (cdMs > 0) {
+        return '<span class="badge err">' + esc(h.modality) + ": Cooldown " + Math.ceil(cdMs / 1000) + "s (HTTP " + esc(h.lastErrorStatus || "err") + ")</span>";
+      }
+      return '<span class="badge ok">' + esc(h.modality) + ": OK (" + h.totalOk + "/" + (h.totalOk + h.totalFail) + ")</span>";
+    }).join(" ");
+  }
+
+  function renderRoutes() {
+    const container = $("routesContainer");
+    const knownKeys = modelsState.availableKeyEnvs || [];
+    const knownSet = new Set(knownKeys.map((k) => k.name));
+    const extraNames = Array.from(new Set(
+      (modelsState.routes || []).map((r) => r.apiKeyEnv).filter((n) => n && !knownSet.has(n))
+    ));
+    const formatKeyLabel = (k) => {
+      if (k.source === "vault+env") return k.name + " (vault, overrides env)";
+      if (k.source === "vault") return k.name + " (vault)";
+      if (k.source === "env") return k.name + " (env)";
+      return k.name + (k.configured ? " (configured)" : " (missing)");
+    };
+    const envOptions = ['<option value="">(provider default)</option>']
+      .concat(knownKeys.map((k) => '<option value="' + esc(k.name) + '">' + esc(formatKeyLabel(k)) + "</option>"))
+      .concat(extraNames.map((n) => '<option value="' + esc(n) + '">' + esc(n) + " (missing)</option>"))
+      .join("");
+
+    if (!modelsState.routes.length) {
+      container.innerHTML = '<div class="muted">No routes configured yet. Click a preset or + Custom Route.</div>';
+      return;
+    }
+
+    container.innerHTML = modelsState.routes.map((r, idx) => {
+      const roleTag = idx === 0 ? '<span class="badge ok">#1 Primary</span>' : '<span class="badge warn">#' + (idx + 1) + " Fallback</span>";
+      return `
+      <div class="route-card ${r.enabled ? "" : "disabled"}" data-idx="${idx}">
+        <div class="route-head">
+          <div class="row">
+            ${roleTag}
+            <strong>${esc(r.id)}</strong>
+            ${routeHealthBadges(r.id)}
+          </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" data-f="enabled" ${r.enabled ? "checked" : ""} /> Enabled</label>
+            <button class="btn sm" data-act="up" ${idx === 0 ? "disabled" : ""}>↑</button>
+            <button class="btn sm" data-act="down" ${idx === modelsState.routes.length - 1 ? "disabled" : ""}>↓</button>
+            <button class="btn sm" data-act="test-text">Test Text</button>
+            <button class="btn sm" data-act="test-vision">Test Vision</button>
+            <button class="btn sm danger" data-act="del">Delete</button>
+          </div>
+        </div>
+        <div class="grid grid-3">
+          <label class="field">ID <input data-f="id" value="${esc(r.id)}" /></label>
+          <label class="field">Label <input data-f="label" value="${esc(r.label || "")}" /></label>
+          <label class="field">Provider
+            <select data-f="provider">
+              <option value="openai-compatible" ${r.provider === "openai-compatible" ? "selected" : ""}>openai-compatible</option>
+              <option value="gemini" ${r.provider === "gemini" ? "selected" : ""}>gemini</option>
+              <option value="openai" ${r.provider === "openai" ? "selected" : ""}>openai</option>
+            </select>
+          </label>
+          <label class="field">Model ID <input data-f="model" value="${esc(r.model)}" /></label>
+          <label class="field">Base URL (https://...) <input data-f="baseUrl" value="${esc(r.baseUrl || "")}" placeholder="Required for openai-compatible" /></label>
+          <label class="field">API Key Secret
+            <div class="row" style="gap:4px">
+              <select data-f="apiKeyEnv" style="flex:1">${envOptions}</select>
+              <button type="button" class="btn sm" data-act="edit-key" title="Add or edit this API key in Vault">Set Key</button>
+            </div>
+          </label>
+          <label class="field">Wire API
+            <select data-f="wireApi">
+              <option value="chat" ${(r.wireApi || "chat") === "chat" ? "selected" : ""}>chat</option>
+              <option value="responses" ${r.wireApi === "responses" ? "selected" : ""}>responses</option>
+            </select>
+          </label>
+          <label class="field">Timeout (ms) <input type="number" min="3000" max="60000" data-f="timeoutMs" value="${esc(r.timeoutMs || 20000)}" /></label>
+          <div class="row" style="padding-top:16px">
+            <label class="check"><input type="checkbox" data-f="supportsVision" ${r.supportsVision !== false ? "checked" : ""} /> Vision</label>
+            <label class="check"><input type="checkbox" data-f="supportsTools" ${r.supportsTools !== false ? "checked" : ""} /> Tools</label>
+          </div>
+        </div>
+        <div class="probe-out" id="probe-${idx}" style="display:none"></div>
+      </div>`;
+    }).join("");
+
+    container.querySelectorAll(".route-card").forEach((card) => {
+      const idx = Number(card.dataset.idx);
+      const sel = card.querySelector('select[data-f="apiKeyEnv"]');
+      if (sel) sel.value = modelsState.routes[idx].apiKeyEnv || "";
+
+      card.querySelectorAll("[data-f]").forEach((input) => {
+        input.addEventListener("change", () => {
+          const f = input.dataset.f;
+          const r = modelsState.routes[idx];
+          if (input.type === "checkbox") r[f] = input.checked;
+          else if (input.type === "number") r[f] = Number(input.value) || undefined;
+          else r[f] = input.value.trim() || undefined;
+          if (f === "enabled") renderRoutes();
+        });
+      });
+
+      card.querySelectorAll("[data-act]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const act = btn.dataset.act;
+          if (act === "up" && idx > 0) {
+            const tmp = modelsState.routes[idx - 1];
+            modelsState.routes[idx - 1] = modelsState.routes[idx];
+            modelsState.routes[idx] = tmp;
+            renderRoutes();
+          } else if (act === "down" && idx < modelsState.routes.length - 1) {
+            const tmp = modelsState.routes[idx + 1];
+            modelsState.routes[idx + 1] = modelsState.routes[idx];
+            modelsState.routes[idx] = tmp;
+            renderRoutes();
+          } else if (act === "del") {
+            modelsState.routes.splice(idx, 1);
+            renderRoutes();
+          } else if (act === "edit-key") {
+            const r = modelsState.routes[idx];
+            const fallbackName = r.apiKeyEnv || (r.provider === "gemini" ? "GEMINI_API_KEY" : r.provider === "openai" ? "OPENAI_API_KEY" : "LLM_API_KEY");
+            $("vaultKeyName").value = fallbackName;
+            $("vaultKeyValue").value = "";
+            $("vaultKeysWrap").style.display = "block";
+            $("toggleVaultListBtn").textContent = "Hide Keys";
+            $("vaultCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+            $("vaultKeyValue").focus();
+          } else if (act === "test-text" || act === "test-vision") {
+            const out = $("probe-" + idx);
+            out.style.display = "block";
+            out.textContent = "Testing " + (act === "test-vision" ? "vision (1x1 PNG)" : "text") + "...";
+            try {
+              const res = await api("/api/admin/models/test", {
+                method: "POST",
+                body: JSON.stringify({
+                  mode: act === "test-vision" ? "vision" : "text",
+                  route: modelsState.routes[idx],
+                }),
+              });
+              out.textContent = (res.ok ? "OK" : "FAILED") + " (" + res.latencyMs + "ms)" +
+                (res.status ? " HTTP " + res.status : "") +
+                (res.preview ? " — " + res.preview : "") +
+                (res.error ? " — " + res.error : "");
+            } catch (err) {
+              out.textContent = "ERROR: " + err.message;
+            }
+          }
+        });
+      });
+    });
+  }
+
+  async function loadModels() {
+    const data = await api("/api/admin/models");
+    modelsState = {
+      routes: data.config.routes || [],
+      cooldownSeconds: data.config.cooldownSeconds ?? 60,
+      maxRetriesPerRoute: data.config.maxRetriesPerRoute ?? 0,
+      availableKeyEnvs: data.availableKeyEnvs || [],
+      health: data.health || [],
+    };
+    const isDbOverride = data.source === "db" || data.source === "d1";
+    $("routingSourceBadge").textContent = isDbOverride ? "SQLite Override" : "Env Default";
+    $("routingSourceBadge").className = "badge " + (isDbOverride ? "ok" : "muted");
+    $("cooldownInput").value = modelsState.cooldownSeconds;
+    $("retriesInput").value = modelsState.maxRetriesPerRoute;
+    renderKeyEnvs();
+    renderRoutes();
+  }
+
+  function addPreset(route) {
+    let id = route.id;
+    let n = 2;
+    while (modelsState.routes.some((r) => r.id === id)) { id = route.id + "-" + (n++); }
+    modelsState.routes.push(Object.assign({}, route, { id }));
+    renderRoutes();
+  }
+
+  $("presetNimBtn").addEventListener("click", () => addPreset({
+    id: "nim-nemotron", label: "NVIDIA NIM Nemotron VL", provider: "openai-compatible",
+    model: "nvidia/nemotron-3.5-super-vl-120b-a12b", baseUrl: "https://integrate.api.nvidia.com/v1",
+    wireApi: "chat", apiKeyEnv: "LLM_API_KEY", supportsVision: true, supportsTools: true, timeoutMs: 20000, enabled: true
+  }));
+  $("presetGeminiBtn").addEventListener("click", () => addPreset({
+    id: "gemini-flash", label: "Google Gemini 2.5 Flash", provider: "gemini",
+    model: "gemini-2.5-flash", apiKeyEnv: "GEMINI_API_KEY",
+    supportsVision: true, supportsTools: true, timeoutMs: 20000, enabled: true
+  }));
+  $("presetOpenAiBtn").addEventListener("click", () => addPreset({
+    id: "openai-4o-mini", label: "OpenAI GPT-4o-mini", provider: "openai",
+    model: "gpt-4o-mini", wireApi: "chat", apiKeyEnv: "OPENAI_API_KEY",
+    supportsVision: true, supportsTools: true, timeoutMs: 20000, enabled: true
+  }));
+  $("addRouteBtn").addEventListener("click", () => addPreset({
+    id: "custom-route", label: "Custom Route", provider: "openai-compatible",
+    model: "", baseUrl: "https://", wireApi: "chat", apiKeyEnv: "FALLBACK_API_KEY_1",
+    supportsVision: true, supportsTools: true, timeoutMs: 20000, enabled: true
+  }));
+
+  $("toggleVaultListBtn").addEventListener("click", () => {
+    const wrap = $("vaultKeysWrap");
+    const hidden = wrap.style.display === "none";
+    wrap.style.display = hidden ? "block" : "none";
+    $("toggleVaultListBtn").textContent = hidden ? "Hide Keys" : "Show Keys";
+  });
+  $("toggleVaultValBtn").addEventListener("click", () => {
+    const inp = $("vaultKeyValue");
+    const isPw = inp.type === "password";
+    inp.type = isPw ? "text" : "password";
+    $("toggleVaultValBtn").textContent = isPw ? "Hide" : "Show";
+  });
+  $("clearVaultFormBtn").addEventListener("click", () => {
+    $("vaultKeyName").value = "";
+    $("vaultKeyValue").value = "";
+  });
+  $("saveVaultKeyBtn").addEventListener("click", async () => {
+    const name = $("vaultKeyName").value.trim().toUpperCase();
+    const value = $("vaultKeyValue").value.trim();
+    if (!name) return toast("Key Name is required (e.g. OPENAI_API_KEY).", true);
+    if (!value) return toast("Secret Value is required.", true);
+    try {
+      const res = await api("/api/admin/keys/" + encodeURIComponent(name), {
+        method: "PUT",
+        body: JSON.stringify({ value }),
+      });
+      $("vaultKeyName").value = name;
+      $("vaultKeyValue").value = "";
+      modelsState.availableKeyEnvs = res.keys || [];
+      renderKeyEnvs();
+      renderRoutes();
+      toast('Saved API key "' + name + '" (' + (res.key?.maskedPreview || "encrypted") + ").");
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("saveModelsBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/admin/models", {
+        method: "PUT",
+        body: JSON.stringify({
+          cooldownSeconds: Number($("cooldownInput").value) || 0,
+          maxRetriesPerRoute: Number($("retriesInput").value) || 0,
+          routes: modelsState.routes,
+        }),
+      });
+      toast("Saved model config!" + (res.warnings?.length ? " Warnings: " + res.warnings.join("; ") : ""));
+      await loadModels();
+    } catch (err) { toast(err.message, true); }
+  });
+  $("reloadModelsBtn").addEventListener("click", () => loadModels().catch((e) => toast(e.message, true)));
+  $("resetCooldownBtn").addEventListener("click", async () => {
+    try {
+      await api("/api/admin/models/reset-cooldown", { method: "POST", body: JSON.stringify({}) });
+      toast("All route cooldowns cleared.");
+      await loadModels();
+    } catch (err) { toast(err.message, true); }
+  });
+  $("revertModelsBtn").addEventListener("click", async () => {
+    if (!confirm("Revert model routing to .env defaults?")) return;
+    try {
+      await api("/api/admin/models", { method: "DELETE" });
+      toast("Reverted to env defaults.");
+      await loadModels();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Tab 2: Knowledge Base Docs
+  // ---------------------------------------------------------------------------
+  function renderKbList() {
+    const list = $("kbList");
+    if (!kbDocs.length) {
+      list.innerHTML = '<div class="muted">No KB documents found.</div>';
+      return;
+    }
+    list.innerHTML = kbDocs.map((d) => `
+      <div class="list-item ${d.sourceId === selectedDocId ? "selected" : ""}" data-doc-id="${esc(d.sourceId)}">
+        <div class="row between"><strong>${esc(d.name)}</strong><span class="badge muted">${esc(d.chunkCount)} chunks</span></div>
+        <div class="muted">${esc(d.sourceId)} · ${esc(d.lang)} · ${esc(d.category)} · ${esc(d.provider)}</div>
+      </div>`).join("");
+
+    list.querySelectorAll(".list-item").forEach((el) => {
+      el.addEventListener("click", () => loadKbDocDetail(el.dataset.docId));
+    });
+  }
+
+  async function loadKbDocs() {
+    const data = await api("/api/admin/kb/docs");
+    kbDocs = data.docs || [];
+    $("kbMetaSummary").textContent = "kbVersion=" + (data.kbVersion || "-") + " · " + kbDocs.length + " docs";
+    renderKbList();
+  }
+
+  async function loadKbDocDetail(sourceId) {
+    try {
+      const doc = await api("/api/admin/kb/docs/" + encodeURIComponent(sourceId));
+      selectedDocId = doc.sourceId;
+      $("docSourceId").value = doc.sourceId;
+      $("docSourceId").readOnly = true;
+      $("docName").value = doc.name;
+      $("docLang").value = doc.lang;
+      $("docCategory").value = doc.category;
+      $("docContent").value = doc.content;
+      $("docReconstructedNote").style.display = doc.reconstructed ? "block" : "none";
+      $("docStats").textContent = doc.content.length + " chars · " + doc.chunkCount + " chunks";
+      renderKbList();
+    } catch (err) { toast(err.message, true); }
+  }
+
+  $("newDocBtn").addEventListener("click", () => {
+    selectedDocId = null;
+    $("docSourceId").value = "admin-doc-" + Date.now().toString(36);
+    $("docSourceId").readOnly = false;
+    $("docName").value = "";
+    $("docLang").value = "bilingual";
+    $("docCategory").value = "general";
+    $("docContent").value = "";
+    $("docReconstructedNote").style.display = "none";
+    $("docStats").textContent = "New document";
+    renderKbList();
+  });
+
+  $("uploadDocInput").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const slug = file.name.toLowerCase().replace(/\.(md|markdown|txt)$/i, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "uploaded-doc";
+    if (!selectedDocId) {
+      $("docSourceId").value = "admin-" + slug;
+      $("docSourceId").readOnly = false;
+    }
+    if (!$("docName").value.trim()) $("docName").value = file.name;
+    $("docContent").value = text;
+    $("docStats").textContent = text.length + " chars (unsaved)";
+    e.target.value = "";
+  });
+
+  $("saveDocBtn").addEventListener("click", async () => {
+    const sourceId = $("docSourceId").value.trim();
+    if (!sourceId) return toast("Source ID is required.", true);
+    try {
+      const res = await api("/api/admin/kb/docs/" + encodeURIComponent(sourceId), {
+        method: "PUT",
+        body: JSON.stringify({
+          name: $("docName").value.trim(),
+          lang: $("docLang").value,
+          category: $("docCategory").value,
+          content: $("docContent").value,
+        }),
+      });
+      selectedDocId = res.sourceId;
+      $("docSourceId").readOnly = true;
+      $("docReconstructedNote").style.display = "none";
+      toast("Saved & re-indexed " + res.chunkCount + " chunks (kbVersion=" + res.kbVersion + ").");
+      await loadKbDocs();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("deleteDocBtn").addEventListener("click", async () => {
+    const sourceId = $("docSourceId").value.trim();
+    if (!sourceId) return;
+    if (!confirm("Delete KB doc '" + sourceId + "' and remove its vectors?")) return;
+    try {
+      await api("/api/admin/kb/docs/" + encodeURIComponent(sourceId), { method: "DELETE" });
+      selectedDocId = null;
+      $("docSourceId").value = "";
+      $("docSourceId").readOnly = false;
+      $("docName").value = "";
+      $("docContent").value = "";
+      toast("Deleted KB doc.");
+      await loadKbDocs();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("reindexAllBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/admin/kb/reindex", { method: "POST" });
+      toast("Reindexed " + res.indexed + " chunks.");
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("syncDriveBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/admin/kb/sync", { method: "POST", body: JSON.stringify({ force: false }) });
+      toast("Drive sync done (kbVersion=" + (res.kbVersion || "-") + ").");
+      await loadKbDocs();
+    } catch (err) { toast(err.message, true); }
+  });
+  $("reloadKbBtn").addEventListener("click", () => loadKbDocs().catch((e) => toast(e.message, true)));
+
+  // ---------------------------------------------------------------------------
+  // Tab 2B: Hot-Data (Non-Vector Live Context)
+  // ---------------------------------------------------------------------------
+  let hotSources = [];
+  let selectedHotId = null;
+  let activeHotTagFilter = "";
+  let pendingHotFile = null;
+
+  function switchKbSubTab(sub) {
+    $("kbSubRag").style.display = sub === "rag" ? "block" : "none";
+    $("kbSubHot").style.display = sub === "hot" ? "block" : "none";
+    $("subTabRagBtn").classList.toggle("primary", sub === "rag");
+    $("subTabHotBtn").classList.toggle("primary", sub === "hot");
+    if (sub === "hot") loadHotData().catch((e) => toast(e.message, true));
+  }
+  $("subTabRagBtn").addEventListener("click", () => switchKbSubTab("rag"));
+  $("subTabHotBtn").addEventListener("click", () => switchKbSubTab("hot"));
+
+  function updateHotModeSections() {
+    const mode = $("hotInputMode").value;
+    $("hotUrlSection").style.display = mode === "url" ? "block" : "none";
+    $("hotFileSection").style.display = mode === "file" ? "block" : "none";
+    $("hotWebhookSection").style.display = mode === "webhook" ? "block" : "none";
+    const idVal = $("hotId").value.trim() || "<id>";
+    $("hotWebhookUrlDisplay").value = location.origin + "/api/hot-data/webhook/" + encodeURIComponent(idVal);
+  }
+  $("hotInputMode").addEventListener("change", updateHotModeSections);
+  $("hotId").addEventListener("input", updateHotModeSections);
+
+  async function loadHotData() {
+    const data = await api("/api/admin/hot-data");
+    hotSources = data.sources || [];
+    $("hotMetaSummary").textContent =
+      "hotVersion=" + (data.hotVersion || "h0") +
+      " · always=" + (data.activeAlwaysChars || 0) + "/" + (data.maxTotalChars || 8000) + " chars";
+    renderHotTagFilters();
+    renderHotList();
+  }
+
+  function renderHotTagFilters() {
+    const tags = Array.from(new Set(hotSources.flatMap((s) => s.tags || []))).sort();
+    const wrap = $("hotTagFilters");
+    if (tags.length === 0) { wrap.innerHTML = ""; return; }
+    wrap.innerHTML =
+      '<button class="btn sm ' + (activeHotTagFilter === "" ? "primary" : "") + '" data-hot-tag="">All (' + hotSources.length + ')</button>' +
+      tags.map((t) => '<button class="btn sm ' + (activeHotTagFilter === t ? "primary" : "") + '" data-hot-tag="' + esc(t) + '">#' + esc(t) + '</button>').join("");
+    wrap.querySelectorAll("[data-hot-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeHotTagFilter = btn.dataset.hotTag || "";
+        renderHotTagFilters();
+        renderHotList();
+      });
+    });
+  }
+
+  function renderHotList() {
+    const box = $("hotList");
+    const filtered = activeHotTagFilter
+      ? hotSources.filter((s) => (s.tags || []).includes(activeHotTagFilter))
+      : hotSources;
+    if (filtered.length === 0) {
+      box.innerHTML = '<div class="muted">No hot-data sources yet. Click "+ Add Hot-Data" to attach a Google Sheet, Excel/CSV file, or Webhook.</div>';
+      return;
+    }
+    box.innerHTML = filtered.map((s) => {
+      const active = s.id === selectedHotId ? " active" : "";
+      const errBadge = s.lastError ? ' <span class="badge err">ERR</span>' : "";
+      const modeBadge = '<span class="badge ' + (s.enabled ? "ok" : "muted") + '">' + esc(s.injectMode) + '</span>';
+      const tagsHtml = (s.tags || []).map((t) => '<span class="badge muted">#' + esc(t) + '</span>').join(" ");
+      return '<div class="list-item' + active + '" data-hot-id="' + esc(s.id) + '">' +
+        '<div><strong>' + esc(s.name) + '</strong>' + errBadge + '</div>' +
+        '<div class="muted" style="font-size:12px">' + esc(s.id) + ' · ' + esc(s.inputMode) + '/' + esc(s.detectedFormat) + ' · ' + s.cachedChars + ' chars</div>' +
+        '<div style="margin-top:4px">' + modeBadge + ' ' + tagsHtml + '</div>' +
+      '</div>';
+    }).join("");
+    box.querySelectorAll("[data-hot-id]").forEach((el) => {
+      el.addEventListener("click", () => selectHotSource(el.dataset.hotId));
+    });
+  }
+
+  async function selectHotSource(id) {
+    try {
+      const s = await api("/api/admin/hot-data/" + encodeURIComponent(id));
+      selectedHotId = s.id;
+      pendingHotFile = null;
+      $("hotId").value = s.id;
+      $("hotId").readOnly = true;
+      $("hotName").value = s.name;
+      $("hotInputMode").value = s.inputMode;
+      $("hotTags").value = (s.tags || []).join(", ");
+      $("hotInjectMode").value = s.injectMode;
+      $("hotCachePolicy").value = s.cachePolicy;
+      $("hotLang").value = s.lang;
+      $("hotRefreshMin").value = s.refreshIntervalMinutes;
+      $("hotKeywords").value = (s.triggerKeywords || []).join(", ");
+      $("hotMaxChars").value = s.maxChars;
+      $("hotEnabled").checked = Boolean(s.enabled);
+      $("hotUrl").value = (s.sourceConfig && s.sourceConfig.url) || "";
+      $("hotSelector").value = (s.sourceConfig && (s.sourceConfig.sheetName || s.sourceConfig.jsonPath)) || "";
+      $("hotUseSa").checked = Boolean(s.sourceConfig && s.sourceConfig.useServiceAccount);
+      $("hotFileNameLabel").textContent = (s.sourceConfig && s.sourceConfig.fileName) || "No file chosen";
+      $("hotWebhookAdapter").value = (s.sourceConfig && s.sourceConfig.webhookAdapter) || "auto";
+      $("hotWebhookSecretEnv").value = (s.sourceConfig && s.sourceConfig.webhookSecretEnv) || "HOT_DATA_WEBHOOK_SECRET";
+      $("hotUpdateMode").value = (s.sourceConfig && s.sourceConfig.updateMode) || "replace";
+      $("hotContentPreview").value = s.cachedContent || "";
+      $("hotStats").textContent = (s.cachedContent || "").length + " chars · " + s.rowCount + " rows" + (s.lastError ? " · ERR: " + s.lastError : "");
+      updateHotModeSections();
+      renderHotList();
+    } catch (err) { toast(err.message, true); }
+  }
+
+  $("newHotBtn").addEventListener("click", () => {
+    selectedHotId = null;
+    pendingHotFile = null;
+    $("hotId").value = "hot-" + Date.now().toString(36);
+    $("hotId").readOnly = false;
+    $("hotName").value = "";
+    $("hotInputMode").value = "url";
+    $("hotTags").value = "pricing";
+    $("hotInjectMode").value = "always";
+    $("hotCachePolicy").value = "versioned";
+    $("hotLang").value = "bilingual";
+    $("hotRefreshMin").value = "15";
+    $("hotKeywords").value = "";
+    $("hotMaxChars").value = "4000";
+    $("hotEnabled").checked = true;
+    $("hotUrl").value = "";
+    $("hotSelector").value = "";
+    $("hotUseSa").checked = false;
+    $("hotFileNameLabel").textContent = "No file chosen";
+    $("hotContentPreview").value = "";
+    $("hotStats").textContent = "New hot-data source";
+    updateHotModeSections();
+    renderHotList();
+  });
+
+  $("previewHotUrlBtn").addEventListener("click", async () => {
+    const url = $("hotUrl").value.trim();
+    if (!url) return toast("Enter a URL first.", true);
+    try {
+      const sel = $("hotSelector").value.trim();
+      const res = await api("/api/admin/hot-data/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          url,
+          useServiceAccount: $("hotUseSa").checked,
+          sheetName: sel && !sel.includes(".") ? sel : undefined,
+          jsonPath: sel && sel.includes(".") ? sel : undefined,
+          maxChars: Number($("hotMaxChars").value) || 4000,
+        }),
+      });
+      $("hotContentPreview").value = res.previewMarkdown || "";
+      $("hotStats").textContent = "Preview OK: " + res.detectedFormat + " · " + res.rowCount + " rows · " + res.chars + " chars";
+      toast("Read & previewed (" + res.detectedFormat + ").");
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("hotFileInput").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    $("hotFileNameLabel").textContent = file.name + " (" + Math.round(file.size / 1024) + " KB)";
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+    const b64 = btoa(bin);
+    pendingHotFile = { fileName: file.name, contentBase64: b64 };
+    try {
+      const res = await api("/api/admin/hot-data/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          fileName: file.name,
+          contentBase64: b64,
+          maxChars: Number($("hotMaxChars").value) || 4000,
+        }),
+      });
+      $("hotContentPreview").value = res.previewMarkdown || "";
+      if (!$("hotName").value.trim()) $("hotName").value = file.name;
+      $("hotStats").textContent = "Parsed " + res.detectedFormat + " · " + res.rowCount + " rows · " + res.chars + " chars (unsaved)";
+      toast("File parsed (" + res.detectedFormat + "). Click Save to persist.");
+    } catch (err) { toast(err.message, true); }
+    e.target.value = "";
+  });
+
+  $("saveHotBtn").addEventListener("click", async () => {
+    const id = $("hotId").value.trim();
+    if (!id) return toast("Hot-Data ID is required.", true);
+    const mode = $("hotInputMode").value;
+    const sel = $("hotSelector").value.trim();
+    const tags = $("hotTags").value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const triggerKeywords = $("hotKeywords").value.split(",").map((s) => s.trim()).filter(Boolean);
+    const sourceConfig = {};
+    if (mode === "url") {
+      sourceConfig.url = $("hotUrl").value.trim();
+      sourceConfig.useServiceAccount = $("hotUseSa").checked;
+      if (sel) {
+        if (sel.includes(".")) sourceConfig.jsonPath = sel;
+        else sourceConfig.sheetName = sel;
+      }
+    } else if (mode === "webhook") {
+      sourceConfig.webhookEnabled = true;
+      sourceConfig.webhookAdapter = $("hotWebhookAdapter").value;
+      sourceConfig.webhookSecretEnv = $("hotWebhookSecretEnv").value;
+      sourceConfig.updateMode = $("hotUpdateMode").value;
+    } else if (mode === "file" && pendingHotFile) {
+      sourceConfig.fileName = pendingHotFile.fileName;
+    }
+
+    try {
+      const body = {
+        name: $("hotName").value.trim(),
+        inputMode: mode,
+        tags,
+        lang: $("hotLang").value,
+        injectMode: $("hotInjectMode").value,
+        triggerKeywords,
+        cachePolicy: $("hotCachePolicy").value,
+        sourceConfig,
+        maxChars: Number($("hotMaxChars").value) || 4000,
+        refreshIntervalMinutes: Number($("hotRefreshMin").value) || 0,
+        enabled: $("hotEnabled").checked,
+        syncNow: mode === "url",
+      };
+      if (mode === "file" && !pendingHotFile) {
+        body.inlineContent = $("hotContentPreview").value;
+      }
+      const res = await api("/api/admin/hot-data/" + encodeURIComponent(id), {
+        method: "PUT",
+        body: JSON.stringify(body),
+      });
+      if (mode === "file" && pendingHotFile) {
+        await api("/api/admin/hot-data/" + encodeURIComponent(id) + "/upload", {
+          method: "POST",
+          body: JSON.stringify(pendingHotFile),
+        });
+        pendingHotFile = null;
+      }
+      selectedHotId = id;
+      $("hotId").readOnly = true;
+      toast("Saved hot-data (hotVersion=" + (res.hotVersion || "-") + ").");
+      await loadHotData();
+      await selectHotSource(id);
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("syncOneHotBtn").addEventListener("click", async () => {
+    const id = $("hotId").value.trim();
+    if (!id) return;
+    try {
+      const res = await api("/api/admin/hot-data/" + encodeURIComponent(id) + "/sync", { method: "POST" });
+      toast(res.changed ? "Synced & updated (hotVersion=" + res.hotVersion + ")." : "Checked: no changes.");
+      await loadHotData();
+      await selectHotSource(id);
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("syncAllHotBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/admin/hot-data/sync-all", { method: "POST" });
+      toast("Synced " + res.checked + " links (" + res.updated + " updated, " + res.failed + " failed).");
+      await loadHotData();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("copyHotTagBtn").addEventListener("click", async () => {
+    const tags = $("hotTags").value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const ref = tags[0] || $("hotId").value.trim() || "pricing";
+    const snippet = "{{hot:" + ref + "}}";
+    try { await navigator.clipboard.writeText(snippet); toast("Copied " + snippet); }
+    catch { toast("Snippet: " + snippet); }
+  });
+
+  $("deleteHotBtn").addEventListener("click", async () => {
+    const id = $("hotId").value.trim();
+    if (!id) return;
+    if (!confirm("Delete hot-data source '" + id + "'?")) return;
+    try {
+      await api("/api/admin/hot-data/" + encodeURIComponent(id), { method: "DELETE" });
+      selectedHotId = null;
+      $("hotId").value = "";
+      $("hotId").readOnly = false;
+      $("hotContentPreview").value = "";
+      toast("Deleted hot-data source.");
+      await loadHotData();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("reloadHotBtn").addEventListener("click", () => loadHotData().catch((e) => toast(e.message, true)));
+
+  // ---------------------------------------------------------------------------
+  // Tab 3: Conversations & Feedback
+  // ---------------------------------------------------------------------------
+  document.querySelectorAll("[data-conv-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      convFilter = btn.dataset.convFilter;
+      document.querySelectorAll("[data-conv-filter]").forEach((b) => b.classList.toggle("primary", b.dataset.convFilter === convFilter));
+      loadConversations().catch((e) => toast(e.message, true));
+    });
+  });
+
+  async function loadConversations() {
+    const data = await api("/api/admin/conversations?status=" + encodeURIComponent(convFilter) + "&limit=50");
+    const badge = $("flaggedBadge");
+    if (data.flaggedCount > 0) {
+      badge.textContent = String(data.flaggedCount);
+      badge.style.display = "inline-flex";
+    } else {
+      badge.style.display = "none";
+    }
+    const notifyBadge = $("notifyStatusBadge");
+    if (data.emailNotification) {
+      notifyBadge.textContent = data.emailNotification.configured
+        ? "Email alerts: " + data.emailNotification.recipient + " (" + data.emailNotification.channel + ")"
+        : "Email alerts unconfigured (" + data.emailNotification.recipient + ")";
+      notifyBadge.className = "badge " + (data.emailNotification.configured ? "ok" : "warn");
+    }
+
+    const list = $("convList");
+    const items = data.conversations || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="muted">No conversations matching filter "' + esc(convFilter) + '".</div>';
+      return;
+    }
+
+    list.innerHTML = items.map((c) => `
+      <div class="list-item ${c.flagged ? "flagged" : ""} ${c.sessionId === selectedSessionId ? "selected" : ""}" data-sid="${esc(c.sessionId)}">
+        <div class="row between">
+          <strong>${esc(c.sessionId.slice(0, 10))}</strong>
+          <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED 👎" : c.status)}</span>
+        </div>
+        <div style="margin:4px 0;font-size:13px">${esc((c.lastUserMessage || "").slice(0, 90))}</div>
+        <div class="muted">${c.messageCount} msgs · ${esc(c.lang)} · ${esc(c.updatedAt.replace("T", " ").slice(0, 16))}</div>
+      </div>`).join("");
+
+    list.querySelectorAll(".list-item").forEach((el) => {
+      el.addEventListener("click", () => loadConversationDetail(el.dataset.sid));
+    });
+  }
+
+  async function loadConversationDetail(sessionId) {
+    try {
+      const data = await api("/api/admin/conversations/" + encodeURIComponent(sessionId));
+      selectedSessionId = sessionId;
+      const c = data.conversation;
+      const pane = $("convDetailPane");
+      pane.innerHTML = `
+        <div class="row between" style="margin-bottom:10px">
+          <div>
+            <strong>Session <code>${esc(c.sessionId)}</code></strong>
+            <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED" : c.status)}</span>
+            ${c.flagReason ? '<div class="muted" style="color:#dc2626;margin-top:4px">Flag reason: ' + esc(c.flagReason) + "</div>" : ""}
+          </div>
+          <div class="row">
+            <button class="btn sm primary" id="resolveConvBtn">Mark Resolved</button>
+            <button class="btn sm" id="reopenConvBtn">Re-open</button>
+          </div>
+        </div>
+        <div style="max-height:420px;overflow:auto;margin-bottom:12px">
+          ${(data.messages || []).map((m) => `
+            <div class="msg-box ${m.role} ${m.rating === "down" ? "rated-down" : ""}">
+              <div class="msg-meta">
+                <strong>${m.role.toUpperCase()}</strong>
+                <span>${esc(m.createdAt.replace("T", " ").slice(0, 19))}</span>
+                ${m.hasImages ? '<span class="badge muted">' + m.imageCount + " img</span>" : ""}
+                ${m.model ? "<span>" + esc(m.provider || "") + "/" + esc(m.model) + (m.fallbackUsed ? " (fallback)" : "") + "</span>" : ""}
+                ${m.rating ? '<span class="badge ' + (m.rating === "down" ? "err" : "ok") + '">Rated: ' + (m.rating === "down" ? "👎" : "👍") + "</span>" : ""}
+              </div>
+              <div class="msg-content">${esc(m.content)}</div>
+              ${m.feedbackNote ? '<div class="muted" style="color:#b91c1c;margin-top:6px"><strong>User note:</strong> ' + esc(m.feedbackNote) + "</div>" : ""}
+            </div>`).join("")}
+        </div>
+        <label class="field" style="margin-bottom:8px">
+          Admin Notes
+          <textarea id="adminNotesInput" rows="3" placeholder="Internal notes on resolution...">${esc(c.adminNotes || "")}</textarea>
+        </label>
+        <button class="btn sm" id="saveNotesBtn">Save Notes</button>
+      `;
+
+      $("resolveConvBtn").addEventListener("click", async () => {
+        try {
+          await api("/api/admin/conversations/" + encodeURIComponent(sessionId), {
+            method: "PATCH",
+            body: JSON.stringify({ status: "resolved", flagged: false, adminNotes: $("adminNotesInput").value }),
+          });
+          toast("Conversation marked resolved.");
+          await loadConversations();
+          await loadConversationDetail(sessionId);
+        } catch (err) { toast(err.message, true); }
+      });
+      $("reopenConvBtn").addEventListener("click", async () => {
+        try {
+          await api("/api/admin/conversations/" + encodeURIComponent(sessionId), {
+            method: "PATCH",
+            body: JSON.stringify({ status: "open", flagged: false }),
+          });
+          toast("Conversation reopened.");
+          await loadConversations();
+          await loadConversationDetail(sessionId);
+        } catch (err) { toast(err.message, true); }
+      });
+      $("saveNotesBtn").addEventListener("click", async () => {
+        try {
+          await api("/api/admin/conversations/" + encodeURIComponent(sessionId), {
+            method: "PATCH",
+            body: JSON.stringify({ adminNotes: $("adminNotesInput").value }),
+          });
+          toast("Notes saved.");
+        } catch (err) { toast(err.message, true); }
+      });
+    } catch (err) { toast(err.message, true); }
+  }
+
+  $("reloadConvBtn").addEventListener("click", () => loadConversations().catch((e) => toast(e.message, true)));
+
+  async function connectAll() {
+    apiKey = apiKeyInput.value.trim();
+    if (!apiKey) return toast("Enter ADMIN_API_KEY first.", true);
+    sessionStorage.setItem(KEY_STORAGE, apiKey);
+    try {
+      await Promise.all([loadModels(), loadKbDocs(), loadConversations()]);
+      authStatus.textContent = "Connected";
+      authStatus.className = "badge ok";
+      toast("Connected to Admin API.");
+      const hash = location.hash || "";
+      if (hash.startsWith("#conversations/")) {
+        const sid = decodeURIComponent(hash.slice("#conversations/".length));
+        document.querySelector('nav.tabs button[data-tab="conversations"]').click();
+        if (sid) await loadConversationDetail(sid);
+      }
+    } catch (err) {
+      authStatus.textContent = "Auth failed";
+      authStatus.className = "badge err";
+      toast(err.message, true);
+    }
+  }
+
+  $("connectBtn").addEventListener("click", connectAll);
+  apiKeyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") connectAll(); });
+  document.querySelector('[data-conv-filter="flagged"]').classList.add("primary");
+  if (apiKey) connectAll();
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def render_admin_page() -> str:
+    return _ADMIN_PAGE_HTML

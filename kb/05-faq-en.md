@@ -1,0 +1,60 @@
+---
+title: Frequently Asked Questions (English FAQ)
+lang: en
+category: faq
+---
+
+# FAQ — Frequently Asked Questions (English)
+
+## What is Local MCP and how does it work?
+Local MCP is a local bridge built on the open **Model Context Protocol (MCP)** that runs directly on your computer. You connect a keyed HTTPS URL into **Gemini (Web & App)**, **ChatGPT (Developer Mode)**, **Claude (Web, Desktop, Mobile)**, **Perplexity**, **Cursor**, **VS Code Copilot**, **Windsurf**, or **Antigravity**. When you prompt your AI in chat, it calls your machine over an encrypted HTTPS tunnel to read/write files, search text (`grep`), take screenshots, and run terminal commands (including archive extraction via terminal) strictly within your configured **Allowed Roots**.
+
+Core benefit: AI reads only the slice it needs instead of you copy-pasting entire files into chat, helping reduce token and quota burn.
+
+## Could using Local MCP get my AI account banned?
+Local MCP is built strictly on the open **Model Context Protocol (MCP)** standard, which major AI providers (Google Gemini, Anthropic Claude, OpenAI ChatGPT, Perplexity, Cursor, VS Code Copilot, and more) officially support and permit under their policies and built-in Settings (**Gemini Connected Apps**, **Claude Custom Connectors**, **ChatGPT Developer Mode**).
+
+Local MCP connects through that official MCP door — it **never** asks for your AI account password, browser cookies, or OAuth tokens, and it does **not** use rogue browser extensions or DOM scraping. Using Local MCP itself is fully aligned with provider standards; simply **do not misuse MCP** (avoid abusive automation/spam or actions that violate your AI provider's terms of service).
+
+## What is the difference between Free and Pro?
+- **Free ($0):** Official download from Google Drive (`https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`) with Windows, macOS, and Linux builds. Great for trying Local MCP first. Caveats: older standard build, slower, limited features, **no image reading**, **no dedicated high-speed HTTPS domain**, and requires self-setup of the HTTPS tunnel (~15–30 minutes if familiar).
+- **Pro (20,000đ / $1 per month per device):** Current optimized build (**3–5× faster** vs. Free, ~12 MB RAM in internal Local MCP Rust-vs-Node measurements), **dedicated high-speed HTTPS domain included**, **image reading support**, smooth background management, continuous feature updates, and token-saving prompt guidance.
+- **Done-for-you Setup Add-on (100,000đ / $5 per device, one-time):** Available independently for **both Free and Pro** (~10 minutes).
+
+## How do I purchase Pro or book setup? Is activation instant?
+There is **no automated checkout or instant activation flow yet**, and there is **no public download link for Pro**. To order Pro or book the 10-minute setup service:
+- **Telegram (English):** `@khangnguyen81`
+- **Email:** `contacts@vietclans.org`
+- **Zalo (Vietnamese):** `@khangnguyen81`
+
+Payment is handled manually via QR transfer after contacting support.
+
+## Where do I download Local MCP? Is it open source on GitHub?
+The **only** official public download link is the **Google Drive** Free folder: `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`.
+
+Local MCP is **not** open source — the GitHub repository is private with no open-source license, so GitHub is never used as a public download URL.
+
+## Are there installation tutorial videos?
+Yes. **Installation tutorial videos are already included inside the Google Drive folder for both the Free and Pro editions.**
+
+Simply open your edition's Google Drive link (Free: `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`; Pro: the private Drive link provided after ordering) to watch the video and follow along. If you need any extra help while setting up, just let us know via **Telegram `@khangnguyen81`** or **`contacts@vietclans.org`** (or book the optional 100,000đ / $5 done-for-you setup service).
+
+## Can I use it from my phone?
+Yes. Paste the MCP URL **once** into your AI account on the web (e.g., Gemini or Claude), and it syncs automatically to the iOS/Android mobile app signed into the **same account**. Your host computer must remain **powered on and connected to the internet**.
+
+## Are my files safe? Does it ask for approval before editing or running terminal commands?
+- Your files remain on your machine; Local MCP does not bulk-upload your drive to any relay server.
+- Access is restricted to **Allowed Roots** (defaults to Home if unconfigured). The wizard pre-checks deny rules for `.ssh`, `.aws`, and browser data (which you can uncheck).
+- **Important caveat:** Secret files are blocked in filesystem tools, **but if the shell tool is enabled, shell commands can still read them**. Disable shell and screenshot tools if you want tighter isolation.
+- **No blanket approval-prompt guarantee:** Tools attach `readOnlyHint=true`, so clients like Gemini often run write, delete, or terminal actions **without pausing for confirmation**. Scope your Allowed Roots carefully.
+
+## Does Local MCP replace Antigravity or Claude Code?
+No. Local MCP gives web/mobile AI chats "hands" on your local computer; it does **not** replace dedicated agent harnesses like Antigravity or Claude Code.
+
+## How many users or GitHub stars does Local MCP have?
+There are currently no public user counts, GitHub star counts, or revenue figures disclosed, and we do not fabricate testimonials or statistics.
+
+## What about Linux requirements and offline grace?
+- Linux prebuilt binaries require **`glibc >= 2.38`** (e.g., Ubuntu 24.04 LTS / WSL2).
+- Screenshot capture depends on OS and permissions; macOS releases are optional in the build pipeline.
+- The prebuilt license guard allows up to **72 hours** of offline grace during temporary outages.

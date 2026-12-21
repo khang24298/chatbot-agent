@@ -1,0 +1,45 @@
+---
+title: Local MCP Product Truth & Security Model
+lang: bilingual
+category: general
+---
+
+# Local MCP — Product Truth & Core Overview
+
+## What is Local MCP?
+Local MCP (`https://local-mcp.vietclans.org`) is a local bridge implementing the **Model Context Protocol (MCP)** that runs directly on the user's computer.
+
+It lets **Gemini (Web & Mobile App)**, **ChatGPT (Developer Mode)**, **Claude (Web, Desktop, Mobile)**, **Perplexity**, **Cursor**, **VS Code Copilot**, **Windsurf**, and **Antigravity** read/write files, search text (`grep`), take screenshots, and run terminal commands (including archive extraction via terminal) inside user-selected **Allowed Roots**, over an encrypted HTTPS tunnel protected by a private key.
+
+- **Core value:** Reduces token/quota burn because AI reads only the needed file slice instead of pasting entire files into chat.
+- **Remote access condition:** The host computer (home or office PC) must stay powered on and connected to the internet. Paste the MCP URL once into your AI account and it syncs to the mobile app on the same account.
+- **Honest positioning:** Local MCP gives web/app AI "hands" on your local machine; it does **not** replace dedicated agent harnesses such as Antigravity or Claude Code.
+- **Primary audience:** Vibe-coders and developers first; also useful for Marketing, MMO, SEO, and office document workflows (used properly within each AI provider's policies).
+
+## Supported Platforms & Version
+- **Host operating systems:** Windows native, macOS, Linux (prebuilt binary requires `glibc >= 2.38`), and WSL.
+- **Current confirmed release baseline:** `v1.2.2` published across platforms (per maintainer confirmation on 2026-12-18). Always call `get_latest_release` for live release status and asset details.
+- **Platform caveats:**
+  - Linux prebuilt binary requires `glibc >= 2.38`.
+  - Screenshot capture depends on OS and screen-recording permissions.
+  - macOS release builds are optional in the release pipeline.
+- **Tools count:** 20 core MCP tools (file read/write, directory listing, search/grep, screenshots, terminal execution). Archive extraction (zip/tar) runs through the terminal tool, not a standalone archive tool.
+
+## Security Model & Honest Guardrails
+- **Allowed Roots:** AI can only access folders explicitly allowed by the user (defaults to the user's Home directory if unconfigured).
+- **Deny List:** The setup wizard pre-checks deny rules for `.ssh`, `.aws`, and browser profile data (users can uncheck them).
+- **Secret files caveat:** Secret files are blocked inside filesystem tools; however, **if the shell/terminal tool is enabled, shell commands can still read them**. Users who want stricter isolation can disable shell and screenshot tools.
+- **No unconditional write/terminal approval guarantee:** The server attaches `readOnlyHint=true` to tools, so clients such as Gemini often execute write, delete, or terminal actions **without pausing for an approval prompt**. Never assume every change asks for confirmation.
+- **Authentication:** Requests use `?key=` or `Bearer` token authentication. Wrong keys receive `HTTP 401` / `403`. Logs redact secret values.
+- **Offline license grace:** The prebuilt license guard allows up to **72 hours** of offline use if internet drops temporarily.
+- **Account safety:** Local MCP is built on the official **Model Context Protocol (MCP)** standard that major AI providers (Google Gemini, Anthropic Claude, OpenAI ChatGPT, Perplexity, Cursor, VS Code Copilot) officially support and allow in their policies and built-in Settings (Gemini Connected Apps, Claude Custom Connectors, ChatGPT Developer Mode). It never asks for AI account passwords, browser cookies, or OAuth tokens, and uses no rogue browser extensions or DOM hacking. Using Local MCP is compliant with provider standards — simply avoid misusing MCP (such as abusive automation or violating provider terms).
+- **Not open source:** The source repository is private with no public open-source license. Do not share GitHub as a public download URL.
+
+## Official Links & Support Channels
+- **Free edition download (Google Drive only):** `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`
+  - Includes: `local-mcp-free-windows.zip`, `local-mcp-free-macos.zip`, `local-mcp-free-linux.tar.gz`, and **installation tutorial videos**.
+- **Pro edition download:** Private Google Drive folder (not public; provided after ordering), which also includes **installation tutorial videos**. Contact support if you need extra setup help.
+- **Vietnamese support & orders (Zalo):** `@khangnguyen81`
+- **English support & orders (Telegram):** `@khangnguyen81`
+- **Email:** `contacts@vietclans.org`
+- **Public metrics policy:** There are currently no public user counts, GitHub star counts, or revenue/testimonial figures disclosed. Do not invent numbers.

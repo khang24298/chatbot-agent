@@ -1,0 +1,43 @@
+---
+title: Local MCP Pricing, Plans & Ordering
+lang: bilingual
+category: pricing
+---
+
+# Bảng giá & So sánh gói / Pricing & Plans
+
+## 1. Free Plan — 0đ ($0)
+- **Download link (official Google Drive folder):** `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`
+- **Files in Drive folder:** `local-mcp-free-windows.zip`, `local-mcp-free-macos.zip`, `local-mcp-free-linux.tar.gz`, plus **installation tutorial videos** (watch and follow along directly in the Drive folder; message support if you need extra help).
+- **Setup:** Self-install and open your own HTTPS tunnel (~15–30 minutes if comfortable with CLI/tunneling).
+- **Differences vs. Pro:** The Free edition on Google Drive is the older standard build — recommended as a risk-free way to try Local MCP first. It is slower, has more limited features, **does not support image reading**, and **does not include a dedicated high-speed HTTPS domain**.
+
+## 2. Pro Plan — 20.000đ/tháng/máy ($1/month/device)
+- **What's included:**
+  - **Dedicated high-speed HTTPS domain** ready out of the box (no need to buy a domain or configure your own tunnel).
+  - **3–5× faster current build (Pro)** with ultra-light RAM footprint (~12 MB RAM in internal Local MCP Rust-vs-Node measurements).
+  - **Image reading support** and smooth background process management.
+  - **Continuous feature updates** and 1-on-1 prompt tips to reduce AI token burn.
+- **Download link:** The Pro download link is **not public** (private Google Drive link provided after ordering, which also includes **installation tutorial videos** — open the Drive folder to watch and follow along, or message support if you need help). Do not share or look for a public Pro URL.
+- **How to buy Pro (manual QR — no automated checkout yet):**
+  - Vietnamese (`vi`): Message **Zalo `@khangnguyen81`**.
+  - English (`en`): Message **Telegram `@khangnguyen81`** or email **`contacts@vietclans.org`**.
+  - Payment is via **manual QR transfer** after contacting Khang. There is **no automated checkout or instant activation flow yet**.
+
+## 3. Optional Setup Service — 100.000đ/máy một lần ($5/device one-time)
+- **Applies independently to BOTH Free and Pro plans.**
+- **Duration:** ~10 minutes.
+- **What's included:** A–Z installation on Windows/macOS/Linux/WSL, safe Allowed Roots and deny-list configuration, linking Local MCP into your AI account (Gemini/Claude/ChatGPT), and live test verification.
+- **How to book:** Contact **Zalo `@khangnguyen81`** (VI), **Telegram `@khangnguyen81`** (EN), or **`contacts@vietclans.org`**.
+
+## 4. Honest Summary: Free vs. Pro vs. Setup
+| Option | Price | HTTPS Domain | Image Reading | Speed / RAM | Setup |
+| --- | --- | --- | --- | --- | --- |
+| **Free** | 0đ / forever | Self-configured tunnel | No | Standard (slower, older build) | Self-setup (~15–30 min) |
+| **Pro** | 20.000đ / month / device | Dedicated high-speed domain included | Yes | Current optimized build (3–5× faster, ~12 MB RAM internal) | Guided + optional 100k setup |
+| **Setup Add-on** | 100.000đ / device (one-time) | N/A (works with Free or Pro) | N/A | N/A | Done-for-you (~10 min) |
+
+## 5. Discounts & Billing Rules
+- Do **not** promise unannounced discounts, bulk coupons, lifetime deals, or automated billing.
+- No refunds/SLA guarantees beyond what Khang confirms directly on Zalo/Telegram/Email.
+- Pro pricing is per month **per device**.
