@@ -1,29 +1,29 @@
 # Workspace State — local-mcp-support-agent-docker
 
-- **Updated:** 2026-12-21 (Gemini via Khang Desktop Local MCP)
-- **Status:** `COMPLETED & VERIFIED`
-- **Active Goal:** Port `local-mcp-support-agent` (Cloudflare Workers) to standalone Python 3.12 + FastAPI + Docker with 100% API, Widget, Admin UI, and test parity.
-- **Active Plan:** `BM-101` (`docs/DOCKER-PYTHON-PLAN.md`, COMPLETED)
+- **Updated:** 2026-12-22 (Gemini via Khang Desktop Local MCP)
+- **Status:** `COMPLETED — ALL 6 PHASES VERIFIED`
+- **Active Goal:** Port the 15-commit Sales-Quality & Production Hardening update from `local-mcp-support-agent` (`1cffaf0..f75ce2b`) into `local-mcp-support-agent-docker` with 100% API, Admin UI, Widget, and test parity (zero Cloudflare dependency).
+- **Active Plan:** `BM-104` (`docs/SALES-QUALITY-DOCKER-PLAN.md`, APPROVED) & `BM-105` (`docs/SALES-QUALITY-PROMPTS.md`, ACTIVE)
 
 ## Locked Decisions (Active Only)
 - **D-01:** Standalone repo at `/home/khangnt/project/local-mcp-support-agent-docker`; never modify `/home/khangnt/project/local-mcp-support-agent`.
 - **D-02:** Python 3.12 (`uv`) + FastAPI + Uvicorn + SQLite (WAL + FTS5 + NumPy vector store + TTL KV) + APScheduler; 1-container default via Docker Compose, optional Redis profile.
-- **D-03:** 100% test parity: port all 10 Vitest files (90+ cases) from `local-mcp-support-agent/test/` into `tests/test_*.py` and verify live Docker container.
-- **D-04:** Pre-bake local ONNX embedding (`fastembed`, default `intfloat/multilingual-e5-small`, registered via `Xenova/multilingual-e5-small` int8 quantized 384-dim) into Docker image for $0 offline embeddings; keep `openai-compatible` & `gemini` as optional overrides.
+- **D-03:** 100% test parity: mirror all Vitest files from `local-mcp-support-agent/test/` into `tests/test_*.py` and verify live Docker container.
+- **D-04:** Pre-bake local ONNX embedding (`fastembed`, default `intfloat/multilingual-e5-small`) into Docker image for $0 offline embeddings; keep `openai-compatible` & `gemini` as optional overrides.
 - **D-05:** Copy prebuilt `dist/widget.js` into `static/widget.js` (zero Node.js in Docker image).
 
 ## Progress
-- [x] Audited `local-mcp-support-agent` (`1cffaf0`) and finalized `docs/DOCKER-PYTHON-DESIGN.md` & `docs/DOCKER-PYTHON-PLAN.md`.
-- [x] **Phase 1 — Scaffold, Assets & Storage Layer:** `pyproject.toml`, `.gitignore`, `.env.example`, `app/config.py`, `migrations/0001..0004`, `static/widget.js`, `kb/*.md`, `app/storage/{db,kv_store,vector_store}.py`, `tests/conftest.py`, `tests/test_storage.py`.
-- [x] **Phase 2 — Security, Secret Vault & Prompt Stability:** `app/security/middleware.py`, `app/llm/{types,routing_types,secret_vault}.py`, `app/hot_data/types.py`, `app/agent/prompt.py`, plus 1-to-1 tests.
-- [x] **Phase 3 — RAG Pipeline, Cache Layers (L0/L1) & Google Drive Sync:** `app/rag/{chunker,retriever,kb_admin,gdrive_auth,gdrive_sync}.py`, `app/cache/{exact_cache,semantic_cache}.py`, plus 1-to-1 tests.
-- [x] **Phase 4 — Pluggable LLM Adapters, Local ONNX Embeddings & Model Fallback Router:** `app/llm/{openai_compatible,gemini,embeddings,factory,routing_store,fallback_router}.py`, plus `test_llm_adapters.py`.
-- [x] **Phase 5 — Hot-Data v2, 5 Agentic Tools, Agent Loop, Conversations & Alerts:** `app/hot_data/*`, `app/tools/*`, `app/agent/loop.py`, `app/conversations/store.py`, `app/notify/email.py`.
-- [x] **Phase 6 — FastAPI Routes (35 Endpoints), Admin Console UI, Cron & Integration Tests:** `app/routes/*`, `app/admin/ui.py`, `app/main.py`, `scripts/{ingest_kb,sync_assets_from_cf}.py`.
-- [x] **Phase 7 — Dockerization, Pre-Baked ONNX Model & Real Container E2E Verify:** `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `setup.sh`, `README.md`, `docs/SELF-HOST-GUIDE-VI.md`. Verified: `ruff check` (0 errors), `ruff format --check` (69/69), `pytest` (104/104 passed), `docker build` (788MB disk / 219MB content, zero Node.js, non-root `appuser`), live container smoke tests (all 200 OK) + real ONNX `ingest_kb.py` (6 files, 22 chunks, 22 vectors, `kbVersion=6e066fa3d011`).
+- [x] Initial Python + FastAPI + Docker port (Phases 1–7, base commit `4556d29` mirroring CF `1cffaf0`, 104/104 pytest passing).
+- [x] Audited `local-mcp-support-agent` diff `1cffaf0..f75ce2b` (15 commits), approved `docs/SALES-QUALITY-DOCKER-PLAN.md`, and generated 6 per-phase execution prompts at `docs/SALES-QUALITY-PROMPTS.md`.
+- [x] **Phase 1:** Migration `0005`, assets sync (`widget.js` + `kb/*.md`), `app/rag/vietnamese.py`, anti-poisoning cache & feedback purge (`ruff` + 114/114 `pytest` passing).
+- [x] **Phase 2:** `app/agent/product_facts.py`, Persona Studio (`app/persona/*`), `prompt.py` cache stability, `build_handoff_card`, `get_latest_release` fallback, `resolve_cache_key` (`ruff` + 123/123 `pytest` passing).
+- [x] **Phase 3:** Decision Router (`heuristic` + `typesafe-jev`), tiered routing, transient retry & `stream()` in `FallbackRouter` (`ruff` + 137/137 `pytest` passing).
+- [x] **Phase 4:** Async Lead Memory, Golden Q&A flywheel (`golden_qa` vector namespace), Handoff Guard & Owner Lead Alert, `agent/loop.py` integration & streaming (`ruff` + 152/152 `pytest` passing).
+- [x] **Phase 5:** 9 Admin API endpoints (`app/routes/admin_sales.py`), `POST /api/chat?stream=1` SSE + `BackgroundTasks`, Admin UI 4-tab upgrade (`app/admin/ui.py`), `tests/eval-sales-vi.json` & HTTP/SSE pytest suites (`ruff` + `ruff format` + 159/159 `pytest` passing).
+- [x] **Phase 6:** `.env.example`, `README.md`, `docs/SELF-HOST-GUIDE-VI.md` updated; `ruff` + `ruff format` + 159/159 `pytest` passing; Docker image built (`789MB`, `appuser`, zero Node.js) and live container E2E smoke test passed.
 
 ## Blockers
 - None.
 
 ## Next Action
-All 7 phases are `COMPLETED & VERIFIED`. Ready for initial `git commit` or customer deployment via `./setup.sh`.
+Ready for deployment or next feature cycle.

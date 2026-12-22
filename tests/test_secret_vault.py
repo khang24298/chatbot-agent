@@ -81,20 +81,22 @@ class TestSecretVaultStoreAndPrecedence:
         assert raw_row is not None
         assert override_secret not in str(raw_row["value"])
 
-        # Add custom key OPENROUTER_API_KEY
-        or_secret = "sk-or-v1-custom-secret-5555"
-        custom_status = await upsert_vault_api_key(db, config, "OPENROUTER_API_KEY", or_secret)
+        # Add custom key CUSTOM_PROVIDER_API_KEY
+        custom_secret = "sk-custom-v1-secret-5555"
+        custom_status = await upsert_vault_api_key(
+            db, config, "CUSTOM_PROVIDER_API_KEY", custom_secret
+        )
         assert custom_status.source == "vault"
         assert custom_status.builtin is False
 
         vault_map = await load_vault_key_map(db, config, bypass_cache=True)
         assert vault_map["LLM_API_KEY"] == override_secret
-        assert vault_map["OPENROUTER_API_KEY"] == or_secret
+        assert vault_map["CUSTOM_PROVIDER_API_KEY"] == custom_secret
 
         # Precedence check: vault > env
         effective = await resolve_effective_api_keys(db, config, bypass_cache=True)
         assert effective["LLM_API_KEY"] == override_secret
-        assert effective["OPENROUTER_API_KEY"] == or_secret
+        assert effective["CUSTOM_PROVIDER_API_KEY"] == custom_secret
 
         # Delete override -> falls back to env
         del_res = await delete_vault_api_key(db, config, "LLM_API_KEY")
@@ -104,13 +106,13 @@ class TestSecretVaultStoreAndPrecedence:
 
         effective_after = await resolve_effective_api_keys(db, config, bypass_cache=True)
         assert effective_after["LLM_API_KEY"] == "nvapi-env-secret-123456"
-        assert effective_after["OPENROUTER_API_KEY"] == or_secret
+        assert effective_after["CUSTOM_PROVIDER_API_KEY"] == custom_secret
 
         statuses = await list_api_key_statuses(db, config)
         llm_entry = next(k for k in statuses if k.name == "LLM_API_KEY")
-        or_entry = next(k for k in statuses if k.name == "OPENROUTER_API_KEY")
+        custom_entry = next(k for k in statuses if k.name == "CUSTOM_PROVIDER_API_KEY")
         assert llm_entry.source == "env"
-        assert or_entry.source == "vault"
+        assert custom_entry.source == "vault"
 
     async def test_fails_closed_when_no_master_secret_is_configured(self, db: Database) -> None:
         config = make_test_config(

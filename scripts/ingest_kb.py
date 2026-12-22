@@ -15,13 +15,18 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.config import load_config
-from app.llm.embeddings import create_embedding_adapter
-from app.rag.chunker import ChunkOptions, chunk_markdown_document, parse_document_metadata
-from app.rag.kb_admin import recompute_and_bump_kb_version, upsert_kb_doc
-from app.storage.db import Database
-from app.storage.kv_store import KVStore, RedisKVStore, SQLiteKVStore
-from app.storage.vector_store import SQLiteNumpyVectorStore
+from app.config import load_config  # noqa: E402
+from app.llm.embeddings import create_embedding_adapter  # noqa: E402
+from app.rag.chunker import (  # noqa: E402
+    ChunkOptions,
+    chunk_markdown_document,
+    parse_document_metadata,
+)
+from app.rag.kb_admin import recompute_and_bump_kb_version, upsert_kb_doc  # noqa: E402
+from app.rag.vietnamese import fold_vietnamese  # noqa: E402
+from app.storage.db import Database  # noqa: E402
+from app.storage.kv_store import KVStore, RedisKVStore, SQLiteKVStore  # noqa: E402
+from app.storage.vector_store import SQLiteNumpyVectorStore  # noqa: E402
 
 
 async def ingest_directory(kb_dir: Path, *, skip_embed: bool = False) -> None:
@@ -38,7 +43,9 @@ async def ingest_directory(kb_dir: Path, *, skip_embed: bool = False) -> None:
 
     try:
         md_files = sorted(
-            p for p in kb_dir.iterdir() if p.is_file() and p.suffix.lower() in (".md", ".markdown", ".txt")
+            p
+            for p in kb_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in (".md", ".markdown", ".txt")
         )
         if not md_files:
             print(f"No Markdown files found in {kb_dir}")
@@ -90,8 +97,8 @@ async def ingest_directory(kb_dir: Path, *, skip_embed: bool = False) -> None:
                     await db.executemany(
                         """
                         INSERT INTO kb_chunks
-                          (id, source_id, doc_id, lang, category, title, content, content_hash, token_count, kb_version)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          (id, source_id, doc_id, lang, category, title, content, title_folded, content_folded, content_hash, token_count, kb_version)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         [
                             (
@@ -102,6 +109,8 @@ async def ingest_directory(kb_dir: Path, *, skip_embed: bool = False) -> None:
                                 ch.category,
                                 ch.title,
                                 ch.content,
+                                fold_vietnamese(ch.title),
+                                fold_vietnamese(ch.content),
                                 ch.content_hash,
                                 ch.token_count,
                                 "seed",
@@ -113,7 +122,9 @@ async def ingest_directory(kb_dir: Path, *, skip_embed: bool = False) -> None:
                 total_chunks += len(chunked.chunks)
                 print(f"[FTS-only] {path.name} -> {len(chunked.chunks)} chunks")
             kb_version = await recompute_and_bump_kb_version(db, kv)
-            print(f"Done (skip-embed). {len(md_files)} files, {total_chunks} chunks, kbVersion={kb_version}")
+            print(
+                f"Done (skip-embed). {len(md_files)} files, {total_chunks} chunks, kbVersion={kb_version}"
+            )
             return
 
         embeddings = create_embedding_adapter(config)
@@ -147,8 +158,12 @@ async def ingest_directory(kb_dir: Path, *, skip_embed: bool = False) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Ingest local Markdown KB files into SQLite + Vector Store.")
-    parser.add_argument("--kb-dir", type=Path, default=ROOT / "kb", help="Directory containing .md KB files")
+    parser = argparse.ArgumentParser(
+        description="Ingest local Markdown KB files into SQLite + Vector Store."
+    )
+    parser.add_argument(
+        "--kb-dir", type=Path, default=ROOT / "kb", help="Directory containing .md KB files"
+    )
     parser.add_argument(
         "--skip-embed",
         action="store_true",

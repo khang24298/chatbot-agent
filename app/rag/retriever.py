@@ -5,14 +5,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-import re
-import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from app.llm.types import EmbeddingAdapter, RetrievedChunk
 from app.rag.chunker import KbCategory, KbLang
+from app.rag.vietnamese import build_vietnamese_fts_query
 from app.storage.db import Database
 from app.storage.vector_store import VectorStore
 
@@ -23,42 +22,6 @@ DEFAULT_RRF_K = 60
 DEFAULT_CANDIDATE_LIMIT = 10
 DEFAULT_TOP_K = 4
 DEFAULT_MAX_CONTEXT_TOKENS = 1200
-
-_FTS_STOPWORDS: frozenset[str] = frozenset(
-    {
-        "the",
-        "and",
-        "for",
-        "with",
-        "that",
-        "this",
-        "are",
-        "was",
-        "can",
-        "how",
-        "what",
-        "when",
-        "where",
-        "which",
-        "from",
-        "into",
-        "does",
-        "your",
-        "you",
-        "cua",
-        "cho",
-        "voi",
-        "nhu",
-        "la",
-        "va",
-        "co",
-        "khong",
-        "duoc",
-        "trong",
-    }
-)
-
-_TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 
 
 @dataclass(slots=True)
@@ -78,29 +41,7 @@ class HybridSearchResult:
 
 def build_fts_query(raw_query: str) -> str:
     """Convert raw user query into a safe SQLite FTS5 MATCH OR-expression over quoted tokens."""
-    normalized = unicodedata.normalize("NFC", raw_query).strip()
-    if not normalized:
-        return ""
-
-    raw_tokens = _TOKEN_RE.findall(normalized)
-    seen: set[str] = set()
-    kept: list[str] = []
-
-    for token in raw_tokens:
-        lower = token.lower()
-        if len(lower) < 2 and not lower.isdigit():
-            continue
-        if lower in seen:
-            continue
-        seen.add(lower)
-        kept.append(token)
-
-    filtered = [t for t in kept if t.lower() not in _FTS_STOPWORDS]
-    final_tokens = (filtered if filtered else kept)[:12]
-    if not final_tokens:
-        return ""
-
-    return " OR ".join(f'"{t.replace(chr(34), chr(34) * 2)}"' for t in final_tokens)
+    return build_vietnamese_fts_query(raw_query)
 
 
 def rrf_fuse(
@@ -216,7 +157,7 @@ async def _run_fts_search(
           c.title,
           c.content,
           c.token_count,
-          bm25(kb_chunks_fts, 2.0, 1.0) AS rank
+          bm25(kb_chunks_fts, 2.0, 1.0, 2.0, 1.0) AS rank
         FROM kb_chunks_fts
         INNER JOIN kb_chunks c ON c.rowid = kb_chunks_fts.rowid
         WHERE {" AND ".join(conditions)}

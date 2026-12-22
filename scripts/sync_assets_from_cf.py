@@ -44,7 +44,9 @@ def sync_assets(cf_repo: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sync static/widget.js and kb/*.md from CF reference repo.")
+    parser = argparse.ArgumentParser(
+        description="Sync static/widget.js and kb/*.md from CF reference repo."
+    )
     parser.add_argument("--cf-repo", type=Path, default=DEFAULT_CF_REPO)
     args = parser.parse_args()
     sync_assets(args.cf_repo)

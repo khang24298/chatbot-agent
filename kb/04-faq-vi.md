@@ -41,7 +41,7 @@ Bạn chỉ cần truy cập vào link Drive tương ứng (bản Free: `https:/
 - File gốc nằm trên máy bạn, không upload cả ổ cứng lên server trung gian.
 - Local MCP chỉ mở **Allowed Roots** bạn chọn (mặc định là thư mục Home nếu chưa cấu hình). Wizard có tick sẵn chặn `.ssh`, `.aws`, dữ liệu trình duyệt (bạn có thể bỏ tick).
 - **Lưu ý bảo mật quan trọng:** File secret bị chặn ở các tool file, nhưng **nếu bạn bật tool shell/terminal thì lệnh shell vẫn có thể đọc được**. Nếu không cần shell hoặc chụp màn hình, bạn có thể tắt bớt tool đó.
-- **Không hứa hỏi duyệt mọi lệnh:** Server gắn `readOnlyHint=true` cho các tool, nên những client như Gemini thường chạy lệnh ghi, xóa hoặc terminal **mà không dừng lại hỏi duyệt**. Hãy chọn Allowed Roots thật cẩn thận.
+- **Có hỏi duyệt trước khi sửa, xóa file hoặc chạy lệnh terminal:** Local MCP **luôn dừng lại chờ bạn bấm duyệt** trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal. Bạn vẫn nên đọc kỹ từng yêu cầu trước khi bấm, chỉ mở thư mục cần dùng và sao lưu file quan trọng.
 
 ## Local MCP có thay thế được Antigravity hay Claude Code không?
 Không. Local MCP giúp AI web/app (Gemini, ChatGPT, Claude...) có "tay chân" để thao tác file trên máy bạn, rất tiện khi đi xa hoặc muốn tận dụng gói chat web đang trả tiền. Nó **không** thay thế các agent harness chuyên dụng như Antigravity hay Claude Code.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -10,8 +11,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.cache.exact_cache import delete_exact_cache, get_active_kb_version
+from app.cache.semantic_cache import purge_semantic_cache_by_query
+from app.hot_data.store import compose_cache_version, get_active_hot_version
 from app.llm.types import SupportLang
 from app.storage.db import Database
+from app.storage.kv_store import KVStore
+from app.storage.vector_store import VectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +85,12 @@ class FeedbackOutcome:
     provider: str | None = None
 
 
+@dataclass(slots=True)
+class CachePurgeResult:
+    exact_key: str
+    semantic_deleted_ids: list[str]
+
+
 async def record_conversation_turn(
     db: Database,
     *,
@@ -95,6 +107,11 @@ async def record_conversation_turn(
     fallback_used: bool = False,
     sources: list[str] | None = None,
     tools_used: list[str] | None = None,
+    decision_json: str | None = None,
+    tier_used: str | None = None,
+    est_cost_usd: float | None = None,
+    sales_stage: str | None = None,
+    lead_state_json: str | None = None,
     now: datetime | None = None,
 ) -> None:
     current = now if now is not None else datetime.now(UTC)
@@ -106,16 +123,28 @@ async def record_conversation_turn(
         await db.execute(
             """INSERT INTO conversations
                  (session_id, lang, status, flagged, message_count, last_user_message,
-                  last_model, last_provider, created_at, updated_at)
-               VALUES (?, ?, 'open', 0, 2, ?, ?, ?, ?, ?)
+                  last_model, last_provider, created_at, updated_at, sales_stage, lead_state_json)
+               VALUES (?, ?, 'open', 0, 2, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(session_id) DO UPDATE SET
                  lang = excluded.lang,
                  message_count = message_count + 2,
                  last_user_message = excluded.last_user_message,
                  last_model = COALESCE(excluded.last_model, conversations.last_model),
                  last_provider = COALESCE(excluded.last_provider, conversations.last_provider),
+                 sales_stage = COALESCE(excluded.sales_stage, conversations.sales_stage),
+                 lead_state_json = COALESCE(excluded.lead_state_json, conversations.lead_state_json),
                  updated_at = excluded.updated_at""",
-            (session_id, lang, preview, model, provider, user_iso, assistant_iso),
+            (
+                session_id,
+                lang,
+                preview,
+                model,
+                provider,
+                user_iso,
+                assistant_iso,
+                sales_stage,
+                lead_state_json,
+            ),
         )
 
         await db.execute(
@@ -135,8 +164,9 @@ async def record_conversation_turn(
         await db.execute(
             """INSERT OR IGNORE INTO conversation_messages
                  (id, session_id, role, content, has_images, image_count, layer, provider, model,
-                  fallback_used, sources_json, tools_used_json, created_at)
-               VALUES (?, ?, 'assistant', ?, 0, 0, ?, ?, ?, ?, ?, ?, ?)""",
+                  fallback_used, sources_json, tools_used_json, created_at,
+                  decision_json, tier_used, est_cost_usd)
+               VALUES (?, ?, 'assistant', ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 assistant_message_id,
                 session_id,
@@ -148,8 +178,12 @@ async def record_conversation_turn(
                 json.dumps(sources or [], ensure_ascii=False),
                 json.dumps(tools_used or [], ensure_ascii=False),
                 assistant_iso,
+                decision_json,
+                tier_used,
+                est_cost_usd,
             ),
         )
+        await db.commit()
     except Exception as exc:  # noqa: BLE001
         logger.warning("conversations: failed to record turn: %s", exc)
 
@@ -256,9 +290,55 @@ async def mark_conversation_notified(
         await db.execute(
             "UPDATE conversations SET notified_at = ? WHERE session_id = ?",
             (iso, session_id),
+            commit=True,
         )
     except Exception:  # noqa: BLE001
         pass
+
+
+async def purge_caches_on_negative_feedback(
+    db: Database,
+    kv: KVStore,
+    vector_store: VectorStore,
+    *,
+    lang: SupportLang,
+    user_question: str,
+) -> CachePurgeResult:
+    """Auto-purge L0 Exact Cache (KV) and L1 Semantic Cache (SQLite + VectorStore) on thumbs-down."""
+    question = user_question.strip()
+    if not question:
+        return CachePurgeResult(exact_key="", semantic_deleted_ids=[])
+
+    kb_version = await get_active_kb_version(kv, db)
+    hot_version = await get_active_hot_version(kv, db)
+    cache_version = compose_cache_version(kb_version, hot_version)
+
+    async def _purge_exact() -> str:
+        try:
+            res = await delete_exact_cache(
+                kv,
+                kb_version=cache_version,
+                lang=lang,
+                query=question,
+            )
+            return res.key
+        except Exception:  # noqa: BLE001
+            return ""
+
+    async def _purge_semantic() -> list[str]:
+        try:
+            return await purge_semantic_cache_by_query(
+                db,
+                vector_store,
+                kb_version=cache_version,
+                lang=lang,
+                query=question,
+            )
+        except Exception:  # noqa: BLE001
+            return []
+
+    exact_key, sem_ids = await asyncio.gather(_purge_exact(), _purge_semantic())
+    return CachePurgeResult(exact_key=exact_key, semantic_deleted_ids=sem_ids)
 
 
 def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -266,6 +346,15 @@ def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
     status = raw_status if raw_status in ("flagged", "resolved") else "open"
     raw_rating = row.get("last_rating")
     last_rating = raw_rating if raw_rating in ("up", "down") else None
+    lead_state: dict[str, Any] | None = None
+    raw_lead = row.get("lead_state_json")
+    if isinstance(raw_lead, str) and raw_lead.strip():
+        try:
+            parsed_lead = json.loads(raw_lead)
+            if isinstance(parsed_lead, dict):
+                lead_state = parsed_lead
+        except Exception:  # noqa: BLE001
+            lead_state = None
     return {
         "sessionId": row["session_id"],
         "lang": row["lang"],
@@ -277,6 +366,8 @@ def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
         "lastUserMessage": row.get("last_user_message"),
         "lastModel": row.get("last_model"),
         "lastProvider": row.get("last_provider"),
+        "salesStage": row.get("sales_stage"),
+        "leadState": lead_state,
         "adminNotes": row.get("admin_notes"),
         "notifiedAt": row.get("notified_at"),
         "createdAt": row["created_at"],
@@ -309,8 +400,8 @@ async def list_conversations_for_admin(
     )
     rows = await db.fetchall(
         f"""SELECT session_id, lang, status, flagged, flag_reason, last_rating, message_count,
-                   last_user_message, last_model, last_provider, admin_notes, notified_at,
-                   created_at, updated_at
+                   last_user_message, last_model, last_provider, sales_stage, lead_state_json,
+                   admin_notes, notified_at, created_at, updated_at
             FROM conversations
             {where}
             ORDER BY flagged DESC, updated_at DESC
@@ -331,8 +422,8 @@ async def get_conversation_detail_for_admin(
 ) -> dict[str, Any] | None:
     conv_row = await db.fetchone(
         """SELECT session_id, lang, status, flagged, flag_reason, last_rating, message_count,
-                  last_user_message, last_model, last_provider, admin_notes, notified_at,
-                  created_at, updated_at
+                  last_user_message, last_model, last_provider, sales_stage, lead_state_json,
+                  admin_notes, notified_at, created_at, updated_at
            FROM conversations
            WHERE session_id = ?""",
         (session_id,),
@@ -342,8 +433,8 @@ async def get_conversation_detail_for_admin(
 
     msg_rows = await db.fetchall(
         """SELECT id, session_id, role, content, has_images, image_count, layer, provider, model,
-                  fallback_used, sources_json, tools_used_json, rating, feedback_note, rated_at,
-                  created_at
+                  fallback_used, sources_json, tools_used_json, decision_json, tier_used,
+                  est_cost_usd, rating, feedback_note, rated_at, created_at
            FROM conversation_messages
            WHERE session_id = ?
            ORDER BY created_at ASC""",
@@ -360,7 +451,16 @@ async def get_conversation_detail_for_admin(
             tools_used = json.loads(m["tools_used_json"]) if m.get("tools_used_json") else []
         except Exception:  # noqa: BLE001
             tools_used = []
+        decision_obj: dict[str, Any] | None = None
+        if m.get("decision_json"):
+            try:
+                parsed_dec = json.loads(m["decision_json"])
+                if isinstance(parsed_dec, dict):
+                    decision_obj = parsed_dec
+            except Exception:  # noqa: BLE001
+                decision_obj = None
         raw_rating = m.get("rating")
+        est_cost = m.get("est_cost_usd")
         messages.append(
             {
                 "id": m["id"],
@@ -375,6 +475,9 @@ async def get_conversation_detail_for_admin(
                 "fallbackUsed": bool(m.get("fallback_used")),
                 "sources": sources if isinstance(sources, list) else [],
                 "toolsUsed": tools_used if isinstance(tools_used, list) else [],
+                "decision": decision_obj,
+                "tierUsed": m.get("tier_used"),
+                "estCostUsd": float(est_cost) if est_cost is not None else None,
                 "rating": raw_rating if raw_rating in ("up", "down") else None,
                 "feedbackNote": m.get("feedback_note"),
                 "ratedAt": m.get("rated_at"),

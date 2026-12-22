@@ -16,11 +16,14 @@ from app.config import OpenAIWireApi
 from app.llm.types import ProviderKind
 
 RouteModality = Literal["text", "vision"]
+RouteTier = Literal["fast", "closer", "any"]
 
 ALLOWED_API_KEY_ENVS: tuple[str, ...] = (
     "LLM_API_KEY",
     "GEMINI_API_KEY",
     "OPENAI_API_KEY",
+    "TYPESAFE_API_KEY",
+    "OPENROUTER_API_KEY",
     "FALLBACK_API_KEY_1",
     "FALLBACK_API_KEY_2",
     "FALLBACK_API_KEY_3",
@@ -149,6 +152,12 @@ class ModelRouteConfig(BaseModel):
     supports_tools: bool = Field(default=True, alias="supportsTools")
     max_tokens: int | None = Field(default=None, ge=128, le=16384, alias="maxTokens")
     timeout_ms: int | None = Field(default=None, ge=3000, le=60000, alias="timeoutMs")
+    tier: RouteTier | None = None
+    cache_eligible: bool | None = Field(default=None, alias="cacheEligible")
+    cost_input_per_1m: float | None = Field(default=None, ge=0.0, le=1000.0, alias="costInputPer1M")
+    cost_output_per_1m: float | None = Field(
+        default=None, ge=0.0, le=1000.0, alias="costOutputPer1M"
+    )
     enabled: bool = True
 
     @field_validator("id")
@@ -229,6 +238,14 @@ class ModelRouteConfig(BaseModel):
             out["maxTokens"] = self.max_tokens
         if self.timeout_ms is not None:
             out["timeoutMs"] = self.timeout_ms
+        if self.tier is not None:
+            out["tier"] = self.tier
+        if self.cache_eligible is not None:
+            out["cacheEligible"] = self.cache_eligible
+        if self.cost_input_per_1m is not None:
+            out["costInputPer1M"] = self.cost_input_per_1m
+        if self.cost_output_per_1m is not None:
+            out["costOutputPer1M"] = self.cost_output_per_1m
         return out
 
 
@@ -343,12 +360,25 @@ class RoutingMeta:
     model: str
     fallback_used: bool
     attempts: list[RouteAttempt] = field(default_factory=list)
+    tier: RouteTier | None = None
+    cache_eligible: bool | None = None
+    cost_input_per_1m: float | None = None
+    cost_output_per_1m: float | None = None
 
     def to_api_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "routeId": self.route_id,
             "provider": self.provider,
             "model": self.model,
             "fallbackUsed": self.fallback_used,
             "attempts": [a.to_api_dict() for a in self.attempts],
         }
+        if self.tier is not None:
+            out["tier"] = self.tier
+        if self.cache_eligible is not None:
+            out["cacheEligible"] = self.cache_eligible
+        if self.cost_input_per_1m is not None:
+            out["costInputPer1M"] = self.cost_input_per_1m
+        if self.cost_output_per_1m is not None:
+            out["costOutputPer1M"] = self.cost_output_per_1m
+        return out

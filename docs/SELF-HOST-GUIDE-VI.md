@@ -119,9 +119,46 @@ Mặc định chỉ chạy 1 container (`KV_BACKEND=sqlite`). Khi cần scale nh
    docker compose --profile redis up -d
    ```
 
+### 2.6. Chế độ `sales-pro` vs `cost-saver`, Persona Studio, Decision Router & Dạy Bot
+
+Mặc định hệ thống chạy ở chế độ **`cost-saver`** để tương thích ngược và tối ưu chi phí (dùng bộ phân loại `heuristic` 0đ/0ms). Bạn có thể bật **`sales-pro`** bất cứ lúc nào trong `/admin` mà không cần restart container:
+
+- **Persona Studio (Tab 4 — Persona & Sales):** Tùy chỉnh chế độ (`cost-saver` / `sales-pro`), tên thương hiệu (`brandName`), kiểu xưng hô tiếng Việt (`viRegister`), kịch bản bán hàng (`salesPlaybook`), thông tin liên hệ chuyển nhân viên (`contacts`), hội thoại mẫu (`goldenDialogues`) và quy tắc chặn (`strictGuardrails`) qua UI hoặc `GET/PUT /api/admin/persona`.
+- **Decision Router (`heuristic` / `typesafe-jev`):** Cấu hình tại Tab 1 (**Model & Routing**) kèm công cụ **Live Test** (`POST /api/admin/decision-router/test`). Mặc định dùng `heuristic` (0đ/0ms). Để dùng `typesafe-jev` (`jev-1.16.0` qua TypeSafe API hoặc `typesafe/jev-1.16` qua OpenRouter, timeout cứng 650ms tự động fail-open về `heuristic`), thêm vào `.env` (hoặc lưu trong Secret Vault):
+  ```env
+  TYPESAFE_API_KEY=
+  OPENROUTER_API_KEY=
+  ```
+  Kết hợp gắn nhãn `tier` (`fast` / `closer` / `any`) cho từng route model để tự động nâng cấp model mạnh khi gặp câu hỏi chốt đơn hoặc phản đối giá.
+- **Golden Q&A ("Dạy Bot"):** Trong Tab 3 (**Conversations**), bấm **"Dạy Bot / Lưu câu mẫu"** ở bất kỳ tin nhắn nào để lưu làm câu trả lời chuẩn, hoặc quản lý CRUD trong Tab 4 (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Dữ liệu lưu trong bảng `golden_qa` và vector namespace `golden_qa` (tự động bỏ qua truy vấn vector khi chưa có mẫu).
+- **Lead Memory & Owner Lead Alerts:** Hệ thống tự động trích xuất nhu cầu, ngân sách và giai đoạn mua (`lead_state_json`, `sales_stage`) chạy nền qua FastAPI `BackgroundTasks`. **Handoff Guard** tự động tạo phiếu bàn giao khi bot xác nhận đã chuyển nhân viên hoặc khách để lại SĐT / tín hiệu `ready_to_buy`, đồng thời gửi cảnh báo Lead cho chủ shop qua Resend/SMTP/Webhook (chống gửi trùng trong 1 giờ qua KV; luôn gửi ngay khi khách để lại SĐT).
+- **Streaming SSE (`POST /api/chat?stream=1`):** Hỗ trợ trả lời theo luồng `text/event-stream` (`event: status` → `event: delta` → `event: done`) giúp giảm độ trễ cảm nhận trên `widget.js` mới (đã tích hợp link bấm được); `POST /api/chat` không có `stream=1` vẫn trả JSON chuẩn như cũ.
+
 ---
 
-## 3. Sao lưu & Khôi phục SQLite (`/data/support-agent.db`)
+## 3. Nâng cấp từ phiên bản cũ (Migration `0005` & Reindex tiếng Việt không dấu)
+
+Khi nâng cấp một hệ thống Docker đã có sẵn `/data/support-agent.db`:
+
+1. **Sao lưu SQLite** trước khi nâng cấp (xem Mục 4 bên dưới).
+2. **Cập nhật mã nguồn và build lại container:**
+   ```bash
+   docker compose up -d --build
+   ```
+   Khi khởi động, ứng dụng sẽ **tự động chạy migration `migrations/0005_sales_quality.sql`** (thêm cột `title_folded`/`content_folded` vào `kb_chunks`, dựng lại chỉ mục `kb_chunks_fts`, thêm cột `lead_state_json`/`sales_stage`/`decision_json`/`tier_used`/`est_cost_usd` và tạo bảng `golden_qa`).
+3. **Điền `title_folded` và `content_folded` cho dữ liệu KB cũ** để kích hoạt tìm kiếm FTS5 tiếng Việt không dấu (chọn 1 trong 2 cách):
+   ```bash
+   # Cách A: Nạp lại toàn bộ file Markdown trong kb/
+   docker compose exec support-agent python scripts/ingest_kb.py
+
+   # Cách B: Reindex trực tiếp toàn bộ chunk hiện có trong SQLite qua Admin API
+   curl -X POST http://127.0.0.1:8000/api/admin/kb/reindex \
+     -H "Authorization: Bearer $ADMIN_API_KEY"
+   ```
+
+---
+
+## 4. Sao lưu & Khôi phục SQLite (`/data/support-agent.db`)
 
 Toàn bộ dữ liệu (KB, vector embeddings, Secret Vault, lịch sử hội thoại, Hot-Data, KV cache) nằm trong một file duy nhất `./data/support-agent.db` (chế độ WAL).
 
@@ -144,7 +181,7 @@ docker compose up -d
 
 ---
 
-## 4. Đổi Model Embedding & Reindex
+## 5. Đổi Model Embedding & Reindex
 
 Khi đổi `EMBEDDING_PROVIDER` hoặc `EMBEDDING_MODEL` làm thay đổi số chiều vector (ví dụ từ `intfloat/multilingual-e5-small` 384-dim sang `intfloat/multilingual-e5-large` 1024-dim hoặc `text-embedding-3-small` 1536-dim), hệ thống sẽ chặn ghi lệch chiều và yêu cầu reindex toàn bộ KB.
 
@@ -183,7 +220,7 @@ Khi đổi `EMBEDDING_PROVIDER` hoặc `EMBEDDING_MODEL` làm thay đổi số c
 
 ---
 
-## 5. Reverse Proxy (Nginx / Caddy)
+## 6. Reverse Proxy (Nginx / Caddy)
 
 Đặt Caddy hoặc Nginx phía trước cổng `127.0.0.1:8000` để cấp HTTPS tự động:
 

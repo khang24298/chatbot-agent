@@ -131,6 +131,8 @@ class RawEnvSettings(BaseSettings):
     # Pre-wired optional provider keys & fallback
     OPENAI_API_KEY: str | None = None
     GEMINI_API_KEY: str | None = None
+    TYPESAFE_API_KEY: str | None = None
+    OPENROUTER_API_KEY: str | None = None
     FALLBACK_API_KEY_1: str | None = None
     FALLBACK_API_KEY_2: str | None = None
     FALLBACK_API_KEY_3: str | None = None
@@ -214,6 +216,8 @@ class AppConfig(BaseModel):
 
     openai_api_key: str | None = None
     gemini_api_key: str | None = None
+    typesafe_api_key: str | None = None
+    openrouter_api_key: str | None = None
     fallback_api_keys: dict[str, str | None] = Field(default_factory=dict)
     llm_fallback_models_json: str | None = None
 
@@ -326,10 +330,14 @@ def parse_config(env: Mapping[str, str | None] | None = None) -> AppConfig:
         ai_gateway_url=_clean_str(get("AI_GATEWAY_URL")),
         openai_api_key=_clean_str(get("OPENAI_API_KEY")),
         gemini_api_key=_clean_str(get("GEMINI_API_KEY")),
+        typesafe_api_key=_clean_str(get("TYPESAFE_API_KEY")),
+        openrouter_api_key=_clean_str(get("OPENROUTER_API_KEY")),
         fallback_api_keys={
             "LLM_API_KEY": _clean_str(get("LLM_API_KEY")),
             "GEMINI_API_KEY": _clean_str(get("GEMINI_API_KEY")),
             "OPENAI_API_KEY": _clean_str(get("OPENAI_API_KEY")),
+            "TYPESAFE_API_KEY": _clean_str(get("TYPESAFE_API_KEY")),
+            "OPENROUTER_API_KEY": _clean_str(get("OPENROUTER_API_KEY")),
             "FALLBACK_API_KEY_1": _clean_str(get("FALLBACK_API_KEY_1")),
             "FALLBACK_API_KEY_2": _clean_str(get("FALLBACK_API_KEY_2")),
             "FALLBACK_API_KEY_3": _clean_str(get("FALLBACK_API_KEY_3")),

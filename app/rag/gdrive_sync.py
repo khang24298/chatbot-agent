@@ -15,6 +15,7 @@ from app.llm.types import EmbeddingAdapter
 from app.rag.chunker import ChunkOptions, KbChunk, chunk_markdown_document, sha256_hex
 from app.rag.gdrive_auth import GDriveAuthCredential, GDriveAuthMode, resolve_gdrive_auth
 from app.rag.retriever import KB_VECTOR_NAMESPACE
+from app.rag.vietnamese import fold_vietnamese
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
 from app.storage.vector_store import VectorRecord, VectorStore
@@ -220,8 +221,8 @@ async def _replace_source_chunks(db: Database, source_id: str, chunks: Sequence[
         await db.executemany(
             """
             INSERT INTO kb_chunks (
-              id, source_id, doc_id, lang, category, title, content, content_hash, token_count, kb_version
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              id, source_id, doc_id, lang, category, title, content, title_folded, content_folded, content_hash, token_count, kb_version
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -232,6 +233,8 @@ async def _replace_source_chunks(db: Database, source_id: str, chunks: Sequence[
                     ch.category,
                     ch.title,
                     ch.content,
+                    fold_vietnamese(ch.title),
+                    fold_vietnamese(ch.content),
                     ch.content_hash,
                     ch.token_count,
                     ch.kb_version,

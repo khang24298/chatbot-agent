@@ -1,4 +1,4 @@
-"""Self-contained 3-tab Admin Console HTML served at GET /admin (Self-Hosted Docker/SQLite)."""
+"""Self-contained 4-tab Admin Console HTML served at GET /admin (Self-Hosted Docker/SQLite)."""
 
 from __future__ import annotations
 
@@ -121,8 +121,12 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .between { justify-content: space-between; }
   .grid { display: grid; gap: 10px; }
-  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .grid-2, .grid2 { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
   .grid-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .grid-4 { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  .gqa-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .gqa-table th, .gqa-table td { border-bottom: 1px solid var(--border); padding: 8px; text-align: left; vertical-align: top; }
+  .gqa-table th { font-size: 12px; color: var(--muted); font-weight: 600; }
   label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #334155; }
   label.field input, label.field select, label.field textarea {
     font: inherit;
@@ -196,11 +200,58 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   <button class="active" data-tab="models">Model Fallback</button>
   <button data-tab="kb">Knowledge Base Docs</button>
   <button data-tab="conversations">Conversations <span id="flaggedBadge" class="badge err" style="display:none">0</span></button>
+  <button data-tab="persona">Persona &amp; Sales</button>
 </nav>
 
 <main>
   <!-- TAB 1: MODEL FALLBACK -->
   <section id="tab-models" class="panel active">
+    <div class="card" id="decisionRouterCard">
+      <div class="row between" style="margin-bottom:10px">
+        <div>
+          <strong>Pluggable Decision Router (Tiered Sales Routing)</strong>
+          <div class="muted" style="font-size:12px">Phân luồng tự động (<code>heuristic</code> / <code>typesafe-jev</code>) chạy song song với Embedding (fail-open về heuristic nếu lỗi hoặc timeout).</div>
+        </div>
+        <button type="button" class="btn primary sm" id="saveDecisionCfgBtn">Save Decision Config</button>
+      </div>
+      <div class="grid grid-4" style="margin-bottom:10px">
+        <label class="field">
+          Provider
+          <select id="decProvider">
+            <option value="heuristic">heuristic (0đ, 0ms)</option>
+            <option value="typesafe-jev">typesafe-jev (jev-1.16.0)</option>
+          </select>
+        </label>
+        <label class="field" id="decEndpointField" style="display:none">
+          Jev Endpoint
+          <select id="decEndpoint">
+            <option value="typesafe">TypeSafe API</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+        </label>
+        <label class="field" id="decApiKeyEnvField" style="display:none">
+          API Key Vault/Env Name
+          <input id="decApiKeyEnv" placeholder="TYPESAFE_API_KEY" />
+        </label>
+        <label class="field">
+          Closer Threshold (0.05-0.95)
+          <input id="decCloserThreshold" type="number" step="0.05" min="0.05" max="0.95" value="0.35" />
+        </label>
+        <label class="field">
+          Timeout (ms, 150-3000)
+          <input id="decTimeoutMs" type="number" step="50" min="150" max="3000" value="650" />
+        </label>
+      </div>
+      <div class="row" style="gap:8px;align-items:end">
+        <label class="field" style="flex:1">
+          Live Test Decision (nhập thử câu khách hỏi)
+          <input id="decTestQuery" placeholder="VD: Bên anh 25 người cần xuất hóa đơn VAT, giá hơi cao em ơi" />
+        </label>
+        <button type="button" class="btn sm" id="runDecisionTestBtn">Live Test Decision</button>
+      </div>
+      <pre id="decTestResult" class="muted" style="font-size:11px;margin-top:8px;white-space:pre-wrap;display:none"></pre>
+    </div>
+
     <div class="card" id="vaultCard">
       <div class="row between" style="margin-bottom:10px">
         <div>
@@ -562,6 +613,169 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       </div>
     </div>
   </section>
+
+  <!-- TAB 4: PERSONA & SALES STUDIO -->
+  <section id="tab-persona" class="panel">
+    <div class="card">
+      <div class="row between" style="margin-bottom:12px">
+        <div>
+          <strong>Sales Persona Studio</strong>
+          <div class="muted" style="font-size:12px">Cấu hình chế độ hoạt động (<code>cost-saver</code> / <code>sales-pro</code>), xưng hô tiếng Việt tự nhiên, Sales Playbook và Hội thoại mẫu (byte-stable Prompt Caching).</div>
+        </div>
+        <div class="row">
+          <span id="personaVersionBadge" class="badge muted">v: -</span>
+          <button type="button" class="btn sm" id="loadLocalMcpPresetBtn">Preset: Local MCP</button>
+          <button type="button" class="btn sm" id="loadEnterprisePresetBtn">Preset: Enterprise</button>
+          <button type="button" class="btn primary" id="savePersonaBtn">Save Persona</button>
+        </div>
+      </div>
+
+      <div class="grid grid-3" style="margin-bottom:10px">
+        <label class="field">
+          Agent Mode
+          <select id="personaMode">
+            <option value="cost-saver">cost-saver (SMB / Free Tier)</option>
+            <option value="sales-pro">sales-pro (SME / Enterprise Sales)</option>
+          </select>
+        </label>
+        <label class="field">
+          Brand Name
+          <input id="personaBrandName" placeholder="Local MCP" />
+        </label>
+        <label class="field">
+          Max Paragraph Lines (Mobile)
+          <input id="personaMaxLines" type="number" min="1" max="10" value="4" />
+        </label>
+      </div>
+
+      <label class="field" style="margin-bottom:10px">
+        Business Context
+        <textarea id="personaBusinessContext" rows="3" placeholder="Mô tả ngắn gọn về doanh nghiệp &amp; sản phẩm..."></textarea>
+      </label>
+
+      <div class="grid grid-4" style="margin-bottom:10px">
+        <label class="field">
+          Bot Pronoun (VI)
+          <input id="personaBotPronoun" placeholder="em" />
+        </label>
+        <label class="field">
+          User Pronoun (VI)
+          <input id="personaUserPronoun" placeholder="anh/chị" />
+        </label>
+        <label class="field">
+          Warmth Level (1-5)
+          <select id="personaWarmth">
+            <option value="1">1 - Trang trọng B2B</option>
+            <option value="2">2 - Lịch sự chuyên nghiệp</option>
+            <option value="3" selected>3 - Tự nhiên chuyên nghiệp</option>
+            <option value="4">4 - Thân thiện</option>
+            <option value="5">5 - Thân mật chủ shop</option>
+          </select>
+        </label>
+        <label class="field">
+          Emoji Style
+          <select id="personaEmoji">
+            <option value="none">none</option>
+            <option value="subtle" selected>subtle</option>
+            <option value="friendly">friendly</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="grid grid-3" style="margin-bottom:10px">
+        <label class="field">
+          Zalo Phone
+          <input id="personaZalo" placeholder="@khangnguyen81" />
+        </label>
+        <label class="field">
+          Telegram Handle
+          <input id="personaTelegram" placeholder="@khangnguyen81" />
+        </label>
+        <label class="field">
+          Support Email
+          <input id="personaEmail" placeholder="contacts@vietclans.org" />
+        </label>
+      </div>
+
+      <div class="grid grid-3" style="margin-bottom:10px">
+        <label class="field">
+          Discovery Rule
+          <textarea id="personaDiscovery" rows="3"></textarea>
+        </label>
+        <label class="field">
+          Objection Playbook
+          <textarea id="personaObjection" rows="3"></textarea>
+        </label>
+        <label class="field">
+          Closing Style
+          <textarea id="personaClosing" rows="3"></textarea>
+        </label>
+      </div>
+
+      <div class="grid grid-2" style="margin-bottom:10px">
+        <label class="field">
+          Banned Phrases (mỗi dòng 1 cụm từ cấm)
+          <textarea id="personaBanned" rows="4"></textarea>
+        </label>
+        <label class="field">
+          Strict Guardrails (mỗi dòng 1 quy tắc)
+          <textarea id="personaGuardrails" rows="4"></textarea>
+        </label>
+      </div>
+
+      <label class="field">
+        Golden Dialogues VI (JSON array: <code>[{"user":"...","assistant":"...","note":"..."}]</code>)
+        <textarea id="personaGoldenVi" rows="6" style="font-family:monospace;font-size:12px"></textarea>
+      </label>
+    </div>
+
+    <div class="card" id="goldenQaCard">
+      <div class="row between" style="margin-bottom:12px">
+        <div>
+          <strong>Golden Q&amp;A Manager ("Dạy Bot" Flywheel)</strong>
+          <span id="gqaCountBadge" class="badge muted" style="margin-left:6px">0 active</span>
+          <div class="muted" style="font-size:12px">Các câu hỏi/trả lời mẫu được embed vào vector namespace <code>golden_qa</code> và tự động bơm vào ngữ cảnh khi khách hỏi câu tương tự.</div>
+        </div>
+        <div class="row">
+          <button type="button" class="btn sm" id="reloadGqaBtn">Reload</button>
+          <button type="button" class="btn sm primary" id="newGqaBtn">+ Add Golden Q&amp;A</button>
+        </div>
+      </div>
+
+      <div id="gqaFormBox" style="display:none;border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-bottom:12px;background:#f8fafc">
+        <input type="hidden" id="gqaEditId" value="" />
+        <div class="grid grid-3" style="margin-bottom:8px">
+          <label class="field">Language
+            <select id="gqaLang"><option value="vi">vi</option><option value="en">en</option></select>
+          </label>
+          <label class="field">Tag
+            <select id="gqaTag">
+              <option value="objection">objection</option>
+              <option value="pricing">pricing</option>
+              <option value="product">product</option>
+              <option value="greeting">greeting</option>
+              <option value="general" selected>general</option>
+            </select>
+          </label>
+          <div class="row" style="padding-top:18px">
+            <label class="check"><input type="checkbox" id="gqaEnabled" checked /> Enabled</label>
+          </div>
+        </div>
+        <label class="field" style="margin-bottom:8px">Question
+          <textarea id="gqaQuestion" rows="2" placeholder="Câu hỏi của khách..."></textarea>
+        </label>
+        <label class="field" style="margin-bottom:8px">Golden Answer
+          <textarea id="gqaAnswer" rows="3" placeholder="Câu trả lời mẫu chuẩn phong cách..."></textarea>
+        </label>
+        <div class="row">
+          <button type="button" class="btn sm primary" id="saveGqaBtn">Save Golden Q&amp;A</button>
+          <button type="button" class="btn sm" id="cancelGqaBtn">Cancel</button>
+        </div>
+      </div>
+
+      <div id="gqaTableWrap"><div class="muted">Connect to load Golden Q&amp;A entries.</div></div>
+    </div>
+  </section>
 </main>
 
 <div id="toast" class="toast"></div>
@@ -766,9 +980,19 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
             </select>
           </label>
           <label class="field">Timeout (ms) <input type="number" min="3000" max="60000" data-f="timeoutMs" value="${esc(r.timeoutMs || 20000)}" /></label>
+          <label class="field">Tier
+            <select data-f="tier">
+              <option value="any" ${(r.tier || "any") === "any" ? "selected" : ""}>any</option>
+              <option value="fast" ${r.tier === "fast" ? "selected" : ""}>fast</option>
+              <option value="closer" ${r.tier === "closer" ? "selected" : ""}>closer</option>
+            </select>
+          </label>
+          <label class="field">Cost Input ($/1M) <input type="number" step="0.01" min="0" data-f="costInputPer1M" value="${esc(r.costInputPer1M ?? "")}" placeholder="e.g. 0.15" /></label>
+          <label class="field">Cost Output ($/1M) <input type="number" step="0.01" min="0" data-f="costOutputPer1M" value="${esc(r.costOutputPer1M ?? "")}" placeholder="e.g. 0.60" /></label>
           <div class="row" style="padding-top:16px">
             <label class="check"><input type="checkbox" data-f="supportsVision" ${r.supportsVision !== false ? "checked" : ""} /> Vision</label>
             <label class="check"><input type="checkbox" data-f="supportsTools" ${r.supportsTools !== false ? "checked" : ""} /> Tools</label>
+            <label class="check"><input type="checkbox" data-f="cacheEligible" ${r.cacheEligible !== false ? "checked" : ""} /> Cache Eligible</label>
           </div>
         </div>
         <div class="probe-out" id="probe-${idx}" style="display:none"></div>
@@ -1406,7 +1630,10 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <div class="list-item ${c.flagged ? "flagged" : ""} ${c.sessionId === selectedSessionId ? "selected" : ""}" data-sid="${esc(c.sessionId)}">
         <div class="row between">
           <strong>${esc(c.sessionId.slice(0, 10))}</strong>
-          <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED 👎" : c.status)}</span>
+          <div class="row" style="gap:4px">
+            ${c.salesStage ? '<span class="badge warn">' + esc(c.salesStage) + "</span>" : ""}
+            <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED 👎" : c.status)}</span>
+          </div>
         </div>
         <div style="margin:4px 0;font-size:13px">${esc((c.lastUserMessage || "").slice(0, 90))}</div>
         <div class="muted">${c.messageCount} msgs · ${esc(c.lang)} · ${esc(c.updatedAt.replace("T", " ").slice(0, 16))}</div>
@@ -1423,10 +1650,18 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       selectedSessionId = sessionId;
       const c = data.conversation;
       const pane = $("convDetailPane");
+      const leadSummaryHtml = c.leadState
+        ? '<div class="card" style="padding:10px 12px;margin-bottom:10px;background:#f8fafc;font-size:12px">' +
+            '<strong>Lead State</strong> ' +
+            (c.salesStage ? '<span class="badge warn">' + esc(c.salesStage) + "</span>" : "") +
+            '<pre style="margin:6px 0 0;white-space:pre-wrap;font-size:11px;color:#334155">' + esc(JSON.stringify(c.leadState, null, 2)) + "</pre>" +
+          "</div>"
+        : "";
       pane.innerHTML = `
         <div class="row between" style="margin-bottom:10px">
           <div>
             <strong>Session <code>${esc(c.sessionId)}</code></strong>
+            ${c.salesStage ? '<span class="badge warn">' + esc(c.salesStage) + "</span>" : ""}
             <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED" : c.status)}</span>
             ${c.flagReason ? '<div class="muted" style="color:#dc2626;margin-top:4px">Flag reason: ' + esc(c.flagReason) + "</div>" : ""}
           </div>
@@ -1435,19 +1670,60 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
             <button class="btn sm" id="reopenConvBtn">Re-open</button>
           </div>
         </div>
+        ${leadSummaryHtml}
         <div style="max-height:420px;overflow:auto;margin-bottom:12px">
-          ${(data.messages || []).map((m) => `
+          ${(data.messages || []).map((m, idx, arr) => {
+            const prevUser = m.role === "assistant"
+              ? [...arr.slice(0, idx)].reverse().find((x) => x.role === "user")
+              : null;
+            const costStr = typeof m.estCostUsd === "number" ? "$" + m.estCostUsd.toFixed(6) : "";
+            return `
             <div class="msg-box ${m.role} ${m.rating === "down" ? "rated-down" : ""}">
               <div class="msg-meta">
                 <strong>${m.role.toUpperCase()}</strong>
                 <span>${esc(m.createdAt.replace("T", " ").slice(0, 19))}</span>
                 ${m.hasImages ? '<span class="badge muted">' + m.imageCount + " img</span>" : ""}
                 ${m.model ? "<span>" + esc(m.provider || "") + "/" + esc(m.model) + (m.fallbackUsed ? " (fallback)" : "") + "</span>" : ""}
+                ${m.tierUsed ? '<span class="badge muted">tier: ' + esc(m.tierUsed) + "</span>" : ""}
+                ${costStr ? '<span class="badge muted">' + esc(costStr) + "</span>" : ""}
                 ${m.rating ? '<span class="badge ' + (m.rating === "down" ? "err" : "ok") + '">Rated: ' + (m.rating === "down" ? "👎" : "👍") + "</span>" : ""}
+                ${m.role === "assistant" ? '<button class="btn sm teach-bot-btn" data-msg-id="' + esc(m.id) + '" data-q="' + esc(prevUser ? prevUser.content : "") + '" data-a="' + esc(m.content) + '" data-lang="' + esc(c.lang || "vi") + '">Dạy Bot / Lưu câu mẫu</button>' : ""}
               </div>
               <div class="msg-content">${esc(m.content)}</div>
               ${m.feedbackNote ? '<div class="muted" style="color:#b91c1c;margin-top:6px"><strong>User note:</strong> ' + esc(m.feedbackNote) + "</div>" : ""}
-            </div>`).join("")}
+            </div>`;
+          }).join("")}
+        </div>
+        <div id="teachBotBox" style="display:none;border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-bottom:12px;background:#f8fafc">
+          <div class="row between" style="margin-bottom:8px">
+            <strong>Dạy Bot / Lưu câu trả lời mẫu (Golden QA)</strong>
+            <button class="btn sm" id="closeTeachBotBtn" type="button">Đóng</button>
+          </div>
+          <div class="grid2" style="margin-bottom:8px">
+            <label class="field">Ngôn ngữ
+              <select id="teachLang"><option value="vi">Tiếng Việt (vi)</option><option value="en">English (en)</option></select>
+            </label>
+            <label class="field">Tag tình huống
+              <select id="teachTag">
+                <option value="objection">objection (Xử lý từ chối / chê đắt)</option>
+                <option value="pricing">pricing (Báo giá / gói cước)</option>
+                <option value="product">product (Sản phẩm / tính năng)</option>
+                <option value="greeting">greeting (Chào hỏi)</option>
+                <option value="general">general (Khác)</option>
+              </select>
+            </label>
+          </div>
+          <label class="field" style="margin-bottom:8px">Câu hỏi chuẩn hóa của khách
+            <textarea id="teachQuestion" rows="2"></textarea>
+          </label>
+          <label class="field" style="margin-bottom:8px">Câu trả lời mẫu chuẩn phong cách của bạn
+            <textarea id="teachAnswer" rows="4"></textarea>
+          </label>
+          <input type="hidden" id="teachSourceMsgId" value="" />
+          <div class="row">
+            <button class="btn sm primary" id="saveTeachBotBtn" type="button">Lưu &amp; Embed vào Golden QA</button>
+            <span id="teachBotStatus" class="muted"></span>
+          </div>
         </div>
         <label class="field" style="margin-bottom:8px">
           Admin Notes
@@ -1487,17 +1763,317 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           toast("Notes saved.");
         } catch (err) { toast(err.message, true); }
       });
+
+      pane.querySelectorAll(".teach-bot-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          $("teachSourceMsgId").value = btn.getAttribute("data-msg-id") || "";
+          $("teachQuestion").value = btn.getAttribute("data-q") || "";
+          $("teachAnswer").value = btn.getAttribute("data-a") || "";
+          $("teachLang").value = btn.getAttribute("data-lang") || "vi";
+          $("teachBotStatus").textContent = "";
+          $("teachBotBox").style.display = "block";
+        });
+      });
+      $("closeTeachBotBtn").addEventListener("click", () => {
+        $("teachBotBox").style.display = "none";
+      });
+      $("saveTeachBotBtn").addEventListener("click", async () => {
+        const questionText = $("teachQuestion").value.trim();
+        const answerText = $("teachAnswer").value.trim();
+        if (!questionText || !answerText) {
+          toast("Vui lòng nhập đủ câu hỏi và câu trả lời mẫu.", true);
+          return;
+        }
+        $("teachBotStatus").textContent = "Đang lưu & embed...";
+        try {
+          const res = await api("/api/admin/golden-qa", {
+            method: "POST",
+            body: JSON.stringify({
+              lang: $("teachLang").value,
+              tag: $("teachTag").value,
+              questionText,
+              answerText,
+              sourceMessageId: $("teachSourceMsgId").value || undefined,
+            }),
+          });
+          $("teachBotStatus").textContent = "Đã lưu! Tổng Golden QA đang bật: " + (res.count ?? 0);
+          toast("Đã lưu câu mẫu vào Golden QA.");
+          loadGoldenQa().catch(() => {});
+        } catch (err) {
+          $("teachBotStatus").textContent = "";
+          toast(err.message, true);
+        }
+      });
     } catch (err) { toast(err.message, true); }
   }
 
   $("reloadConvBtn").addEventListener("click", () => loadConversations().catch((e) => toast(e.message, true)));
+
+  // ---------------------------------------------------------------------------
+  // Tab 4: Persona & Sales Studio + Golden Q&A Manager + Decision Router
+  // ---------------------------------------------------------------------------
+  let personaPresets = {};
+  let currentPersonaEnDialogues = [];
+  let goldenQaItems = [];
+
+  function fillPersonaForm(p) {
+    if (!p) return;
+    $("personaVersionBadge").textContent = "v: " + (p.version || "draft");
+    $("personaMode").value = p.mode || "cost-saver";
+    $("personaBrandName").value = p.brandName || "";
+    $("personaBusinessContext").value = p.businessContext || "";
+    $("personaMaxLines").value = String((p.salesPlaybook && p.salesPlaybook.maxParagraphLines) || 4);
+    $("personaBotPronoun").value = (p.viRegister && p.viRegister.botPronoun) || "em";
+    $("personaUserPronoun").value = (p.viRegister && p.viRegister.userPronoun) || "anh/chị";
+    $("personaWarmth").value = String((p.viRegister && p.viRegister.warmthLevel) || 3);
+    $("personaEmoji").value = (p.viRegister && p.viRegister.useEmoji) || "subtle";
+    $("personaZalo").value = (p.contacts && p.contacts.zaloPhone) || "";
+    $("personaTelegram").value = (p.contacts && p.contacts.telegramHandle) || "";
+    $("personaEmail").value = (p.contacts && p.contacts.supportEmail) || "";
+    $("personaDiscovery").value = (p.salesPlaybook && p.salesPlaybook.discoveryRule) || "";
+    $("personaObjection").value = (p.salesPlaybook && p.salesPlaybook.objectionPlaybook) || "";
+    $("personaClosing").value = (p.salesPlaybook && p.salesPlaybook.closingStyle) || "";
+    $("personaBanned").value = ((p.viRegister && p.viRegister.bannedPhrases) || []).join("\n");
+    $("personaGuardrails").value = (p.strictGuardrails || []).join("\n");
+    $("personaGoldenVi").value = JSON.stringify(p.goldenDialoguesVi || [], null, 2);
+    currentPersonaEnDialogues = p.goldenDialoguesEn || [];
+  }
+
+  async function loadPersona() {
+    const data = await api("/api/admin/persona");
+    personaPresets = data.presets || {};
+    fillPersonaForm(data.persona);
+  }
+
+  $("loadLocalMcpPresetBtn").addEventListener("click", () => {
+    if (personaPresets.localMcp) {
+      fillPersonaForm(personaPresets.localMcp);
+      toast("Loaded Local MCP preset (click Save Persona to apply).");
+    }
+  });
+  $("loadEnterprisePresetBtn").addEventListener("click", () => {
+    if (personaPresets.enterpriseSales) {
+      fillPersonaForm(personaPresets.enterpriseSales);
+      toast("Loaded Enterprise Sales preset (click Save Persona to apply).");
+    }
+  });
+  $("savePersonaBtn").addEventListener("click", async () => {
+    try {
+      let goldenVi = [];
+      const rawGolden = $("personaGoldenVi").value.trim();
+      if (rawGolden) goldenVi = JSON.parse(rawGolden);
+      const payload = {
+        mode: $("personaMode").value,
+        brandName: $("personaBrandName").value.trim(),
+        businessContext: $("personaBusinessContext").value.trim(),
+        viRegister: {
+          botPronoun: $("personaBotPronoun").value.trim(),
+          userPronoun: $("personaUserPronoun").value.trim(),
+          warmthLevel: Number($("personaWarmth").value) || 3,
+          useEmoji: $("personaEmoji").value,
+          bannedPhrases: $("personaBanned").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+        },
+        salesPlaybook: {
+          discoveryRule: $("personaDiscovery").value.trim(),
+          objectionPlaybook: $("personaObjection").value.trim(),
+          closingStyle: $("personaClosing").value.trim(),
+          maxParagraphLines: Number($("personaMaxLines").value) || 4,
+        },
+        contacts: {
+          zaloPhone: $("personaZalo").value.trim() || undefined,
+          telegramHandle: $("personaTelegram").value.trim() || undefined,
+          supportEmail: $("personaEmail").value.trim() || undefined,
+        },
+        goldenDialoguesVi: goldenVi,
+        goldenDialoguesEn: currentPersonaEnDialogues,
+        strictGuardrails: $("personaGuardrails").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+      };
+      const res = await api("/api/admin/persona", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      fillPersonaForm(res.persona);
+      toast("Persona saved (version " + res.persona.version + ").");
+    } catch (err) {
+      toast("Failed to save persona: " + err.message, true);
+    }
+  });
+
+  function renderGoldenQaTable() {
+    const wrap = $("gqaTableWrap");
+    if (!goldenQaItems.length) {
+      wrap.innerHTML = '<div class="muted">Chưa có Golden Q&amp;A nào. Nhấn "+ Add Golden Q&amp;A" hoặc dùng nút "Dạy Bot" trong tab Conversations.</div>';
+      return;
+    }
+    wrap.innerHTML = `
+      <table class="gqa-table">
+        <thead>
+          <tr>
+            <th>Lang / Tag</th>
+            <th>Question</th>
+            <th>Golden Answer</th>
+            <th>Hits</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${goldenQaItems.map((item) => `
+            <tr>
+              <td><span class="badge muted">${esc(item.lang)}</span> <span class="badge warn">${esc(item.tag)}</span></td>
+              <td>${esc(item.questionText)}</td>
+              <td>${esc(item.answerText)}</td>
+              <td>${esc(item.hitCount ?? 0)}</td>
+              <td><span class="badge ${item.enabled ? "ok" : "muted"}">${item.enabled ? "Enabled" : "Disabled"}</span></td>
+              <td>
+                <div class="row" style="gap:4px">
+                  <button type="button" class="btn sm" data-gqa-act="edit" data-gqa-id="${esc(item.id)}">Edit</button>
+                  <button type="button" class="btn sm danger" data-gqa-act="del" data-gqa-id="${esc(item.id)}">Del</button>
+                </div>
+              </td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>`;
+
+    wrap.querySelectorAll("[data-gqa-act]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const act = btn.dataset.gqaAct;
+        const id = btn.dataset.gqaId;
+        const found = goldenQaItems.find((x) => x.id === id);
+        if (act === "edit" && found) {
+          $("gqaEditId").value = found.id;
+          $("gqaLang").value = found.lang || "vi";
+          $("gqaTag").value = found.tag || "general";
+          $("gqaEnabled").checked = found.enabled !== false;
+          $("gqaQuestion").value = found.questionText || "";
+          $("gqaAnswer").value = found.answerText || "";
+          $("gqaFormBox").style.display = "block";
+        } else if (act === "del") {
+          if (!confirm("Delete this Golden Q&A entry?")) return;
+          try {
+            await api("/api/admin/golden-qa/" + encodeURIComponent(id), { method: "DELETE" });
+            toast("Deleted Golden Q&A.");
+            await loadGoldenQa();
+          } catch (err) { toast(err.message, true); }
+        }
+      });
+    });
+  }
+
+  async function loadGoldenQa() {
+    const data = await api("/api/admin/golden-qa?all=1");
+    goldenQaItems = data.items || [];
+    $("gqaCountBadge").textContent = (data.count ?? 0) + " active";
+    renderGoldenQaTable();
+  }
+
+  $("reloadGqaBtn").addEventListener("click", () => loadGoldenQa().catch((e) => toast(e.message, true)));
+  $("newGqaBtn").addEventListener("click", () => {
+    $("gqaEditId").value = "";
+    $("gqaLang").value = "vi";
+    $("gqaTag").value = "general";
+    $("gqaEnabled").checked = true;
+    $("gqaQuestion").value = "";
+    $("gqaAnswer").value = "";
+    $("gqaFormBox").style.display = "block";
+  });
+  $("cancelGqaBtn").addEventListener("click", () => {
+    $("gqaFormBox").style.display = "none";
+  });
+  $("saveGqaBtn").addEventListener("click", async () => {
+    const id = $("gqaEditId").value.trim();
+    const payload = {
+      lang: $("gqaLang").value,
+      tag: $("gqaTag").value,
+      enabled: $("gqaEnabled").checked,
+      questionText: $("gqaQuestion").value.trim(),
+      answerText: $("gqaAnswer").value.trim(),
+    };
+    if (!payload.questionText || !payload.answerText) {
+      return toast("Question and Golden Answer are required.", true);
+    }
+    try {
+      if (id) {
+        await api("/api/admin/golden-qa/" + encodeURIComponent(id), {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        toast("Updated Golden Q&A.");
+      } else {
+        await api("/api/admin/golden-qa", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        toast("Created Golden Q&A.");
+      }
+      $("gqaFormBox").style.display = "none";
+      await loadGoldenQa();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  function syncDecisionFieldVisibility() {
+    const provider = $("decProvider").value;
+    $("decEndpointField").style.display = provider === "typesafe-jev" ? "" : "none";
+    $("decApiKeyEnvField").style.display = provider === "typesafe-jev" ? "" : "none";
+  }
+
+  $("decProvider").addEventListener("change", syncDecisionFieldVisibility);
+
+  async function loadDecisionConfig() {
+    const data = await api("/api/admin/decision-router");
+    const c = data.config || {};
+    $("decProvider").value = c.provider === "typesafe-jev" ? "typesafe-jev" : "heuristic";
+    $("decEndpoint").value = c.endpoint || "typesafe";
+    $("decApiKeyEnv").value = c.apiKeyEnv || "TYPESAFE_API_KEY";
+    $("decCloserThreshold").value = String(c.closerThreshold ?? 0.35);
+    $("decTimeoutMs").value = String(c.timeoutMs ?? 650);
+    syncDecisionFieldVisibility();
+  }
+
+  $("saveDecisionCfgBtn").addEventListener("click", async () => {
+    try {
+      const provider = $("decProvider").value;
+      const payload = {
+        provider,
+        closerThreshold: Number($("decCloserThreshold").value) || 0.35,
+        timeoutMs: Math.max(150, Math.min(3000, Number($("decTimeoutMs").value) || 650)),
+      };
+      if (provider === "typesafe-jev") {
+        payload.endpoint = $("decEndpoint").value;
+        payload.apiKeyEnv = $("decApiKeyEnv").value.trim() || undefined;
+      }
+      const res = await api("/api/admin/decision-router", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      if (res && res.config) {
+        $("decTimeoutMs").value = String(res.config.timeoutMs ?? 650);
+      }
+      toast("Decision router config saved.");
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("runDecisionTestBtn").addEventListener("click", async () => {
+    const query = $("decTestQuery").value.trim();
+    if (!query) return toast("Nhập câu hỏi để test trước.", true);
+    try {
+      const res = await api("/api/admin/decision-router/test", {
+        method: "POST",
+        body: JSON.stringify({ query, lang: "vi", mode: "sales-pro" }),
+      });
+      const out = $("decTestResult");
+      out.style.display = "block";
+      out.textContent = JSON.stringify({ effectiveTier: res.effectiveTier, outcome: res.outcome }, null, 2);
+    } catch (err) { toast(err.message, true); }
+  });
 
   async function connectAll() {
     apiKey = apiKeyInput.value.trim();
     if (!apiKey) return toast("Enter ADMIN_API_KEY first.", true);
     sessionStorage.setItem(KEY_STORAGE, apiKey);
     try {
-      await Promise.all([loadModels(), loadKbDocs(), loadConversations()]);
+      await Promise.all([loadModels(), loadDecisionConfig(), loadKbDocs(), loadConversations(), loadPersona(), loadGoldenQa()]);
       authStatus.textContent = "Connected";
       authStatus.className = "badge ok";
       toast("Connected to Admin API.");

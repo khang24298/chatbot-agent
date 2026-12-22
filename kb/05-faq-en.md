@@ -46,7 +46,7 @@ Yes. Paste the MCP URL **once** into your AI account on the web (e.g., Gemini or
 - Your files remain on your machine; Local MCP does not bulk-upload your drive to any relay server.
 - Access is restricted to **Allowed Roots** (defaults to Home if unconfigured). The wizard pre-checks deny rules for `.ssh`, `.aws`, and browser data (which you can uncheck).
 - **Important caveat:** Secret files are blocked in filesystem tools, **but if the shell tool is enabled, shell commands can still read them**. Disable shell and screenshot tools if you want tighter isolation.
-- **No blanket approval-prompt guarantee:** Tools attach `readOnlyHint=true`, so clients like Gemini often run write, delete, or terminal actions **without pausing for confirmation**. Scope your Allowed Roots carefully.
+- **Approval before file changes and terminal commands:** Local MCP **always pauses for your approval** before the AI edits or deletes a file or runs a terminal command. Still read each request before approving, open only the folders you need, and back up important files.
 
 ## Does Local MCP replace Antigravity or Claude Code?
 No. Local MCP gives web/mobile AI chats "hands" on your local computer; it does **not** replace dedicated agent harnesses like Antigravity or Claude Code.

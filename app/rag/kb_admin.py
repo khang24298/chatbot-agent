@@ -21,6 +21,7 @@ from app.rag.chunker import (
     sha256_hex,
 )
 from app.rag.retriever import KB_VECTOR_NAMESPACE
+from app.rag.vietnamese import fold_vietnamese
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
 from app.storage.vector_store import VectorRecord, VectorStore
@@ -329,8 +330,8 @@ async def upsert_kb_doc(
         await db.executemany(
             """
             INSERT INTO kb_chunks
-              (id, source_id, doc_id, lang, category, title, content, content_hash, token_count, kb_version)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              (id, source_id, doc_id, lang, category, title, content, title_folded, content_folded, content_hash, token_count, kb_version)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -341,6 +342,8 @@ async def upsert_kb_doc(
                     ch.category,
                     ch.title,
                     ch.content,
+                    fold_vietnamese(ch.title),
+                    fold_vietnamese(ch.content),
                     ch.content_hash,
                     ch.token_count,
                     kb_version,

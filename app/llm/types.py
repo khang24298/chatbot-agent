@@ -96,6 +96,7 @@ class LLMStreamChunk:
     tool_call: ToolCall | None = None
     usage: LLMUsage | None = None
     finish_reason: LLMFinishReason | None = None
+    routing_meta: RoutingMeta | None = None
 
 
 @dataclass(slots=True)

@@ -70,6 +70,7 @@ class TestDatabaseMigrationsAndFTS5:
                 "0002_model_fallback.sql",
                 "0003_hot_data.sql",
                 "0004_docker_kv_and_vectors.sql",
+                "0005_sales_quality.sql",
             ]
 
             # Second run must be a no-op
@@ -93,6 +94,7 @@ class TestDatabaseMigrationsAndFTS5:
                 "kb_meta",
                 "kb_sources",
                 "kb_chunks",
+                "golden_qa",
                 "kb_chunks_fts",
                 "semantic_cache_entries",
                 "handoff_leads",

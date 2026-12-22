@@ -6,7 +6,7 @@ import logging
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -17,6 +17,9 @@ from app.agent.prompt import (
 )
 from app.llm.types import HandoffCard, SupportLang
 from app.storage.db import Database
+
+if TYPE_CHECKING:
+    from app.persona.types import AgentPersonaConfig
 
 logger = logging.getLogger(__name__)
 
@@ -94,42 +97,70 @@ def handoff_card_to_api_dict(card: HandoffCard) -> dict[str, Any]:
     return out
 
 
-def create_static_handoff_card(args: BuildHandoffCardArgs) -> HandoffCard:
+def create_static_handoff_card(
+    args: BuildHandoffCardArgs,
+    persona: AgentPersonaConfig | None = None,
+) -> HandoffCard:
     os_part = f" | OS: {args.os}" if args.os else ""
+    brand_name = (
+        persona.brand_name.strip() if persona and persona.brand_name.strip() else "Local MCP"
+    )
+    zalo_phone = (
+        persona.contacts.zalo_phone.strip()
+        if persona and persona.contacts.zalo_phone and persona.contacts.zalo_phone.strip()
+        else OFFICIAL_ZALO_PHONE
+    )
+    telegram_handle = (
+        persona.contacts.telegram_handle.strip()
+        if persona and persona.contacts.telegram_handle and persona.contacts.telegram_handle.strip()
+        else OFFICIAL_TELEGRAM_HANDLE
+    )
+    support_email = (
+        persona.contacts.support_email.strip()
+        if persona and persona.contacts.support_email and persona.contacts.support_email.strip()
+        else OFFICIAL_SUPPORT_EMAIL
+    )
+
     secondary = {
         "channel": "email",
-        "contactValue": OFFICIAL_SUPPORT_EMAIL,
-        "contactUrl": f"mailto:{OFFICIAL_SUPPORT_EMAIL}",
+        "contactValue": support_email,
+        "contactUrl": f"mailto:{support_email}",
     }
 
     if args.lang == "vi":
+        templates_vi = persona.contacts.handoff_templates_vi if persona else None
+        raw_title_vi = templates_vi.get(args.intent) if templates_vi else None
+        custom_title_vi = raw_title_vi.strip() if raw_title_vi else None
         return HandoffCard(
             channel="zalo",
             intent=args.intent,
             lang="vi",
-            title=_TITLES_VI[args.intent],
-            contact_value=f"Zalo {OFFICIAL_ZALO_PHONE}",
-            contact_url=f"https://zalo.me/{OFFICIAL_ZALO_PHONE}",
+            title=custom_title_vi or _TITLES_VI[args.intent],
+            contact_value=f"Zalo {zalo_phone}",
+            contact_url=f"https://zalo.me/{zalo_phone}",
             summary=args.summary,
             copy_text=(
-                f"[Local MCP] {_INTENT_LABELS_VI[args.intent]}{os_part}\n"
-                f"Nội dung: {args.summary}\nZalo: {OFFICIAL_ZALO_PHONE}"
+                f"[{brand_name}] {_INTENT_LABELS_VI[args.intent]}{os_part}\n"
+                f"Nội dung: {args.summary}\nZalo: {zalo_phone}"
             ),
             secondary_channel=secondary,
         )
 
-    tg_handle = OFFICIAL_TELEGRAM_HANDLE.lstrip("@")
+    templates_en = persona.contacts.handoff_templates_en if persona else None
+    raw_title_en = templates_en.get(args.intent) if templates_en else None
+    custom_title_en = raw_title_en.strip() if raw_title_en else None
+    tg_handle = telegram_handle.lstrip("@")
     return HandoffCard(
         channel="telegram",
         intent=args.intent,
         lang="en",
-        title=_TITLES_EN[args.intent],
-        contact_value=f"Telegram {OFFICIAL_TELEGRAM_HANDLE}",
+        title=custom_title_en or _TITLES_EN[args.intent],
+        contact_value=f"Telegram {telegram_handle}",
         contact_url=f"https://t.me/{tg_handle}",
         summary=args.summary,
         copy_text=(
-            f"[Local MCP] {_INTENT_LABELS_EN[args.intent]}{os_part}\n"
-            f"Details: {args.summary}\nTelegram: {OFFICIAL_TELEGRAM_HANDLE} | Email: {OFFICIAL_SUPPORT_EMAIL}"
+            f"[{brand_name}] {_INTENT_LABELS_EN[args.intent]}{os_part}\n"
+            f"Details: {args.summary}\nTelegram: {telegram_handle} | Email: {support_email}"
         ),
         secondary_channel=secondary,
     )
@@ -139,10 +170,11 @@ async def execute_build_handoff_card(
     args: BuildHandoffCardArgs,
     *,
     db: Database,
+    persona: AgentPersonaConfig | None = None,
     now: Callable[[], datetime] | None = None,
     id_generator: Callable[[], str] | None = None,
 ) -> tuple[HandoffCard, dict[str, Any]]:
-    card = create_static_handoff_card(args)
+    card = create_static_handoff_card(args, persona)
     lead_id = id_generator() if id_generator else f"lead_{uuid.uuid4()}"
     dt = now() if now else datetime.now(UTC)
     created_at = dt.astimezone(UTC).isoformat().replace("+00:00", "Z")

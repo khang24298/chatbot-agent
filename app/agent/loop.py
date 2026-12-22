@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
+import re
 import unicodedata
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -14,6 +16,7 @@ from typing import Any, Literal
 import httpx
 from pydantic import ValidationError
 
+from app.agent.handoff_guard import contains_phone_number, resolve_missing_handoff
 from app.agent.prompt import (
     OFFICIAL_SUPPORT_EMAIL,
     OFFICIAL_TELEGRAM_HANDLE,
@@ -30,12 +33,27 @@ from app.cache.semantic_cache import (
     write_semantic_cache,
 )
 from app.config import AppConfig
+from app.conversations.lead_memory import (
+    LeadState,
+    format_customer_memory,
+    get_lead_state,
+    update_lead_state_for_turn,
+)
+from app.decision.router import DecisionRouter
+from app.decision.types import (
+    DecisionHistoryMessage,
+    DecisionInput,
+    DecisionOutcome,
+    get_stage_guidance,
+    resolve_dynamic_temperature,
+    resolve_effective_route_tier,
+)
 from app.hot_data.resolver import get_bypass_hot_data_keywords, resolve_hot_data_for_turn
 from app.hot_data.store import compose_cache_version, get_active_hot_version
 from app.hot_data.types import ResolvedHotDataContext
 from app.llm.embeddings import create_embedding_adapter
 from app.llm.factory import create_llm_client_bundle, resolve_cache_key
-from app.llm.fallback_router import FallbackLLMRouter
+from app.llm.fallback_router import FallbackLLMRouter, PreferredRouteTier
 from app.llm.types import (
     EmbeddingAdapter,
     HandoffCard,
@@ -51,7 +69,12 @@ from app.llm.types import (
     SupportLang,
     ToolCall,
 )
+from app.notify.email import LeadAlert, notify_lead_once
+from app.persona.store import get_agent_persona
+from app.persona.types import AgentPersonaConfig
+from app.rag.golden_qa import search_golden_qa
 from app.rag.retriever import HybridSearchResult, hybrid_search
+from app.rag.vietnamese import expand_contextual_query
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
 from app.storage.vector_store import VectorStore
@@ -73,6 +96,7 @@ DEFAULT_LLM_MAX_TOKENS = 2048
 DEFAULT_LLM_TEMPERATURE = 0.2
 
 AgentResponseLayer = Literal["l0", "l1", "l3", "budget_degraded"]
+AgentStreamPhase = Literal["searching", "thinking", "streaming"]
 
 
 @dataclass(slots=True)
@@ -82,12 +106,24 @@ class ChatHistoryMessage:
 
 
 @dataclass(slots=True)
+class AgentStreamEvent:
+    type: Literal["status", "delta", "done"]
+    phase: AgentStreamPhase | None = None
+    message: str | None = None
+    text: str | None = None
+    result: SupportAgentResult | None = None
+
+
+@dataclass(slots=True)
 class SupportAgentInput:
     query: str
     lang: SupportLang
+    session_id: str | None = None
     history: Sequence[ChatHistoryMessage] | None = None
     images: Sequence[ImageAttachment] | None = None
     budget_exceeded: bool = False
+    admin_base_url: str | None = None
+    on_stream_event: Callable[[AgentStreamEvent], None] | None = None
 
 
 @dataclass(slots=True)
@@ -110,6 +146,10 @@ class SupportAgentResult:
     model_used: str | None = None
     route_id: str | None = None
     fallback_used: bool = False
+    decision: DecisionOutcome | None = None
+    tier_used: PreferredRouteTier | None = None
+    est_cost_usd: float | None = None
+    lead_memory_hook: Callable[[], Awaitable[LeadState | None]] | None = None
 
 
 @dataclass(slots=True)
@@ -123,6 +163,7 @@ class SupportAgentDeps:
     escalation_model: str
     config: AppConfig
     llm_router: FallbackLLMRouter | None = None
+    decision_router: DecisionRouter | None = None
     wait_until: Callable[[Awaitable[Any]], None] | None = None
     http_client: httpx.AsyncClient | None = None
     now: Callable[[], datetime] | None = None
@@ -148,6 +189,12 @@ def create_support_agent_deps(
         http_client=http_client,
         now=now,
     )
+    decision_router = DecisionRouter(
+        db=db,
+        config=config,
+        http_client=http_client,
+        now=now,
+    )
     return SupportAgentDeps(
         db=db,
         kv=kv,
@@ -155,6 +202,7 @@ def create_support_agent_deps(
         embeddings=emb,
         llm=bundle.adapter,
         llm_router=router,
+        decision_router=decision_router,
         primary_model=bundle.primary_model,
         escalation_model=bundle.escalation_model,
         config=config,
@@ -169,12 +217,21 @@ def get_utc_day_key(now: datetime | None = None) -> str:
     return dt.strftime("%Y-%m-%d")
 
 
-def estimate_cost_usd(usage: LLMUsage) -> float:
-    """Rough blended USD cost estimate for reporting dashboards."""
+def estimate_cost_usd(
+    usage: LLMUsage,
+    cost_input_per_1m: float | None = None,
+    cost_output_per_1m: float | None = None,
+) -> float:
+    """Per-route USD cost estimate for reporting dashboards.
+
+    Cached input tokens are modeled at 10% of standard input price.
+    """
+    input_rate = 0.15 if cost_input_per_1m is None else cost_input_per_1m
+    output_rate = 0.6 if cost_output_per_1m is None else cost_output_per_1m
     uncached_input = max(0, usage.input_tokens - usage.cached_input_tokens)
-    input_cost = (uncached_input / 1_000_000) * 0.15
-    cached_cost = (usage.cached_input_tokens / 1_000_000) * 0.015
-    output_cost = (usage.output_tokens / 1_000_000) * 0.6
+    input_cost = (uncached_input / 1_000_000) * input_rate
+    cached_cost = (usage.cached_input_tokens / 1_000_000) * (input_rate * 0.1)
+    output_cost = (usage.output_tokens / 1_000_000) * output_rate
     return round(input_cost + cached_cost + output_cost, 8)
 
 
@@ -257,10 +314,16 @@ async def record_daily_usage_metrics(
     layer: AgentResponseLayer,
     llm_calls: int,
     usage: LLMUsage,
+    cost_input_per_1m: float | None = None,
+    cost_output_per_1m: float | None = None,
 ) -> None:
     l0_inc = 1 if layer == "l0" else 0
     l1_inc = 1 if layer == "l1" else 0
-    cost_delta = estimate_cost_usd(usage)
+    cost_delta = estimate_cost_usd(
+        usage,
+        cost_input_per_1m=cost_input_per_1m,
+        cost_output_per_1m=cost_output_per_1m,
+    )
 
     await db.execute(
         """
@@ -313,6 +376,17 @@ def _schedule_background(
     )
 
 
+def _emit_text_deltas(
+    emit: Callable[[AgentStreamEvent], None],
+    text: str,
+    chunk_size: int = 48,
+) -> None:
+    if not text:
+        return
+    for i in range(0, len(text), chunk_size):
+        emit(AgentStreamEvent(type="delta", text=text[i : i + chunk_size]))
+
+
 @dataclass(slots=True)
 class _ExecutedToolOutcome:
     output: dict[str, Any]
@@ -333,6 +407,7 @@ def _format_validation_issues(err: ValidationError) -> list[str]:
 async def _execute_single_tool_call(
     call: ToolCall,
     deps: SupportAgentDeps,
+    persona: AgentPersonaConfig | None = None,
 ) -> _ExecutedToolOutcome:
     raw_args = call.arguments if isinstance(call.arguments, dict) else {}
 
@@ -410,6 +485,7 @@ async def _execute_single_tool_call(
         card, res = await execute_build_handoff_card(
             parsed,
             db=deps.db,
+            persona=persona,
             now=deps.now,
         )
         return _ExecutedToolOutcome(ok=True, output=res, handoff_card=card)
@@ -442,6 +518,17 @@ async def _execute_single_tool_call(
     )
 
 
+_TRANSIENT_ROUTER_ERROR_RE = re.compile(
+    r"408|429|500|502|503|504|timeout|timed out|abort|network|fetch failed|"
+    r"econnreset|socket|rate limit|temporar|overloaded|unavailable|all.*routes.*failed",
+    re.IGNORECASE,
+)
+
+
+def _is_transient_router_error(err: BaseException) -> bool:
+    return bool(_TRANSIENT_ROUTER_ERROR_RE.search(str(err or "")))
+
+
 async def _call_llm_with_escalation(
     deps: SupportAgentDeps,
     *,
@@ -449,30 +536,40 @@ async def _call_llm_with_escalation(
     messages: list[LLMMessage],
     cache_key: str,
     include_tools: bool,
+    temperature: float | None = None,
+    preferred_tier: PreferredRouteTier | None = None,
 ) -> tuple[LLMResponse, bool, bool]:
     """Returns `(response, escalated, threw)`."""
     tools = list(V1_TOOL_DEFINITIONS) if include_tools else None
     max_tokens = deps.config.llm_max_tokens or DEFAULT_LLM_MAX_TOKENS
+    eff_temperature = DEFAULT_LLM_TEMPERATURE if temperature is None else temperature
 
     primary_response: LLMResponse | None = None
     primary_error: BaseException | None = None
 
     if deps.llm_router is not None:
-        try:
-            routed = await deps.llm_router.complete(
-                LLMRequest(
-                    model=model,
-                    messages=messages,
-                    tools=tools,
-                    max_tokens=max_tokens,
-                    temperature=DEFAULT_LLM_TEMPERATURE,
-                    cache_key=cache_key,
+        for attempt in range(2):
+            try:
+                routed = await deps.llm_router.complete(
+                    LLMRequest(
+                        model=model,
+                        messages=messages,
+                        tools=tools,
+                        max_tokens=max_tokens,
+                        temperature=eff_temperature,
+                        cache_key=cache_key,
+                    ),
+                    preferred_tier=preferred_tier,
                 )
-            )
-            did_fallback = bool(routed.routing_meta and routed.routing_meta.fallback_used)
-            return routed, did_fallback, False
-        except Exception as exc:  # noqa: BLE001
-            primary_error = exc
+                if routed.finish_reason != "error" or attempt == 1:
+                    did_fallback = bool(routed.routing_meta and routed.routing_meta.fallback_used)
+                    return routed, did_fallback, False
+                primary_response = routed
+            except Exception as exc:  # noqa: BLE001
+                primary_error = exc
+                if attempt == 1 or not _is_transient_router_error(exc):
+                    break
+            await asyncio.sleep(0.4)
     else:
         try:
             primary_response = await deps.llm.complete(
@@ -481,7 +578,7 @@ async def _call_llm_with_escalation(
                     messages=messages,
                     tools=tools,
                     max_tokens=max_tokens,
-                    temperature=DEFAULT_LLM_TEMPERATURE,
+                    temperature=eff_temperature,
                     cache_key=cache_key,
                 )
             )
@@ -498,7 +595,7 @@ async def _call_llm_with_escalation(
                         messages=messages,
                         tools=tools,
                         max_tokens=max_tokens,
-                        temperature=DEFAULT_LLM_TEMPERATURE,
+                        temperature=eff_temperature,
                         cache_key=cache_key,
                     )
                 )
@@ -516,7 +613,7 @@ async def _call_llm_with_escalation(
             tool_calls=[],
             usage=empty_usage(),
             finish_reason="error",
-            provider=deps.llm.kind,
+            provider=getattr(deps.llm, "kind", "openai-compatible"),
             model=model,
         ),
         False,
@@ -533,6 +630,18 @@ async def run_support_agent(
     day = get_utc_day_key(now_fn())
     query = unicodedata.normalize("NFC", agent_input.query).strip()
     lang = agent_input.lang
+    emit = agent_input.on_stream_event
+    if emit is not None:
+        emit(
+            AgentStreamEvent(
+                type="status",
+                phase="searching",
+                message="Đang tra cứu thông tin..."
+                if lang == "vi"
+                else "Looking up information...",
+            )
+        )
+
     history = trim_history(agent_input.history)
     images = list(agent_input.images) if agent_input.images else None
     has_images = bool(images)
@@ -540,6 +649,10 @@ async def run_support_agent(
 
     kb_version = await get_active_kb_version(deps.kv, deps.db)
     hot_version = await get_active_hot_version(deps.kv, deps.db)
+    try:
+        persona: AgentPersonaConfig | None = await get_agent_persona(deps.db)
+    except Exception:  # noqa: BLE001
+        persona = None
     cache_version = compose_cache_version(kb_version, hot_version)
 
     try:
@@ -574,7 +687,7 @@ async def run_support_agent(
                 ),
                 deps,
             )
-            return SupportAgentResult(
+            l0_result = SupportAgentResult(
                 answer=l0_hit.entry.answer,
                 lang=lang,
                 layer="l0",
@@ -588,18 +701,97 @@ async def run_support_agent(
                 escalated=False,
                 has_error=False,
             )
+            if emit is not None:
+                _emit_text_deltas(emit, l0_result.answer)
+                emit(AgentStreamEvent(type="done", result=l0_result))
+            return l0_result
+
+    # -------------------------------------------------------------------------
+    # Load existing Lead Slot Memory (when session_id is available)
+    # -------------------------------------------------------------------------
+    existing_lead_state: LeadState | None = None
+    if agent_input.session_id:
+        with contextlib.suppress(Exception):
+            existing_lead_state = await get_lead_state(deps.db, agent_input.session_id)
+
+    # -------------------------------------------------------------------------
+    # Parallel Decision Router + Query Embedding (L0 miss -> net latency ~0 ms)
+    # -------------------------------------------------------------------------
+    query_vector: list[float] | None = None
+    decision_outcome: DecisionOutcome | None = None
+    requested_tier: PreferredRouteTier | None = None
+    active_mode: Literal["cost-saver", "sales-pro"] = (
+        persona.mode if persona is not None else "cost-saver"
+    )
+    rag_search_query = (
+        ""
+        if not query
+        else expand_contextual_query(
+            query,
+            history=history,
+            products_discussed=(
+                existing_lead_state.products_discussed if existing_lead_state is not None else None
+            ),
+        )
+    )
+
+    if deps.decision_router is not None and query and not agent_input.budget_exceeded:
+
+        async def _run_decision() -> Any:
+            try:
+                assert deps.decision_router is not None
+                return await deps.decision_router.decide(
+                    DecisionInput(
+                        query=query,
+                        lang=lang,
+                        recent_history=[
+                            DecisionHistoryMessage(role=m.role, content=m.content) for m in history
+                        ],
+                        has_images=has_images,
+                        budget_exceeded=agent_input.budget_exceeded,
+                        mode=active_mode,
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("agent-loop: decision_router failed: %s", exc)
+                return None
+
+        async def _run_embed() -> list[float] | None:
+            if has_images:
+                return None
+            embed_one = getattr(deps.embeddings, "embed_one", None)
+            if not callable(embed_one):
+                return None
+            try:
+                vec = await embed_one(rag_search_query)
+                return list(vec) if vec else None
+            except Exception:  # noqa: BLE001
+                return None
+
+        dec_res, embedded_vec = await asyncio.gather(_run_decision(), _run_embed())
+        if embedded_vec:
+            query_vector = embedded_vec
+        if dec_res is not None:
+            decision_outcome = dec_res.outcome
+            if active_mode == "sales-pro":
+                requested_tier = resolve_effective_route_tier(dec_res.outcome, dec_res.config)
 
     # -------------------------------------------------------------------------
     # Layer 1: Safe Semantic Cache (Vector + SQLite, single-turn text-only + non-live)
     # -------------------------------------------------------------------------
-    query_vector: list[float] | None = None
-
-    if (
+    allow_l1_lookup = (
         is_single_turn
         and not has_images
         and not agent_input.budget_exceeded
         and not is_bypass_hot_query
-    ):
+        and (
+            active_mode != "sales-pro"
+            or decision_outcome is None
+            or decision_outcome.cache_safe is not False
+        )
+    )
+
+    if allow_l1_lookup:
         try:
             l1_res = await lookup_semantic_cache(
                 deps.db,
@@ -609,6 +801,7 @@ async def run_support_agent(
                 lang=lang,
                 kb_version=cache_version,
                 history=history,
+                query_vector=query_vector,
                 threshold=deps.config.semantic_cache_threshold,
                 now=now_fn,
                 extra_bypass_keywords=bypass_hot_keywords,
@@ -631,7 +824,7 @@ async def run_support_agent(
                     ),
                     deps,
                 )
-                return SupportAgentResult(
+                l1_result = SupportAgentResult(
                     answer=l1_res.entry.answer_text,
                     lang=lang,
                     layer="l1",
@@ -646,6 +839,10 @@ async def run_support_agent(
                     has_error=False,
                     cache_score=l1_res.score,
                 )
+                if emit is not None:
+                    _emit_text_deltas(emit, l1_result.answer)
+                    emit(AgentStreamEvent(type="done", result=l1_result))
+                return l1_result
 
     # -------------------------------------------------------------------------
     # Layer 2: Hybrid RAG Retrieval (FTS5 + Vector + RRF, reusing query_vector)
@@ -664,7 +861,7 @@ async def run_support_agent(
             rag_result = await hybrid_search(
                 deps.db,
                 deps.vector_store,
-                query,
+                rag_search_query,
                 embeddings=deps.embeddings,
                 lang=lang,
                 query_vector=query_vector,
@@ -719,7 +916,8 @@ async def run_support_agent(
                 intent="general_contact",
                 summary=fallback_summary,
                 lang=lang,
-            )
+            ),
+            persona=persona,
         )
         _schedule_background(
             record_daily_usage_metrics(
@@ -731,7 +929,7 @@ async def run_support_agent(
             ),
             deps,
         )
-        return SupportAgentResult(
+        budget_result = SupportAgentResult(
             answer=build_budget_degraded_answer(lang, rag_result.chunks),
             lang=lang,
             layer="budget_degraded",
@@ -745,6 +943,10 @@ async def run_support_agent(
             escalated=False,
             has_error=False,
         )
+        if emit is not None:
+            _emit_text_deltas(emit, budget_result.answer)
+            emit(AgentStreamEvent(type="done", result=budget_result))
+        return budget_result
 
     # -------------------------------------------------------------------------
     # Layer 3: Agentic LLM Loop (max_steps = 3) with Static Prefix Caching
@@ -764,8 +966,39 @@ async def run_support_agent(
             "if needed, and reply concisely and accurately."
         )
 
+    use_persona_prompt = persona is not None and persona.mode == "sales-pro"
+    sales_guidance = (
+        get_stage_guidance(decision_outcome.sales_stage, lang)
+        if (use_persona_prompt and decision_outcome is not None)
+        else None
+    )
+
+    # Query Golden QA only when golden_qa_count > 0 (0 vector queries when empty),
+    # reusing already-computed query_vector.
+    golden_examples = []
+    if query:
+        try:
+            golden_examples = await search_golden_qa(
+                deps.db,
+                deps.vector_store,
+                deps.embeddings,
+                lang=lang,
+                query_vector=query_vector,
+                query=query,
+                schedule_bg=lambda coro: _schedule_background(coro, deps),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("agent-loop: search_golden_qa failed: %s", exc)
+            golden_examples = []
+
+    customer_memory = format_customer_memory(existing_lead_state, lang)
+
     messages: list[LLMMessage] = [
-        build_static_system_message(),
+        (
+            build_static_system_message(persona, lang)
+            if use_persona_prompt
+            else build_static_system_message()
+        ),
         *[LLMMessage(role=msg.role, content=msg.content) for msg in history],
         LLMMessage(
             role="user",
@@ -774,13 +1007,29 @@ async def run_support_agent(
                 lang=lang,
                 chunks=rag_result.chunks,
                 hot_data=hot_data,
+                sales_guidance=sales_guidance,
+                customer_memory=customer_memory,
+                golden_examples=golden_examples,
             ),
             images=images,
         ),
     ]
 
+    if emit is not None:
+        emit(
+            AgentStreamEvent(
+                type="status",
+                phase="thinking",
+                message="Đang soạn câu trả lời..." if lang == "vi" else "Drafting response...",
+            )
+        )
+
     max_steps = max(1, deps.config.max_agent_steps)
-    cache_key = resolve_cache_key(kb_version)
+    cache_key = (
+        resolve_cache_key(kb_version, persona.version, lang)
+        if (use_persona_prompt and persona is not None)
+        else resolve_cache_key(kb_version)
+    )
     usage = empty_usage()
     tools_used: list[str] = []
     handoff_card: HandoffCard | None = None
@@ -795,18 +1044,28 @@ async def run_support_agent(
     model_used: str | None = None
     route_id: str | None = None
     fallback_used = False
+    route_cache_eligible = True
+    cost_input_per_1m: float | None = None
+    cost_output_per_1m: float | None = None
 
     timeout_sec = max(0.05, deps.config.tool_timeout_ms / 1000.0)
 
     for step in range(1, max_steps + 1):
         steps_used = step
         is_final_step = step == max_steps
+        step_temperature = (
+            resolve_dynamic_temperature(decision_outcome.sales_stage, active_mode, step > 1)
+            if decision_outcome is not None
+            else DEFAULT_LLM_TEMPERATURE
+        )
         response, did_escalate, threw = await _call_llm_with_escalation(
             deps,
             model=active_model,
             messages=messages,
             cache_key=cache_key,
             include_tools=True,
+            temperature=step_temperature,
+            preferred_tier=requested_tier,
         )
 
         step_attempts = (
@@ -819,10 +1078,20 @@ async def run_support_agent(
             response.routing_meta.provider if response.routing_meta else response.provider
         )
         model_used = response.routing_meta.model if response.routing_meta else response.model
-        if response.routing_meta and response.routing_meta.route_id:
-            route_id = response.routing_meta.route_id
-        if response.routing_meta and response.routing_meta.fallback_used:
-            fallback_used = True
+        if response.routing_meta:
+            if response.routing_meta.route_id:
+                route_id = response.routing_meta.route_id
+            if response.routing_meta.fallback_used:
+                fallback_used = True
+            if response.routing_meta.cache_eligible is False:
+                route_cache_eligible = False
+            if (
+                response.routing_meta.cost_input_per_1m is not None
+                or response.routing_meta.cost_output_per_1m is not None
+            ):
+                cost_input_per_1m = response.routing_meta.cost_input_per_1m
+                cost_output_per_1m = response.routing_meta.cost_output_per_1m
+
         if did_escalate:
             escalated = True
             if deps.llm_router is None:
@@ -852,7 +1121,7 @@ async def run_support_agent(
             tools_used.append(tool_call.name)
             try:
                 outcome = await asyncio.wait_for(
-                    _execute_single_tool_call(tool_call, deps),
+                    _execute_single_tool_call(tool_call, deps, persona=persona),
                     timeout=timeout_sec,
                 )
             except TimeoutError:
@@ -918,20 +1187,78 @@ async def run_support_agent(
         final_answer = build_fallback_answer(lang)
         finish_reason = "error"
 
+    # Auto-build handoff card if model omitted build_handoff_card when promised/ready/phone left.
+    # Runs before `can_cache` so responses carrying a handoff card are never cached.
+    if handoff_card is None and not has_error and query:
+        missing_intent = resolve_missing_handoff(
+            query=query,
+            answer=final_answer,
+            lang=lang,
+            sales_pro=use_persona_prompt,
+            sales_stage=decision_outcome.sales_stage if decision_outcome is not None else None,
+        )
+        if missing_intent is not None:
+            card, _ = await execute_build_handoff_card(
+                BuildHandoffCardArgs(
+                    intent=missing_intent,
+                    summary=query[:600],
+                    lang=lang,
+                ),
+                db=deps.db,
+                persona=persona,
+                now=deps.now,
+            )
+            handoff_card = card
+
     # -------------------------------------------------------------------------
-    # Post-Response Pipeline (background)
+    # Post-Response Pipeline (background callbacks)
+    # Anti-Poisoning Cache Policy:
+    # never cache fallback responses, non-eligible routes, unsafe decisions, or handoffs.
     # -------------------------------------------------------------------------
     used_non_cacheable_tool = any(t in NON_CACHEABLE_TOOLS for t in tools_used)
     live_intent = is_bypass_hot_query
+    decision_cache_safe = (
+        decision_outcome.cache_safe is not False
+        if (use_persona_prompt and decision_outcome is not None)
+        else True
+    )
+    est_cost_usd = estimate_cost_usd(
+        usage,
+        cost_input_per_1m=cost_input_per_1m,
+        cost_output_per_1m=cost_output_per_1m,
+    )
     can_cache = (
         is_single_turn
         and not has_images
         and not has_error
+        and not fallback_used
+        and route_cache_eligible
+        and decision_cache_safe
+        and handoff_card is None
         and finish_reason not in ("error", "length")
         and not used_non_cacheable_tool
         and not live_intent
         and bool(final_answer.strip())
     )
+
+    lead_memory_hook: Callable[[], Awaitable[LeadState | None]] | None = None
+    if agent_input.session_id:
+        sid = agent_input.session_id
+        stage_for_mem = decision_outcome.sales_stage if decision_outcome is not None else None
+        ts_for_mem = now_fn()
+
+        async def _update_lead_memory() -> LeadState | None:
+            return await update_lead_state_for_turn(
+                deps.db,
+                session_id=sid,
+                user_text=query,
+                assistant_text=final_answer,
+                sales_stage=stage_for_mem,
+                existing_state=existing_lead_state,
+                now=ts_for_mem,
+            )
+
+        lead_memory_hook = _update_lead_memory
 
     async def _post_tasks() -> None:
         tasks: list[Awaitable[Any]] = [
@@ -941,8 +1268,34 @@ async def run_support_agent(
                 layer="l3",
                 llm_calls=llm_calls,
                 usage=usage,
+                cost_input_per_1m=cost_input_per_1m,
+                cost_output_per_1m=cost_output_per_1m,
             )
         ]
+        if lead_memory_hook is not None:
+            tasks.append(lead_memory_hook())
+
+        if handoff_card is not None and agent_input.session_id:
+            base_url = (agent_input.admin_base_url or "").rstrip("/")
+            admin_url = f"{base_url}/admin#conversations/{agent_input.session_id}"
+            tasks.append(
+                notify_lead_once(
+                    deps.config,
+                    deps.kv,
+                    LeadAlert(
+                        session_id=agent_input.session_id,
+                        intent=handoff_card.intent,
+                        title=handoff_card.title,
+                        summary=handoff_card.summary,
+                        user_message=query,
+                        admin_url=admin_url,
+                        timestamp=now_fn().astimezone(UTC).isoformat().replace("+00:00", "Z"),
+                    ),
+                    http_client=deps.http_client,
+                    force=contains_phone_number(query),
+                )
+            )
+
         if can_cache:
             tasks.append(
                 put_exact_cache(
@@ -980,7 +1333,7 @@ async def run_support_agent(
 
     _schedule_background(_post_tasks(), deps)
 
-    return SupportAgentResult(
+    final_result = SupportAgentResult(
         answer=final_answer,
         lang=lang,
         layer="l3",
@@ -998,4 +1351,60 @@ async def run_support_agent(
         model_used=model_used,
         route_id=route_id,
         fallback_used=fallback_used,
+        decision=decision_outcome,
+        tier_used=requested_tier,
+        est_cost_usd=est_cost_usd,
+        lead_memory_hook=lead_memory_hook,
     )
+    if emit is not None:
+        _emit_text_deltas(emit, final_result.answer)
+        emit(AgentStreamEvent(type="done", result=final_result))
+    return final_result
+
+
+async def run_support_agent_stream(
+    agent_input: SupportAgentInput,
+    deps: SupportAgentDeps,
+) -> AsyncIterator[AgentStreamEvent]:
+    """Streaming wrapper over `run_support_agent` yielding SSE-ready `status`, `delta`, and `done` events."""
+    queue: asyncio.Queue[AgentStreamEvent | None] = asyncio.Queue()
+    run_error: BaseException | None = None
+
+    def _push(ev: AgentStreamEvent) -> None:
+        queue.put_nowait(ev)
+
+    stream_input = SupportAgentInput(
+        query=agent_input.query,
+        lang=agent_input.lang,
+        session_id=agent_input.session_id,
+        history=agent_input.history,
+        images=agent_input.images,
+        budget_exceeded=agent_input.budget_exceeded,
+        admin_base_url=agent_input.admin_base_url,
+        on_stream_event=_push,
+    )
+
+    async def _runner() -> None:
+        nonlocal run_error
+        try:
+            await run_support_agent(stream_input, deps)
+        except BaseException as exc:  # noqa: BLE001
+            run_error = exc
+        finally:
+            queue.put_nowait(None)
+
+    task = asyncio.create_task(_runner())
+    try:
+        while True:
+            item = await queue.get()
+            if item is None:
+                break
+            yield item
+        await task
+        if run_error is not None:
+            raise run_error
+    finally:
+        if not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task

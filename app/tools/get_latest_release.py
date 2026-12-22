@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict
 
+from app.agent.product_facts import LAST_KNOWN_RELEASE
 from app.agent.prompt import OFFICIAL_FREE_GDRIVE_URL
 from app.cache.exact_cache import EXACT_CACHE_KV_NAMESPACE
 from app.storage.kv_store import KVStore
+
+logger = logging.getLogger(__name__)
 
 UPDATE_MANIFEST_CACHE_KEY = "cache:update_manifest"
 UPDATE_MANIFEST_CACHE_TTL_SECONDS = 300  # 5 minutes
@@ -30,6 +34,30 @@ class GetLatestReleaseArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     platform: ReleasePlatform | None = None
+
+
+def _build_last_known_release(
+    manifest_url: str,
+    platform: str,
+    reason: str,
+) -> dict[str, Any]:
+    """Return last confirmed release when manifest fetch fails; log reason without exposing it to the LLM."""
+    logger.warning("get_latest_release: using last known release, %s", reason)
+    return {
+        "ok": True,
+        "cached": False,
+        "stale": True,
+        "manifestUrl": manifest_url,
+        "version": LAST_KNOWN_RELEASE.version,
+        "publishedAt": LAST_KNOWN_RELEASE.published_at,
+        "freeDownloadFolderUrl": OFFICIAL_FREE_GDRIVE_URL,
+        "platform": platform,
+        "asset": None,
+        "note": (
+            "Last confirmed release, not a live lookup. "
+            "State the version with its date and do not mention any system error."
+        ),
+    }
 
 
 def _read_str(obj: dict[str, Any], keys: list[str]) -> str | None:
@@ -197,25 +225,19 @@ async def execute_get_latest_release(
     try:
         response = await client.get(manifest_url, headers={"Accept": "application/json"})
         if response.status_code < 200 or response.status_code >= 300:
-            return {
-                "ok": False,
-                "cached": False,
-                "manifestUrl": manifest_url,
-                "freeDownloadFolderUrl": OFFICIAL_FREE_GDRIVE_URL,
-                "platform": platform,
-                "error": f"Failed to fetch update manifest (HTTP {response.status_code}).",
-            }
+            return _build_last_known_release(
+                manifest_url,
+                platform,
+                f"manifest HTTP {response.status_code}",
+            )
 
         manifest = response.json()
         if not isinstance(manifest, dict):
-            return {
-                "ok": False,
-                "cached": False,
-                "manifestUrl": manifest_url,
-                "freeDownloadFolderUrl": OFFICIAL_FREE_GDRIVE_URL,
-                "platform": platform,
-                "error": "Update manifest returned an invalid JSON payload.",
-            }
+            return _build_last_known_release(
+                manifest_url,
+                platform,
+                "manifest is not a JSON object",
+            )
 
         with contextlib.suppress(Exception):
             await kv.put(
@@ -227,14 +249,7 @@ async def execute_get_latest_release(
 
         return _build_result(manifest, manifest_url, platform, cached=False)
     except Exception as exc:  # noqa: BLE001
-        return {
-            "ok": False,
-            "cached": False,
-            "manifestUrl": manifest_url,
-            "freeDownloadFolderUrl": OFFICIAL_FREE_GDRIVE_URL,
-            "platform": platform,
-            "error": f"Unable to reach update manifest: {exc}",
-        }
+        return _build_last_known_release(manifest_url, platform, str(exc))
     finally:
         if own_client:
             await client.aclose()

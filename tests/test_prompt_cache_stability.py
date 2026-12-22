@@ -110,8 +110,12 @@ class TestPromptCacheStability:
         assert re.search(r"dedicated high-speed HTTPS domain", prefix, re.IGNORECASE)
 
         # Guardrails & security caveats
-        assert re.search(r"readOnlyHint=true", prefix)
-        assert re.search(r"NEVER promise an approval/confirmation prompt", prefix, re.IGNORECASE)
+        assert re.search(
+            r"always pauses for the user's approval before the AI edits or deletes a file or runs a terminal command",
+            prefix,
+            re.IGNORECASE,
+        )
+        assert not re.search(r"readOnlyHint", prefix)
         assert re.search(r'NEVER promise "100% never banned"', prefix, re.IGNORECASE)
         assert re.search(
             r"shell tool is enabled, shell commands can still read them",

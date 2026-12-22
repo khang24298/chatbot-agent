@@ -1,8 +1,12 @@
-"""Email & webhook alert delivery on negative feedback (Resend + optional SMTP + webhook)."""
+"""Email & webhook alert delivery on negative feedback and handoff leads.
+
+Parity with local-mcp-support-agent/src/notify/email.ts (Resend + optional SMTP + webhook).
+"""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import html
 import logging
 import smtplib
@@ -14,8 +18,12 @@ from typing import Any, Literal
 import httpx
 
 from app.config import AppConfig
+from app.storage.kv_store import KVStore
 
 logger = logging.getLogger(__name__)
+
+LEAD_ALERT_TTL_SECONDS = 3600
+LEAD_ALERT_KV_NAMESPACE = "lead_alert"
 
 
 @dataclass(slots=True)
@@ -32,6 +40,43 @@ class FlaggedConversationAlert:
     model: str | None = None
     admin_url: str | None = None
 
+    def to_api_dict(self) -> dict[str, Any]:
+        return {
+            "sessionId": self.session_id,
+            "messageId": self.message_id,
+            "lang": self.lang,
+            "rating": self.rating,
+            "note": self.note,
+            "userQuestion": self.user_question,
+            "assistantAnswer": self.assistant_answer,
+            "provider": self.provider,
+            "model": self.model,
+            "adminUrl": self.admin_url,
+            "timestamp": self.timestamp,
+        }
+
+
+@dataclass(slots=True)
+class LeadAlert:
+    session_id: str
+    intent: str
+    title: str
+    summary: str
+    user_message: str
+    admin_url: str
+    timestamp: str
+
+    def to_api_dict(self) -> dict[str, Any]:
+        return {
+            "sessionId": self.session_id,
+            "intent": self.intent,
+            "title": self.title,
+            "summary": self.summary,
+            "userMessage": self.user_message,
+            "adminUrl": self.admin_url,
+            "timestamp": self.timestamp,
+        }
+
 
 @dataclass(slots=True)
 class NotifyDeliveryResult:
@@ -39,6 +84,15 @@ class NotifyDeliveryResult:
     channel: Literal["resend", "smtp", "webhook", "none"]
     recipient: str
     error: str | None = None
+
+
+@dataclass(slots=True)
+class AdminMessage:
+    event: Literal["conversation.flagged", "lead.created"]
+    subject: str
+    html: str
+    text: str
+    payload: dict[str, Any]
 
 
 def _esc(text: str) -> str:
@@ -123,6 +177,25 @@ def build_alert_plain_text(alert: FlaggedConversationAlert) -> str:
     return "\n".join(lines)
 
 
+def build_lead_plain_text(alert: LeadAlert) -> str:
+    return "\n".join(
+        [
+            f"[Local MCP Support] Khách cần liên hệ: {alert.title}",
+            f"Nhu cầu: {alert.intent}",
+            f"Phiên chat: {alert.session_id}",
+            f"Thời gian: {alert.timestamp}",
+            "",
+            "--- Khách nhắn ---",
+            alert.user_message[:1500],
+            "",
+            "--- Tóm tắt trên phiếu ---",
+            alert.summary[:600],
+            "",
+            f"Mở hội thoại: {alert.admin_url}",
+        ]
+    )
+
+
 def _send_smtp_sync(
     config: AppConfig,
     *,
@@ -147,16 +220,14 @@ def _send_smtp_sync(
         server.sendmail(config.notify_from_email, [recipient], msg.as_string())
 
 
-async def send_flagged_conversation_alert(
+async def deliver_to_admin(
     config: AppConfig,
-    alert: FlaggedConversationAlert,
+    message: AdminMessage,
     *,
     http_client: httpx.AsyncClient | None = None,
 ) -> NotifyDeliveryResult:
+    """Shared admin delivery channel (Resend -> SMTP -> Webhook) for flagged & lead alerts."""
     recipient = config.admin_notify_email
-    subject = f"[Local MCP Support] Flagged conversation ({alert.session_id[:8]})"
-    html_body = build_alert_email_html(alert)
-    text_body = build_alert_plain_text(alert)
 
     if config.resend_api_key:
         own_client = http_client is None
@@ -171,9 +242,9 @@ async def send_flagged_conversation_alert(
                 json={
                     "from": config.notify_from_email,
                     "to": [recipient],
-                    "subject": subject,
-                    "html": html_body,
-                    "text": text_body,
+                    "subject": message.subject,
+                    "html": message.html,
+                    "text": message.text,
                 },
             )
             if res.status_code < 200 or res.status_code >= 300:
@@ -201,9 +272,9 @@ async def send_flagged_conversation_alert(
                 _send_smtp_sync,
                 config,
                 recipient=recipient,
-                subject=subject,
-                html_body=html_body,
-                text_body=text_body,
+                subject=message.subject,
+                html_body=message.html,
+                text_body=message.text,
             )
             return NotifyDeliveryResult(sent=True, channel="smtp", recipient=recipient)
         except Exception as exc:  # noqa: BLE001
@@ -225,23 +296,11 @@ async def send_flagged_conversation_alert(
                 config.notify_webhook_url,
                 headers=headers,
                 json={
-                    "event": "conversation.flagged",
+                    "event": message.event,
                     "to": recipient,
-                    "subject": subject,
-                    "text": text_body,
-                    "alert": {
-                        "sessionId": alert.session_id,
-                        "messageId": alert.message_id,
-                        "lang": alert.lang,
-                        "rating": alert.rating,
-                        "note": alert.note,
-                        "userQuestion": alert.user_question,
-                        "assistantAnswer": alert.assistant_answer,
-                        "provider": alert.provider,
-                        "model": alert.model,
-                        "adminUrl": alert.admin_url,
-                        "timestamp": alert.timestamp,
-                    },
+                    "subject": message.subject,
+                    "text": message.text,
+                    "alert": message.payload,
                 },
             )
             if res.status_code < 200 or res.status_code >= 300:
@@ -264,8 +323,8 @@ async def send_flagged_conversation_alert(
                 await client.aclose()
 
     logger.warning(
-        "notify: conversation %s flagged for %s, but neither RESEND_API_KEY, SMTP_HOST, nor NOTIFY_WEBHOOK_URL is configured.",
-        alert.session_id,
+        "notify: %s for %s not delivered, neither RESEND_API_KEY, SMTP_HOST, nor NOTIFY_WEBHOOK_URL is configured.",
+        message.event,
         recipient,
     )
     return NotifyDeliveryResult(
@@ -274,3 +333,75 @@ async def send_flagged_conversation_alert(
         recipient=recipient,
         error="Email delivery not configured (set RESEND_API_KEY, SMTP_HOST, or NOTIFY_WEBHOOK_URL).",
     )
+
+
+async def send_flagged_conversation_alert(
+    config: AppConfig,
+    alert: FlaggedConversationAlert,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> NotifyDeliveryResult:
+    return await deliver_to_admin(
+        config,
+        AdminMessage(
+            event="conversation.flagged",
+            subject=f"[Local MCP Support] Flagged conversation ({alert.session_id[:8]})",
+            html=build_alert_email_html(alert),
+            text=build_alert_plain_text(alert),
+            payload=alert.to_api_dict(),
+        ),
+        http_client=http_client,
+    )
+
+
+async def send_lead_alert(
+    config: AppConfig,
+    alert: LeadAlert,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> NotifyDeliveryResult:
+    """Notify shop owner when bot creates a handoff card, via the same channel as flagged alerts."""
+    text = build_lead_plain_text(alert)
+    return await deliver_to_admin(
+        config,
+        AdminMessage(
+            event="lead.created",
+            subject=f"[Local MCP Support] Khách cần liên hệ: {alert.title}"[:180],
+            html=f'<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap">{_esc(text)}</pre>',
+            text=text,
+            payload=alert.to_api_dict(),
+        ),
+        http_client=http_client,
+    )
+
+
+async def notify_lead_once(
+    config: AppConfig,
+    kv: KVStore,
+    alert: LeadAlert,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+    force: bool = False,
+) -> NotifyDeliveryResult | None:
+    """Send at most one alert per (session_id, intent) per hour, unless `force=True` (phone number)."""
+    key = f"lead_alert:{alert.session_id}:{alert.intent}"
+    if not force:
+        try:
+            existing = await kv.get(LEAD_ALERT_KV_NAMESPACE, key)
+            if existing:
+                return None
+        except Exception:  # noqa: BLE001
+            pass
+
+    delivery = await send_lead_alert(config, alert, http_client=http_client)
+    if delivery.sent:
+        with contextlib.suppress(Exception):
+            await kv.put(
+                LEAD_ALERT_KV_NAMESPACE,
+                key,
+                "1",
+                ttl_seconds=LEAD_ALERT_TTL_SECONDS,
+            )
+    else:
+        logger.warning("lead-notify: %s", delivery.error)
+    return delivery

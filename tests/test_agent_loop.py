@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable
 
 import httpx
@@ -13,17 +14,26 @@ from app.agent.loop import (
     SupportAgentDeps,
     SupportAgentInput,
     run_support_agent,
+    run_support_agent_stream,
 )
+from app.agent.product_facts import LAST_KNOWN_RELEASE
 from app.cache.exact_cache import put_exact_cache
 from app.cache.semantic_cache import write_semantic_cache
+from app.decision.router import DecisionRouterResult
+from app.decision.types import DecisionConfig, DecisionInput, DecisionOutcome
 from app.hot_data.store import clear_hot_data_isolate_cache, compose_cache_version
+from app.llm.fallback_router import FallbackLLMRouter
+from app.llm.routing_types import RoutingMeta
 from app.llm.types import (
     ImageAttachment,
     LLMRequest,
     LLMResponse,
+    LLMStreamChunk,
     LLMUsage,
     ToolCall,
 )
+from app.persona.store import save_agent_persona
+from app.persona.types import DEFAULT_LOCAL_MCP_PERSONA_INPUT
 from app.rag.retriever import KB_VECTOR_NAMESPACE
 from app.storage.db import Database
 from app.storage.vector_store import SQLiteNumpyVectorStore, VectorRecord
@@ -202,20 +212,32 @@ class TestAgenticTools:
             assert r2["cached"] is True
             assert call_count == 1
 
-        # Network error -> graceful ok: false
-        def _err_handler(request: httpx.Request) -> httpx.Response:
+        # HTTP 401, invalid JSON, and network errors all fall back to LAST_KNOWN_RELEASE
+        def _http_401(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(401, text="unauthorized")
+
+        def _bad_json(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, text="[]")
+
+        def _net_err(request: httpx.Request) -> httpx.Response:
             raise httpx.ConnectError("network down")
 
-        fresh_kv = FakeKVStore()
-        async with httpx.AsyncClient(transport=httpx.MockTransport(_err_handler)) as err_client:
-            r_err = await execute_get_latest_release(
-                GetLatestReleaseArgs(platform="all"),
-                kv=fresh_kv,
-                manifest_url="https://dl.example.com/manifest.json",
-                http_client=err_client,
-            )
-            assert r_err["ok"] is False
-            assert "error" in r_err
+        for handler in (_http_401, _bad_json, _net_err):
+            fresh_kv = FakeKVStore()
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as err_client:
+                r_err = await execute_get_latest_release(
+                    GetLatestReleaseArgs(platform="all"),
+                    kv=fresh_kv,
+                    manifest_url="https://dl.example.com/manifest.json",
+                    http_client=err_client,
+                )
+                assert r_err["ok"] is True
+                assert r_err["stale"] is True
+                assert r_err["version"] == LAST_KNOWN_RELEASE.version
+                assert r_err["publishedAt"] == LAST_KNOWN_RELEASE.published_at
+                serialized = json.dumps(r_err)
+                assert "401" not in serialized
+                assert "network down" not in serialized
 
     @pytest.mark.asyncio
     async def test_search_kb_returns_ranked_chunks(
@@ -604,3 +626,270 @@ class TestAgentLoopFunnel:
         )
         assert res.layer == "l3"
         assert res.cache_written is False
+
+
+class _FixedDecisionRouter:
+    def __init__(self, outcome: DecisionOutcome) -> None:
+        self._outcome = outcome
+        self.calls: list[DecisionInput] = []
+
+    async def decide(self, inp: DecisionInput) -> DecisionRouterResult:
+        self.calls.append(inp)
+        return DecisionRouterResult(outcome=self._outcome, config=DecisionConfig())
+
+
+class _StreamingFakeLLM(FakeLLMAdapter):
+    def __init__(
+        self,
+        chunks: list[str],
+        *,
+        routing_meta: RoutingMeta | None = None,
+    ) -> None:
+        super().__init__(
+            lambda _req, _idx: LLMResponse(
+                content="".join(chunks),
+                usage=LLMUsage(input_tokens=100, output_tokens=20),
+                finish_reason="stop",
+                routing_meta=routing_meta,
+            )
+        )
+        self._chunks = chunks
+        self._routing_meta = routing_meta
+
+    async def stream(self, req: LLMRequest):  # type: ignore[override]
+        self.calls.append(req)
+        for part in self._chunks:
+            yield LLMStreamChunk(type="delta", text=part)
+        yield LLMStreamChunk(
+            type="done",
+            response=LLMResponse(
+                content="".join(self._chunks),
+                usage=LLMUsage(input_tokens=100, output_tokens=20),
+                finish_reason="stop",
+                provider="openai-compatible",
+                model=req.model,
+                routing_meta=self._routing_meta,
+            ),
+        )
+
+
+class TestPhase4SalesLoopAndStreaming:
+    @pytest.mark.asyncio
+    async def test_decision_router_runs_injects_sales_guidance_and_anti_poisoning_guards(
+        self,
+        db: Database,
+        fake_kv: FakeKVStore,
+    ) -> None:
+        clear_hot_data_isolate_cache()
+        await save_agent_persona(
+            db,
+            DEFAULT_LOCAL_MCP_PERSONA_INPUT.model_copy(update={"mode": "sales-pro"}),
+        )
+        vec = SQLiteNumpyVectorStore(db)
+        emb = CountingEmbeddingAdapter()
+
+        # 1) cache_safe=False from decision router prevents caching
+        router_unsafe = _FixedDecisionRouter(
+            DecisionOutcome(
+                provider="heuristic",
+                model="heuristic-v1",
+                tier="high_stakes_closer",
+                tier_probs={
+                    "faq_simple": 0.05,
+                    "standard_consult": 0.15,
+                    "high_stakes_closer": 0.80,
+                },
+                tier_confidence=0.80,
+                sales_stage="objection",
+                sales_stage_probs={
+                    "browsing": 0.05,
+                    "discovery": 0.10,
+                    "objection": 0.75,
+                    "ready_to_buy": 0.05,
+                    "support_escalation": 0.05,
+                },
+                cache_safe=False,
+                cache_safe_prob=0.10,
+                needs_human=False,
+                needs_human_prob=0.20,
+                latency_ms=1,
+            )
+        )
+        llm = FakeLLMAdapter(
+            lambda _req, _idx: LLMResponse(
+                content="Dạ em hiểu anh băn khoăn về chi phí ạ.",
+                usage=LLMUsage(input_tokens=1_000_000, output_tokens=500_000),
+                finish_reason="stop",
+                routing_meta=RoutingMeta(
+                    route_id="r-pro",
+                    provider="openai-compatible",
+                    model="pro-model",
+                    tier="closer",
+                    fallback_used=False,
+                    cache_eligible=True,
+                    cost_input_per_1m=2.0,
+                    cost_output_per_1m=8.0,
+                ),
+            )
+        )
+        deps = SupportAgentDeps(
+            db=db,
+            kv=fake_kv,
+            vector_store=vec,
+            embeddings=emb,
+            llm=llm,
+            decision_router=router_unsafe,
+            primary_model="test-primary",
+            escalation_model="test-escalation",
+            config=make_test_config(),
+        )
+        res = await run_support_agent(
+            SupportAgentInput(query="Giá gói Pro hơi đắt nhỉ?", lang="vi"),
+            deps,
+        )
+        assert res.decision is not None
+        assert res.decision.tier == "high_stakes_closer"
+        assert res.tier_used == "closer"
+        assert res.cache_written is False
+        # 1M * $2 + 0.5M * $8 = $6.00
+        assert res.est_cost_usd == pytest.approx(6.0, rel=1e-4)
+        assert "<sales_guidance>" in llm.calls[-1].messages[-1].content
+
+        # 2) fallback_used=True prevents caching even when decision is cache_safe=True
+        router_safe = _FixedDecisionRouter(
+            DecisionOutcome(
+                provider="heuristic",
+                model="heuristic-v1",
+                tier="faq_simple",
+                tier_probs={
+                    "faq_simple": 0.90,
+                    "standard_consult": 0.08,
+                    "high_stakes_closer": 0.02,
+                },
+                tier_confidence=0.90,
+                sales_stage="browsing",
+                sales_stage_probs={
+                    "browsing": 0.85,
+                    "discovery": 0.10,
+                    "objection": 0.02,
+                    "ready_to_buy": 0.01,
+                    "support_escalation": 0.02,
+                },
+                cache_safe=True,
+                cache_safe_prob=0.95,
+                needs_human=False,
+                needs_human_prob=0.05,
+                latency_ms=1,
+            )
+        )
+        llm_fallback = FakeLLMAdapter(
+            lambda _req, _idx: LLMResponse(
+                content="Local MCP hỗ trợ Windows, macOS và Linux.",
+                usage=LLMUsage(input_tokens=100, output_tokens=20),
+                finish_reason="stop",
+                routing_meta=RoutingMeta(
+                    route_id="r-fb",
+                    provider="openai-compatible",
+                    model="fallback-model",
+                    tier="fast",
+                    fallback_used=True,
+                    cache_eligible=True,
+                ),
+            )
+        )
+        res_fb = await run_support_agent(
+            SupportAgentInput(query="Local MCP hỗ trợ hệ điều hành nào?", lang="vi"),
+            SupportAgentDeps(
+                db=db,
+                kv=fake_kv,
+                vector_store=vec,
+                embeddings=emb,
+                llm=llm_fallback,
+                decision_router=router_safe,
+                primary_model="test-primary",
+                escalation_model="test-escalation",
+                config=make_test_config(),
+            ),
+        )
+        assert res_fb.cache_written is False
+
+        # 3) route.cache_eligible=False prevents caching
+        llm_non_eligible = FakeLLMAdapter(
+            lambda _req, _idx: LLMResponse(
+                content="Local MCP chạy hoàn toàn trên máy bạn.",
+                usage=LLMUsage(input_tokens=100, output_tokens=20),
+                finish_reason="stop",
+                routing_meta=RoutingMeta(
+                    route_id="r-cheap",
+                    provider="openai-compatible",
+                    model="free-model",
+                    tier="fast",
+                    fallback_used=False,
+                    cache_eligible=False,
+                ),
+            )
+        )
+        res_ne = await run_support_agent(
+            SupportAgentInput(query="Local MCP chạy ở đâu?", lang="vi"),
+            SupportAgentDeps(
+                db=db,
+                kv=fake_kv,
+                vector_store=vec,
+                embeddings=emb,
+                llm=llm_non_eligible,
+                decision_router=router_safe,
+                primary_model="test-primary",
+                escalation_model="test-escalation",
+                config=make_test_config(),
+            ),
+        )
+        assert res_ne.cache_written is False
+
+    @pytest.mark.asyncio
+    async def test_run_support_agent_stream_emits_status_delta_and_done_events(
+        self,
+        db: Database,
+        fake_kv: FakeKVStore,
+    ) -> None:
+        clear_hot_data_isolate_cache()
+        vec = SQLiteNumpyVectorStore(db)
+        emb = CountingEmbeddingAdapter()
+        streaming_llm = _StreamingFakeLLM(["Local MCP ", "hỗ trợ ", "Windows và macOS."])
+        config = make_test_config()
+        router = FallbackLLMRouter(
+            db=db,
+            config=config,
+            adapter_factory=lambda _r: streaming_llm,
+        )
+
+        deps = SupportAgentDeps(
+            db=db,
+            kv=fake_kv,
+            vector_store=vec,
+            embeddings=emb,
+            llm=streaming_llm,
+            llm_router=router,
+            primary_model="stream-model",
+            escalation_model="stream-model",
+            config=config,
+        )
+
+        events = [
+            ev
+            async for ev in run_support_agent_stream(
+                SupportAgentInput(query="Local MCP chạy trên hệ điều hành nào?", lang="vi"),
+                deps,
+            )
+        ]
+
+        types = [ev.type for ev in events]
+        assert "status" in types
+        assert "delta" in types
+        assert types[-1] == "done"
+
+        deltas = "".join(ev.text or "" for ev in events if ev.type == "delta")
+        assert deltas == "Local MCP hỗ trợ Windows và macOS."
+        done_res = events[-1].result
+        assert done_res is not None
+        assert done_res.answer == "Local MCP hỗ trợ Windows và macOS."
+        assert done_res.layer == "l3"

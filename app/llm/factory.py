@@ -10,7 +10,7 @@ from app.config import AppConfig
 from app.llm.gemini import DEFAULT_GEMINI_BASE_URL, GeminiAdapter
 from app.llm.openai_compatible import DEFAULT_OPENAI_BASE_URL, OpenAICompatibleAdapter
 from app.llm.routing_types import ALLOWED_API_KEY_ENVS, ModelRouteConfig
-from app.llm.types import LLMAdapter, ProviderKind
+from app.llm.types import LLMAdapter, ProviderKind, SupportLang
 
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
@@ -29,8 +29,14 @@ class LLMClientBundle:
     escalation_model: str
 
 
-def resolve_cache_key(kb_version: str) -> str:
-    return f"local-mcp-support:{kb_version}"
+def resolve_cache_key(
+    kb_version: str,
+    persona_version: str | None = None,
+    lang: SupportLang | None = None,
+) -> str:
+    if not persona_version and not lang:
+        return f"local-mcp-support:{kb_version}"
+    return f"local-mcp-support:{kb_version}:{persona_version or 'default'}:{lang or 'multi'}"
 
 
 def resolve_models(

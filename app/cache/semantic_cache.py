@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import unicodedata
 from collections.abc import Callable, Sequence
@@ -15,6 +16,8 @@ from app.llm.types import EmbeddingAdapter, LLMFinishReason, SupportLang
 from app.rag.chunker import sha256_hex
 from app.storage.db import Database
 from app.storage.vector_store import VectorRecord, VectorStore
+
+logger = logging.getLogger(__name__)
 
 SEMANTIC_CACHE_NAMESPACE = "semcache"
 SEMANTIC_CACHE_MIN_LENGTH = 8
@@ -330,3 +333,53 @@ async def write_semantic_cache(
         ],
     )
     return SemanticCacheWriteResult(written=True, id=entry_id)
+
+
+async def purge_semantic_cache_by_query(
+    db: Database,
+    vector_store: VectorStore,
+    *,
+    kb_version: str,
+    lang: SupportLang,
+    query: str,
+    namespace: str = SEMANTIC_CACHE_NAMESPACE,
+) -> list[str]:
+    """Purge semantic cache entries matching a negatively-rated query from SQLite and VectorStore."""
+    query_text = unicodedata.normalize("NFC", query).strip()
+    if not query_text:
+        return []
+
+    primary_id = build_semantic_cache_id(kb_version, lang, query_text)
+    matching_ids: set[str] = {primary_id}
+
+    try:
+        rows = await db.fetchall(
+            """
+            SELECT id FROM semantic_cache_entries
+            WHERE id = ? OR (kb_version = ? AND lang = ? AND query_text = ?)
+            """,
+            (primary_id, kb_version, lang, query_text),
+        )
+        for row in rows:
+            if row.get("id"):
+                matching_ids.add(str(row["id"]))
+
+        await db.execute(
+            """
+            DELETE FROM semantic_cache_entries
+            WHERE id = ? OR (kb_version = ? AND lang = ? AND query_text = ?)
+            """,
+            (primary_id, kb_version, lang, query_text),
+            commit=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("semantic-cache: failed to purge SQLite entry: %s", exc)
+
+    ids = list(matching_ids)
+    if ids:
+        try:
+            await vector_store.delete_by_ids(namespace, ids)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("semantic-cache: failed to purge vector IDs: %s", exc)
+
+    return ids

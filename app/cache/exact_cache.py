@@ -39,6 +39,12 @@ class ExactCacheHit:
     entry: ExactCacheEntry
 
 
+@dataclass(slots=True)
+class ExactCacheDeleteResult:
+    deleted: bool
+    key: str
+
+
 def normalize_exact_query(query: str) -> str:
     """VI/EN Unicode NFC normalization: keep letters/digits/whitespace, lowercase, collapse spaces."""
     nfc = unicodedata.normalize("NFC", query).lower()
@@ -191,3 +197,21 @@ async def put_exact_cache(
         ttl_seconds=effective_ttl,
     )
     return key
+
+
+async def delete_exact_cache(
+    kv: KVStore,
+    *,
+    kb_version: str,
+    lang: SupportLang,
+    query: str,
+    hot_version: str | None = None,
+) -> ExactCacheDeleteResult:
+    """Delete an exact cached answer from KV (e.g. anti-poisoning purge on thumbs-down)."""
+    key, normalized_query, _ = build_exact_cache_key(
+        kb_version, lang, query, hot_version=hot_version
+    )
+    if not normalized_query:
+        return ExactCacheDeleteResult(deleted=False, key=key)
+    await kv.delete(EXACT_CACHE_KV_NAMESPACE, key)
+    return ExactCacheDeleteResult(deleted=True, key=key)
