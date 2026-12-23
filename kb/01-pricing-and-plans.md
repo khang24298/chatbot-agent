@@ -16,8 +16,11 @@ category: pricing
 - **What's included:**
   - **Dedicated high-speed HTTPS domain** ready out of the box (no need to buy a domain or configure your own tunnel).
   - **3–5× faster current build (Pro)** with ultra-light RAM footprint (~12 MB RAM in internal Local MCP Rust-vs-Node measurements).
+  - **Delegate — giao việc dài cho Agent chạy ngầm (`🔥 HOT · Pro-only`, v1.2.5):** From Gemini Web or mobile, hand off multi-step written plans to a local coding agent (`agy` / Antigravity) running in the background on your PC, with milestone updates, multi-turn Q&A (`needs_input`), and crash recovery.
+  - **Up to 3× token savings (v1.2.5):** Compact numbered outputs, batched ranged reads (up to 20 files), multi-file patching in one turn (up to 50 files, partial apply), smart head+tail output trimming, and self-healing error hints.
+  - **Full file & terminal sandbox lock (v1.2.5):** Enforces Allowed Roots, deny list, and secret-file blocking across read, write, copy, move, delete, and lexical shell-command checks (with symlink and subtree protections).
   - **Image reading support** and smooth background process management.
-  - **Continuous feature updates** and 1-on-1 prompt tips to reduce AI token burn.
+  - **1-command auto-update with `.env` auto-refresh (v1.2.5)** + streamlined 3-step Vietnamese-default Pro setup TUI, continuous feature updates, and 1-on-1 prompt tips to reduce AI token burn.
 - **Download link:** The Pro download link is **not public** (private Google Drive link provided after ordering, which also includes **installation tutorial videos** — open the Drive folder to watch and follow along, or message support if you need help). Do not share or look for a public Pro URL.
 - **How to buy Pro (manual QR — no automated checkout yet):**
   - Vietnamese (`vi`): Message **Zalo `@khangnguyen81`**.
@@ -31,11 +34,11 @@ category: pricing
 - **How to book:** Contact **Zalo `@khangnguyen81`** (VI), **Telegram `@khangnguyen81`** (EN), or **`contacts@vietclans.org`**.
 
 ## 4. Honest Summary: Free vs. Pro vs. Setup
-| Option | Price | HTTPS Domain | Image Reading | Speed / RAM | Setup |
-| --- | --- | --- | --- | --- | --- |
-| **Free** | 0đ / forever | Self-configured tunnel | No | Standard (slower, older build) | Self-setup (~15–30 min) |
-| **Pro** | 20.000đ / month / device | Dedicated high-speed domain included | Yes | Current optimized build (3–5× faster, ~12 MB RAM internal) | Guided + optional 100k setup |
-| **Setup Add-on** | 100.000đ / device (one-time) | N/A (works with Free or Pro) | N/A | N/A | Done-for-you (~10 min) |
+| Option | Price | HTTPS Domain | Image Reading | Delegate & Token Savings | Speed / RAM | Setup |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Free** | 0đ / forever | Self-configured tunnel | No | No | Standard (slower, older build) | Self-setup (~15–30 min) |
+| **Pro** | 20.000đ / month / device | Dedicated high-speed domain included | Yes | **Delegate (Pro-only)** + up to **3× token savings** (v1.2.5) | Current optimized build (3–5× faster, ~12 MB RAM internal) | 3-step Pro TUI + optional 100k setup |
+| **Setup Add-on** | 100.000đ / device (one-time) | N/A (works with Free or Pro) | N/A | N/A | N/A | Done-for-you (~10 min) |
 
 ## 5. Discounts & Billing Rules
 - Do **not** promise unannounced discounts, bulk coupons, lifetime deals, or automated billing.

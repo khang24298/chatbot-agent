@@ -116,14 +116,15 @@ def _build_gemini_contents(
             if msg.tool_calls:
                 for tc in msg.tool_calls:
                     tool_name_by_call_id[tc.id] = tc.name
-                    parts.append(
-                        {
-                            "functionCall": {
-                                "name": tc.name,
-                                "args": tc.arguments or {},
-                            }
+                    fc_part: dict[str, Any] = {
+                        "functionCall": {
+                            "name": tc.name,
+                            "args": tc.arguments or {},
                         }
-                    )
+                    }
+                    if tc.thought_signature:
+                        fc_part["thoughtSignature"] = tc.thought_signature
+                    parts.append(fc_part)
             push_content("model", parts)
             continue
 
@@ -201,12 +202,15 @@ def _extract_parts(
             raw_args = fc.get("args")
             args = raw_args if isinstance(raw_args, dict) else {}
             call_idx = tool_call_offset + len(tool_calls)
+            raw_sig = part.get("thoughtSignature") or part.get("thought_signature")
+            thought_sig = str(raw_sig) if isinstance(raw_sig, str) and raw_sig else None
             tool_calls.append(
                 ToolCall(
                     id=str(fc.get("id") or f"gemini_call_{call_idx}_{name}"),
                     name=name,
                     arguments=args,
                     raw_arguments=json.dumps(args, separators=(",", ":"), ensure_ascii=False),
+                    thought_signature=thought_sig,
                 )
             )
 

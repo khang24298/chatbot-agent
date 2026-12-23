@@ -41,6 +41,18 @@ class GoldenDialogue(BaseModel):
         return _strip_str(v)
 
 
+class LastKnownReleaseOverride(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    version: str = Field(..., min_length=1, max_length=40)
+    published_at: str = Field(..., min_length=1, max_length=40, alias="publishedAt")
+
+    @field_validator("version", "published_at", mode="before")
+    @classmethod
+    def _trim(cls, v: Any) -> Any:
+        return _strip_str(v)
+
+
 class ViRegister(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -127,8 +139,18 @@ class AgentPersonaInput(BaseModel):
     strict_guardrails: list[str] = Field(
         default_factory=list, max_length=25, alias="strictGuardrails"
     )
+    # Optional admin-editable Vietnamese product facts override (replaces built-in table when non-empty).
+    product_facts_vi: str | None = Field(default=None, max_length=8000, alias="productFactsVi")
+    # Optional admin-editable English product facts block injected into sales-pro EN prefix.
+    product_facts_en: str | None = Field(default=None, max_length=8000, alias="productFactsEn")
+    # Optional admin-editable fallback release version/date used when update manifest is unavailable.
+    last_known_release: LastKnownReleaseOverride | None = Field(
+        default=None, alias="lastKnownRelease"
+    )
 
-    @field_validator("brand_name", "business_context", mode="before")
+    @field_validator(
+        "brand_name", "business_context", "product_facts_vi", "product_facts_en", mode="before"
+    )
     @classmethod
     def _trim_strings(cls, v: Any) -> Any:
         return _strip_str(v)

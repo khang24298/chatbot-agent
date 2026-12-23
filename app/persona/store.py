@@ -53,6 +53,13 @@ def compute_persona_version(persona_input: AgentPersonaInput) -> str:
             for g in persona_input.golden_dialogues_en
         ],
         "strictGuardrails": list(persona_input.strict_guardrails),
+        "productFactsVi": persona_input.product_facts_vi,
+        "productFactsEn": persona_input.product_facts_en,
+        "lastKnownRelease": (
+            persona_input.last_known_release.model_dump(by_alias=True, exclude_none=True)
+            if persona_input.last_known_release is not None
+            else None
+        ),
     }
     canonical = json.dumps(canonical_payload, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]

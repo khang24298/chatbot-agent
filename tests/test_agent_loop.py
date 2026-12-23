@@ -893,3 +893,22 @@ class TestPhase4SalesLoopAndStreaming:
         assert done_res is not None
         assert done_res.answer == "Local MCP hỗ trợ Windows và macOS."
         assert done_res.layer == "l3"
+
+    def test_create_support_agent_deps_tolerates_unconfigured_default_llm(
+        self,
+        db: Database,
+        fake_kv: FakeKVStore,
+    ) -> None:
+        from app.agent.loop import create_support_agent_deps
+
+        vec = SQLiteNumpyVectorStore(db)
+        emb = CountingEmbeddingAdapter()
+        config = make_test_config(llm_provider="openai-compatible", llm_base_url="")
+        deps = create_support_agent_deps(
+            db=db,
+            kv=fake_kv,
+            vector_store=vec,
+            config=config,
+            embeddings=emb,
+        )
+        assert deps.llm_router is not None

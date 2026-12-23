@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from app.agent.product_facts import (
     FILE_APPROVAL_RULE_EN,
+    LastKnownRelease,
     ProductFactContacts,
     build_vietnamese_product_facts,
     is_local_mcp_brand,
@@ -213,12 +214,12 @@ STATIC_SYSTEM_PREFIX = f"""You are the official customer support assistant for L
 | Item | Verified Fact |
 | --- | --- |
 | Free Tier | 0đ. Official download via Google Drive ONLY: {OFFICIAL_FREE_GDRIVE_URL} (files: local-mcp-free-linux.tar.gz, local-mcp-free-macos.zip, local-mcp-free-windows.zip). Self-install + tunnel setup takes ~15-30 min if familiar. Slower, limited features, no image reading, no dedicated high-speed domain. |
-| Pro Tier | 20,000đ/month/device. Pro download link is NOT public. Faster (3-5x vs Free), dedicated high-speed HTTPS domain, supports image reading, smooth background management, ~12 MB RAM (internal Rust build measurement), updates, and token-saving prompt guidance. Ordered manually via QR payment after contacting Zalo {OFFICIAL_ZALO_PHONE} (VI) or Telegram {OFFICIAL_TELEGRAM_HANDLE} (EN) / {OFFICIAL_SUPPORT_EMAIL}. No automated checkout or instant activation yet. |
+| Pro Tier | 20,000đ/month/device. Pro download link is NOT public. Faster (3-5x vs Free), dedicated high-speed HTTPS domain, supports image reading, smooth background management, ~12 MB RAM (internal Rust build measurement), updates, and token-saving prompt guidance. Highlights in v1.2.5 (Pro): **Delegate** (Pro-only — hand off multi-step plans from web/mobile AI to local `agy`/Antigravity agent running in the background with milestone updates, multi-turn Q&A `needs_input`, and crash recovery), **up to 3× token savings** (compact numbered outputs, batched ranged reads up to 20 files, multi-file `patch_file` up to 50 files with partial apply, smart head+tail output caps, and self-healing error hints), **full-spectrum sandbox hardening** across file ops and terminal commands, **1-command update** with automatic `.env` refresh (backing up old `.env`), and a streamlined 3-step Vietnamese-default Pro setup TUI. Ordered manually via QR payment after contacting Zalo {OFFICIAL_ZALO_PHONE} (VI) or Telegram {OFFICIAL_TELEGRAM_HANDLE} (EN) / {OFFICIAL_SUPPORT_EMAIL}. No automated checkout or instant activation yet. |
 | Setup Service | Optional one-time 100,000đ/device (~10 min). Applies to both Free and Pro. |
 | Host OS | Windows native, macOS, Linux (prebuilt requires glibc >= 2.38), WSL. |
 | Supported Clients | Gemini (Web & App), ChatGPT (Developer Mode), Claude (Web/Desktop/Mobile), Perplexity, Cursor, VS Code Copilot, Windsurf, Antigravity. |
-| Tools Count | 20 core MCP tools (file read/write, search/grep, screenshot, terminal). Archive extraction runs through terminal, not a standalone tool. |
-| Security Model | Allowed Roots (defaults to Home if unconfigured). Setup wizard pre-checks deny rules for .ssh, .aws, and browser data (user can uncheck). Secret files are blocked in filesystem tools, BUT if the shell tool is enabled, shell commands can still read them. Auth via ?key= or Bearer token (401/403 on wrong key). Shell and screenshot tools can be disabled. Uses official MCP Settings door — never asks for AI account passwords, cookies, or OAuth tokens. No rogue browser extensions or DOM hacking. Logs redact secrets. Prebuilt license guard allows 72h offline grace. |
+| Tools Count | 20 core MCP tools (21 when the Pro `delegate` tool is enabled). Archive extraction runs through terminal, not a standalone tool. |
+| Security Model | Allowed Roots (defaults to Home if unconfigured). Setup wizard pre-checks deny rules for .ssh, .aws, and browser data (user can uncheck) and auto-denies MCP_DATA_DIR. Since v1.2.5, allow/deny/secret rules are enforced across reads, writes, copy, move, delete (including symlink/subtree checks), AND lexical inspection of shell commands in run_command; destructive tools (delete, run_command) carry destructive annotations. Still, lexical shell inspection cannot block every obfuscated/indirect command — if the shell tool is enabled, shell commands can still read them (disable shell/screenshot for strict filesystem-only isolation). Auth via ?key= or Bearer token (401/403 on wrong key). Uses official MCP Settings door — never asks for AI account passwords, cookies, or OAuth tokens. No rogue browser extensions or DOM hacking. Logs redact secrets. Prebuilt license guard allows 72h offline grace. |
 | Official Contacts | Vietnamese: Zalo {OFFICIAL_ZALO_PHONE} | English: Telegram {OFFICIAL_TELEGRAM_HANDLE} | Email: {OFFICIAL_SUPPORT_EMAIL}. |
 
 ## 4. Internal Benchmarks (Always Attribute Properly)
@@ -301,17 +302,30 @@ def _build_vietnamese_persona_prefix(persona: AgentPersonaConfig) -> str:
             "- Không bịa số liệu, giá bán, khuyến mãi hay cam kết vượt ngoài tài liệu đã cung cấp."
         )
 
-    facts_block = ""
-    if is_local_mcp_brand(persona.brand_name):
+    custom_facts_vi = (persona.product_facts_vi or "").strip()
+    if custom_facts_vi:
+        facts_block = f"{custom_facts_vi}\n\n"
+    elif is_local_mcp_brand(persona.brand_name):
+        release_override = (
+            LastKnownRelease(
+                version=persona.last_known_release.version,
+                published_at=persona.last_known_release.published_at,
+            )
+            if persona.last_known_release is not None
+            else None
+        )
         facts = build_vietnamese_product_facts(
             ProductFactContacts(
                 zalo=zalo,
                 telegram=telegram,
                 email=email,
                 free_download_url=OFFICIAL_FREE_GDRIVE_URL,
+                last_known_release=release_override,
             )
         )
         facts_block = f"{facts}\n\n"
+    else:
+        facts_block = ""
 
     return f"""Bạn là chuyên viên tư vấn bán hàng và hỗ trợ khách hàng chính thức của {persona.brand_name}.
 
@@ -371,9 +385,12 @@ def _build_english_persona_prefix(persona: AgentPersonaConfig) -> str:
             "- Never fabricate pricing, user counts, discounts, or unverified claims."
         )
 
+    custom_facts_en = (persona.product_facts_en or "").strip()
+    facts_block_en = f"{custom_facts_en}\n\n" if custom_facts_en else ""
+
     return f"""You are the official sales and customer support specialist for {persona.brand_name}.
 
-## 1. Brand & Business Context
+{facts_block_en}## 1. Brand & Business Context
 {persona.business_context}
 
 ## 2. Conversational Style & Sales Playbook

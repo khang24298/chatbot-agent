@@ -52,6 +52,7 @@ class ToolCall:
     name: str
     arguments: dict[str, Any]
     raw_arguments: str | None = None
+    thought_signature: str | None = None
 
 
 @dataclass(slots=True)

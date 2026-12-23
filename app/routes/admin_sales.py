@@ -9,6 +9,17 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.agent.product_facts import (
+    LAST_KNOWN_RELEASE,
+    ProductFactContacts,
+    build_vietnamese_product_facts,
+)
+from app.agent.prompt import (
+    OFFICIAL_FREE_GDRIVE_URL,
+    OFFICIAL_SUPPORT_EMAIL,
+    OFFICIAL_TELEGRAM_HANDLE,
+    OFFICIAL_ZALO_PHONE,
+)
 from app.decision.router import DecisionRouter, get_decision_config, save_decision_config
 from app.decision.types import (
     DecisionConfigInput,
@@ -80,9 +91,25 @@ async def api_admin_get_persona(request: Request) -> JSONResponse:
 
     try:
         persona = await get_agent_persona(rt.db, bypass_cache=True)
+        default_product_facts_vi = build_vietnamese_product_facts(
+            ProductFactContacts(
+                zalo=persona.contacts.zalo_phone or OFFICIAL_ZALO_PHONE,
+                telegram=persona.contacts.telegram_handle or OFFICIAL_TELEGRAM_HANDLE,
+                email=persona.contacts.support_email or OFFICIAL_SUPPORT_EMAIL,
+                free_download_url=OFFICIAL_FREE_GDRIVE_URL,
+                last_known_release=LAST_KNOWN_RELEASE,
+            )
+        )
         return JSONResponse(
             {
                 "persona": persona.to_api_dict(),
+                "defaults": {
+                    "productFactsVi": default_product_facts_vi,
+                    "lastKnownRelease": {
+                        "version": LAST_KNOWN_RELEASE.version,
+                        "publishedAt": LAST_KNOWN_RELEASE.published_at,
+                    },
+                },
                 "presets": {
                     "localMcp": DEFAULT_LOCAL_MCP_PERSONA_INPUT.model_dump(
                         by_alias=True, exclude_none=True

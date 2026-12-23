@@ -32,8 +32,8 @@ class LastKnownRelease:
 
 # Latest confirmed release. Keep in sync with kb/00-product-truth.md.
 LAST_KNOWN_RELEASE = LastKnownRelease(
-    version="1.2.2",
-    published_at="2026-12-18",
+    version="1.2.5",
+    published_at="2026-12-19",
 )
 
 
@@ -43,6 +43,7 @@ class ProductFactContacts:
     telegram: str
     email: str
     free_download_url: str
+    last_known_release: LastKnownRelease | None = None
 
 
 _LOCAL_MCP_BRAND_RE = re.compile(r"^local[\s-]?mcp(?:\s+pro)?$", re.IGNORECASE)
@@ -55,20 +56,26 @@ def is_local_mcp_brand(brand_name: str) -> bool:
 
 def build_vietnamese_product_facts(contacts: ProductFactContacts) -> str:
     """Vietnamese product truth table for sales-pro mode (must stay byte-stable across turns)."""
+    release = contacts.last_known_release or LAST_KNOWN_RELEASE
     return f"""## 0. Bảng sự thật sản phẩm (chỉ <hot_data_context> được ưu tiên hơn bảng này)
 - Local MCP là cầu nối MCP chạy trên máy của khách, cho AI đọc/ghi file, tìm chữ, chụp màn hình và chạy lệnh terminal trong các thư mục khách cho phép (Allowed Roots). AI chỉ đọc đúng đoạn cần nên đỡ tốn token. Hợp nhất với lập trình viên, cũng dùng được cho Marketing, SEO, MMO, văn phòng. Local MCP không thay thế Claude Code hay Antigravity.
 - Gói Free: 0đ. Tải tại {contacts.free_download_url}, trong thư mục có file cho Windows, macOS, Linux và video hướng dẫn. Khách tự cài và tự mở tunnel, khoảng 15–30 phút. Free chậm hơn, KHÔNG đọc được ảnh, không có domain HTTPS riêng.
 - Gói Pro: 20.000đ/tháng/máy (tính theo từng máy; $1/tháng/máy). Đọc được ảnh, có sẵn domain HTTPS riêng, nhanh hơn Free 3–5 lần, khoảng 12 MB RAM (đo nội bộ). Link tải Pro là thư mục riêng tư, gửi sau khi đặt mua.
+- Tính năng nổi bật chỉ có ở Pro (từ v1.2.5):
+  • Delegate (giao việc dài cho Agent chạy ngầm — chỉ có ở Pro): từ Gemini Web hoặc điện thoại, giao thẳng file kế hoạch cho agent cục bộ trên máy (Antigravity / `agy`) tự làm xuyên suốt trong nền, có báo tiến độ, hỏi lại khi cần (`needs_input`), tiếp tục sau khi gián đoạn và giúp tiết kiệm đến x3 token trên khung chat web.
+  • Tiết kiệm đến x3 token khi dùng AI: đầu ra siêu gọn (có số dòng), đọc gộp nhiều file theo khoảng dòng (tối đa 20 file), sửa hàng loạt nhiều file trong 1 lượt (tối đa 50 file), tự cắt gọn log/đầu ra dài (đọc file tối đa 800 dòng/64 KB; terminal trả LLM tối đa 48 KB gồm đầu + cuối) và gợi ý tự sửa lỗi.
+  • Khóa bảo mật cả file lẫn terminal: áp dụng Allowed Roots, danh sách chặn (kể cả thư mục dữ liệu nội bộ) và chặn file bí mật cho cả thao tác ghi, xóa, di chuyển, sao chép lẫn kiểm tra lệnh terminal (chặn cả thoát qua symlink và xóa/di chuyển đệ quy dính file bị chặn).
+  • Cập nhật 1 lệnh tự đồng bộ `.env` (sao lưu bản cũ) và trình cài đặt Pro TUI 3 bước mặc định tiếng Việt (bản dựng sẵn v1.2.3+ yêu cầu `MCP_LICENSE_KEY`).
 - Cài hộ: 100.000đ/máy, trả một lần, khoảng 10 phút, áp dụng cho cả Free lẫn Pro.
 - Tổng tháng đầu = số máy × 20.000đ + số máy cần cài × 100.000đ. Khi khách nêu số máy, luôn tính ra số tiền.
 - Mua: nhắn Zalo {contacts.zalo}, Telegram {contacts.telegram} hoặc {contacts.email}, chuyển khoản QR thủ công. Chưa có thanh toán tự động hay kích hoạt tức thì.
-- Có đúng 20 tool MCP. Giải nén zip/tar chạy qua terminal, không có tool giải nén riêng.
+- Có đúng 20 tool MCP cốt lõi (21 khi bật `delegate` ở bản Pro). Giải nén zip/tar chạy qua terminal, không có tool giải nén riêng.
 - Chạy trên Windows, macOS, Linux (bản dựng sẵn cần glibc >= 2.38, ví dụ Ubuntu 24.04) và WSL. Chụp màn hình trên macOS cần quyền Screen Recording.
 - Nối được: Gemini (Web và App), ChatGPT (Developer Mode), Claude (Web, Desktop, Mobile), Perplexity, Cursor, VS Code Copilot, Windsurf, Antigravity. Dán MCP URL một lần, tự đồng bộ sang điện thoại cùng tài khoản. Máy tính phải đang bật và có mạng.
 - Mất mạng tạm thời: license Pro vẫn dùng offline tối đa 72 giờ.
-- An toàn file: Local MCP luôn dừng lại chờ khách bấm duyệt trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal. Mặc định Allowed Roots là thư mục Home; trình cài đặt chọn sẵn chặn .ssh, .aws và dữ liệu trình duyệt. Nếu bật shell thì lệnh shell đã được duyệt vẫn đọc được file bí mật. Muốn an toàn hơn: đọc kỹ trước khi bấm duyệt, chỉ cho phép một thư mục riêng, sao lưu trước, tắt shell.
+- An toàn file: Local MCP luôn dừng lại chờ khách bấm duyệt trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal. Mặc định Allowed Roots là thư mục Home; trình cài đặt chọn sẵn chặn .ssh, .aws và dữ liệu trình duyệt. Từ v1.2.5, Local MCP kiểm tra cả lệnh terminal theo Allowed Roots/deny/file bí mật, nhưng vì kiểm tra theo cú pháp lệnh không thể chặn mọi kiểu lách/mã hóa lệnh phức tạp, nên nếu bật shell thì vẫn có rủi ro lệnh shell đã được duyệt đọc được file bí mật. Muốn an toàn hơn: đọc kỹ trước khi bấm duyệt, chỉ cho phép một thư mục riêng, sao lưu trước, tắt shell.
 - Tài khoản AI: dùng chuẩn Model Context Protocol mà các hãng hỗ trợ trong phần Cài đặt (Gemini: Connected Apps); không xin mật khẩu, cookie hay OAuth token. Không hứa 100% không bị khóa.
-- Phiên bản đã xác nhận gần nhất: v{LAST_KNOWN_RELEASE.version} ({LAST_KNOWN_RELEASE.published_at}). Nếu get_latest_release không lấy được bản mới thì nói số này kèm ngày, không kể lỗi hệ thống cho khách.
+- Phiên bản đã xác nhận gần nhất: v{release.version} ({release.published_at}). Nếu get_latest_release không lấy được bản mới thì nói số này kèm ngày, không kể lỗi hệ thống cho khách.
 - Chưa có chính sách công bố về: giảm giá, trả theo năm, gói trọn đời, hoàn tiền, hóa đơn VAT, SLA. Trừ khi <hot_data_context> nói khác, nói thẳng là chưa có, đừng gọi là "ưu đãi", rồi mời khách hỏi trực tiếp qua Zalo.
 - Không phải mã nguồn mở. Chưa có số liệu công khai về người dùng, sao GitHub hay doanh thu.
 

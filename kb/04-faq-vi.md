@@ -18,8 +18,18 @@ Local MCP kết nối đúng cửa MCP chính thức đó, **không** xin mật 
 
 ## Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?
 - **Bản Free (0đ):** Tải chính thức từ Google Drive (`https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`), gồm bản Windows, macOS và Linux. Phù hợp để **dùng thử trước**. Nhược điểm: tốc độ chậm hơn (bản cũ), hạn chế tính năng, **không đọc được ảnh**, **không có sẵn domain HTTPS siêu tốc**, cần tự cài và tự mở tunnel (~15–30 phút nếu quen).
-- **Bản Pro (20.000đ/tháng/máy):** Bản hiện tại tối ưu tốc độ **nhanh hơn 3–5 lần**, nhẹ máy (~12 MB RAM theo đo nội bộ Rust vs Node của Local MCP), có sẵn **domain HTTPS siêu tốc cấp riêng**, **hỗ trợ đọc ảnh**, quản lý chạy ngầm mượt, cập nhật tính năng liên tục và tư vấn mẹo prompt tiết kiệm token.
+- **Bản Pro (20.000đ/tháng/máy):** Bản hiện tại tối ưu tốc độ **nhanh hơn 3–5 lần**, nhẹ máy (~12 MB RAM theo đo nội bộ Rust vs Node của Local MCP), có sẵn **domain HTTPS siêu tốc cấp riêng**, **hỗ trợ đọc ảnh**, quản lý chạy ngầm mượt, cập nhật tính năng liên tục và tư vấn mẹo prompt tiết kiệm token. Từ **v1.2.5**, bản Pro còn có:
+  - **Delegate (chỉ có ở Pro — 🔥 HOT):** Giao thẳng kế hoạch nhiều bước từ Gemini Web hoặc điện thoại cho agent cục bộ (`agy` / Antigravity) chạy ngầm trên máy tính, tự báo tiến độ, hỏi lại khi cần và tự khôi phục sau gián đoạn.
+  - **Tiết kiệm đến x3 token:** Đầu ra siêu gọn có số dòng, đọc gộp nhiều file đúng khoảng dòng (tối đa 20 file), sửa hàng loạt nhiều file trong 1 lượt (tối đa 50 file), tự cắt gọn log/output dài và gợi ý tự sửa lỗi.
+  - **Khóa bảo mật cả thao tác file lẫn lệnh terminal:** Áp dụng Allowed Roots, danh sách chặn và chặn file bí mật cho cả ghi/xóa/di chuyển/sao chép lẫn kiểm tra lệnh terminal.
+  - **Cập nhật 1 lệnh tự đồng bộ cấu hình `.env`** (có sao lưu bản cũ) và trình cài đặt Pro TUI 3 bước mặc định tiếng Việt.
 - **Dịch vụ hỗ trợ setup riêng (100.000đ/máy, trả 1 lần):** Áp dụng độc lập cho **cả Free lẫn Pro**, cài đặt A–Z tầm 10 phút.
+
+## Tính năng Delegate (giao việc cho Agent chạy ngầm) hoạt động ra sao? Sao lại tiết kiệm đến x3 token?
+Delegate là tính năng **chỉ có ở bản Pro** (từ v1.2.5). Thay vì để Gemini Web hoặc app điện thoại tự gọi từng thao tác lẻ và nhồi toàn bộ log vào khung chat (rất tốn token), bạn chỉ cần chốt file kế hoạch rồi giao thẳng cho agent cục bộ trên máy (`agy` / Antigravity) tự thực hiện nền.
+
+- Bot tự theo dõi tiến độ (`status`), dừng lại hỏi bạn khi cần xác nhận (`needs_input` → trả lời qua `reply`), và có thể tiếp tục/xem lại log ngay cả khi mở cuộc chat mới.
+- Kết hợp với tối ưu đầu ra siêu gọn ở v1.2.5 (đọc gộp nhiều file theo dòng, sửa nhiều file 1 lượt, tự cắt gọn log dài), lượng token tiêu thụ trên chat web giảm đến **x3 lần** so với cách dùng cũ.
 
 ## Mua gói Pro và thanh toán như thế nào? Có kích hoạt tự động không?
 Hiện tại **chưa có thanh toán tự động hay kích hoạt tức thì**. Link tải bản Pro không công khai. Để đăng ký Pro (20k/tháng/máy) hoặc đặt hỗ trợ setup (100k/máy một lần), bạn nhắn **Zalo `@khangnguyen81`** (hoặc email `contacts@vietclans.org`), thanh toán qua **QR thủ công**.
@@ -40,11 +50,11 @@ Bạn chỉ cần truy cập vào link Drive tương ứng (bản Free: `https:/
 ## File cá nhân có an toàn không? AI có hỏi trước khi sửa/xóa/chạy lệnh không?
 - File gốc nằm trên máy bạn, không upload cả ổ cứng lên server trung gian.
 - Local MCP chỉ mở **Allowed Roots** bạn chọn (mặc định là thư mục Home nếu chưa cấu hình). Wizard có tick sẵn chặn `.ssh`, `.aws`, dữ liệu trình duyệt (bạn có thể bỏ tick).
-- **Lưu ý bảo mật quan trọng:** File secret bị chặn ở các tool file, nhưng **nếu bạn bật tool shell/terminal thì lệnh shell vẫn có thể đọc được**. Nếu không cần shell hoặc chụp màn hình, bạn có thể tắt bớt tool đó.
+- **Lưu ý bảo mật quan trọng:** File secret bị chặn ở các tool file (ghi, xóa, di chuyển, sao chép) và từ **v1.2.5** lệnh terminal cũng được kiểm tra cú pháp theo Allowed Roots, danh sách chặn và file bí mật. Tuy nhiên, kiểm tra theo cú pháp lệnh không thể đảm bảo chặn mọi cách lách lệnh phức tạp — nếu không cần shell hoặc chụp màn hình, bạn nên tắt bớt tool đó để cách ly chặt nhất.
 - **Có hỏi duyệt trước khi sửa, xóa file hoặc chạy lệnh terminal:** Local MCP **luôn dừng lại chờ bạn bấm duyệt** trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal. Bạn vẫn nên đọc kỹ từng yêu cầu trước khi bấm, chỉ mở thư mục cần dùng và sao lưu file quan trọng.
 
 ## Local MCP có thay thế được Antigravity hay Claude Code không?
-Không. Local MCP giúp AI web/app (Gemini, ChatGPT, Claude...) có "tay chân" để thao tác file trên máy bạn, rất tiện khi đi xa hoặc muốn tận dụng gói chat web đang trả tiền. Nó **không** thay thế các agent harness chuyên dụng như Antigravity hay Claude Code.
+Không. Local MCP giúp AI web/app (Gemini, ChatGPT, Claude...) có "tay chân" để thao tác file trên máy bạn, rất tiện khi đi xa hoặc muốn tận dụng gói chat web đang trả tiền. Nó **không** thay thế các agent harness chuyên dụng như Antigravity hay Claude Code — mà ở bản Pro (v1.2.5), tính năng **Delegate** cho phép AI web **giao việc trực tiếp** cho Antigravity chạy ngầm trên máy bạn.
 
 ## Có bao nhiêu người dùng / sao GitHub rồi?
 Hiện chưa có số liệu công khai về số lượng người dùng, sao GitHub hay doanh thu. Local MCP không tự bịa số liệu thống kê hay testimonial.

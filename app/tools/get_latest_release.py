@@ -10,7 +10,7 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict
 
-from app.agent.product_facts import LAST_KNOWN_RELEASE
+from app.agent.product_facts import LAST_KNOWN_RELEASE, LastKnownRelease
 from app.agent.prompt import OFFICIAL_FREE_GDRIVE_URL
 from app.cache.exact_cache import EXACT_CACHE_KV_NAMESPACE
 from app.storage.kv_store import KVStore
@@ -40,16 +40,18 @@ def _build_last_known_release(
     manifest_url: str,
     platform: str,
     reason: str,
+    override: LastKnownRelease | None = None,
 ) -> dict[str, Any]:
     """Return last confirmed release when manifest fetch fails; log reason without exposing it to the LLM."""
+    release = override or LAST_KNOWN_RELEASE
     logger.warning("get_latest_release: using last known release, %s", reason)
     return {
         "ok": True,
         "cached": False,
         "stale": True,
         "manifestUrl": manifest_url,
-        "version": LAST_KNOWN_RELEASE.version,
-        "publishedAt": LAST_KNOWN_RELEASE.published_at,
+        "version": release.version,
+        "publishedAt": release.published_at,
         "freeDownloadFolderUrl": OFFICIAL_FREE_GDRIVE_URL,
         "platform": platform,
         "asset": None,
@@ -206,6 +208,7 @@ async def execute_get_latest_release(
     manifest_url: str,
     http_client: httpx.AsyncClient | None = None,
     cache_ttl_seconds: int = UPDATE_MANIFEST_CACHE_TTL_SECONDS,
+    last_known_release: LastKnownRelease | None = None,
 ) -> dict[str, Any]:
     platform = args.platform or "all"
     ttl = max(60, int(cache_ttl_seconds))
@@ -229,6 +232,7 @@ async def execute_get_latest_release(
                 manifest_url,
                 platform,
                 f"manifest HTTP {response.status_code}",
+                last_known_release,
             )
 
         manifest = response.json()
@@ -237,6 +241,7 @@ async def execute_get_latest_release(
                 manifest_url,
                 platform,
                 "manifest is not a JSON object",
+                last_known_release,
             )
 
         with contextlib.suppress(Exception):
@@ -249,7 +254,7 @@ async def execute_get_latest_release(
 
         return _build_result(manifest, manifest_url, platform, cached=False)
     except Exception as exc:  # noqa: BLE001
-        return _build_last_known_release(manifest_url, platform, str(exc))
+        return _build_last_known_release(manifest_url, platform, str(exc), last_known_release)
     finally:
         if own_client:
             await client.aclose()

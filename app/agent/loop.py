@@ -17,6 +17,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.agent.handoff_guard import contains_phone_number, resolve_missing_handoff
+from app.agent.product_facts import LastKnownRelease
 from app.agent.prompt import (
     OFFICIAL_SUPPORT_EMAIL,
     OFFICIAL_TELEGRAM_HANDLE,
@@ -61,8 +62,10 @@ from app.llm.types import (
     LLMAdapter,
     LLMFinishReason,
     LLMMessage,
+    LLMProviderError,
     LLMRequest,
     LLMResponse,
+    LLMStreamChunk,
     LLMUsage,
     ProviderKind,
     RetrievedChunk,
@@ -170,6 +173,38 @@ class SupportAgentDeps:
     _background_tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
 
+class _UnconfiguredLLMAdapter:
+    """Placeholder adapter when .env default LLM is unconfigured (DB routes handle traffic)."""
+
+    def __init__(self, kind: ProviderKind, reason: str) -> None:
+        self._kind: ProviderKind = kind
+        self._reason = reason
+
+    @property
+    def kind(self) -> ProviderKind:
+        return self._kind
+
+    async def complete(self, req: LLMRequest) -> LLMResponse:
+        raise LLMProviderError(
+            f"Default LLM provider is not configured ({self._reason}). "
+            "Configure a route in /admin -> Model Fallback or set LLM_* in .env.",
+            provider=self._kind,
+            model=req.model,
+            retriable=False,
+        )
+
+    async def stream(self, req: LLMRequest) -> AsyncIterator[LLMStreamChunk]:
+        raise LLMProviderError(
+            f"Default LLM provider is not configured ({self._reason}). "
+            "Configure a route in /admin -> Model Fallback or set LLM_* in .env.",
+            provider=self._kind,
+            model=req.model,
+            retriable=False,
+        )
+        if False:  # pragma: no cover - keeps method an AsyncIterator
+            yield LLMStreamChunk(type="done")
+
+
 def create_support_agent_deps(
     *,
     db: Database,
@@ -181,7 +216,19 @@ def create_support_agent_deps(
     http_client: httpx.AsyncClient | None = None,
     now: Callable[[], datetime] | None = None,
 ) -> SupportAgentDeps:
-    bundle = create_llm_client_bundle(config, http_client=http_client)
+    try:
+        bundle = create_llm_client_bundle(config, http_client=http_client)
+        llm_adapter: LLMAdapter = bundle.adapter
+        primary_model = bundle.primary_model
+        escalation_model = bundle.escalation_model
+    except ValueError as exc:
+        logger.info(
+            "agent-loop: default .env LLM provider not configured (%s); deferring to FallbackLLMRouter",
+            exc,
+        )
+        llm_adapter = _UnconfiguredLLMAdapter(config.llm_provider, str(exc))
+        primary_model = config.llm_model or ""
+        escalation_model = config.llm_escalation_model or primary_model
     emb = embeddings or create_embedding_adapter(config, http_client=http_client)
     router = FallbackLLMRouter(
         db=db,
@@ -200,11 +247,11 @@ def create_support_agent_deps(
         kv=kv,
         vector_store=vector_store,
         embeddings=emb,
-        llm=bundle.adapter,
+        llm=llm_adapter,
         llm_router=router,
         decision_router=decision_router,
-        primary_model=bundle.primary_model,
-        escalation_model=bundle.escalation_model,
+        primary_model=primary_model,
+        escalation_model=escalation_model,
         config=config,
         wait_until=wait_until,
         http_client=http_client,
@@ -449,11 +496,20 @@ async def _execute_single_tool_call(
                     "issues": _format_validation_issues(exc),
                 },
             )
+        release_override = (
+            LastKnownRelease(
+                version=persona.last_known_release.version,
+                published_at=persona.last_known_release.published_at,
+            )
+            if persona is not None and persona.last_known_release is not None
+            else None
+        )
         res = await execute_get_latest_release(
             parsed,
             kv=deps.kv,
             manifest_url=deps.config.update_manifest_url,
             http_client=deps.http_client,
+            last_known_release=release_override,
         )
         return _ExecutedToolOutcome(ok=bool(res.get("ok")), output=res)
 

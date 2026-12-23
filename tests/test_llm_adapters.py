@@ -1018,3 +1018,83 @@ class TestFallbackRouterAndSSRFGuard:
         assert res3.routing_meta.route_id == "route-primary"
         assert res3.routing_meta.fallback_used is False
         assert calls == [("route-primary", "vision")]
+
+
+class TestGeminiThoughtSignature:
+    @pytest.mark.asyncio
+    async def test_preserves_thought_signature_on_function_calls(self) -> None:
+        captured_bodies: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content.decode("utf-8"))
+            captured_bodies.append(body)
+            if len(captured_bodies) == 1:
+                return httpx.Response(
+                    200,
+                    json={
+                        "candidates": [
+                            {
+                                "content": {
+                                    "role": "model",
+                                    "parts": [
+                                        {
+                                            "functionCall": {
+                                                "name": "search_kb",
+                                                "args": {"query": "pro pricing"},
+                                            },
+                                            "thoughtSignature": "sig-abc-123",
+                                        }
+                                    ],
+                                },
+                                "finishReason": "STOP",
+                            }
+                        ]
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [{"text": "Pro is 20,000đ/month."}],
+                            },
+                            "finishReason": "STOP",
+                        }
+                    ]
+                },
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            adapter = GeminiAdapter(api_key="test-key", http_client=client)
+            r1 = await adapter.complete(
+                LLMRequest(
+                    model="gemini-3.5-flash-lite",
+                    messages=[LLMMessage(role="user", content="How much is Pro?")],
+                )
+            )
+            assert r1.finish_reason == "tool_calls"
+            assert len(r1.tool_calls) == 1
+            assert r1.tool_calls[0].thought_signature == "sig-abc-123"
+
+            r2 = await adapter.complete(
+                LLMRequest(
+                    model="gemini-3.5-flash-lite",
+                    messages=[
+                        LLMMessage(role="user", content="How much is Pro?"),
+                        LLMMessage(role="assistant", content="", tool_calls=r1.tool_calls),
+                        LLMMessage(
+                            role="tool",
+                            tool_call_id=r1.tool_calls[0].id,
+                            tool_name="search_kb",
+                            content='{"ok": true}',
+                        ),
+                    ],
+                )
+            )
+            assert r2.content == "Pro is 20,000đ/month."
+
+        model_turns = [c for c in captured_bodies[1]["contents"] if c["role"] == "model"]
+        assert len(model_turns) == 1
+        assert model_turns[0]["parts"][0]["thoughtSignature"] == "sig-abc-123"

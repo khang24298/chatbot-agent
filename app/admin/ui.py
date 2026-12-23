@@ -727,6 +727,40 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
         Golden Dialogues VI (JSON array: <code>[{"user":"...","assistant":"...","note":"..."}]</code>)
         <textarea id="personaGoldenVi" rows="6" style="font-family:monospace;font-size:12px"></textarea>
       </label>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+        <div class="row between" style="margin-bottom:8px">
+          <div>
+            <strong>Bảng sự thật sản phẩm &amp; Phiên bản dự phòng</strong>
+            <div class="muted" style="font-size:12px">Để trống = dùng giá trị mặc định trong code. Khi nhập ở đây, bot áp dụng trực tiếp sau ~15 giây mà <strong>không cần sửa code hay rebuild Docker</strong>.</div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn sm" id="loadDefaultFactsBtn">Nạp bảng mặc định</button>
+            <button type="button" class="btn sm" id="clearFactsOverrideBtn">Xóa ghi đè</button>
+          </div>
+        </div>
+
+        <div class="grid grid-2" style="margin-bottom:10px">
+          <label class="field">
+            Release Version dự phòng (khi manifest lỗi)
+            <input id="personaReleaseVersion" placeholder="Mặc định: 1.2.5" />
+          </label>
+          <label class="field">
+            Ngày phát hành (YYYY-MM-DD)
+            <input id="personaReleaseDate" placeholder="Mặc định: 2026-12-19" />
+          </label>
+        </div>
+
+        <label class="field" style="margin-bottom:10px">
+          Bảng sự thật sản phẩm — Tiếng Việt (ghi đè mục ## 0 trong prompt sales-pro)
+          <textarea id="personaProductFactsVi" rows="10" style="font-family:monospace;font-size:12px" placeholder="Để trống để dùng bảng mặc định trong code, hoặc bấm 'Nạp bảng mặc định' để lấy mẫu rồi sửa nhanh..."></textarea>
+        </label>
+
+        <label class="field">
+          Product Facts — English (tuỳ chọn, chèn vào prompt sales-pro tiếng Anh)
+          <textarea id="personaProductFactsEn" rows="5" style="font-family:monospace;font-size:12px" placeholder="Optional English facts table injected before Brand &amp; Business Context..."></textarea>
+        </label>
+      </div>
     </div>
 
     <div class="card" id="goldenQaCard">
@@ -1813,6 +1847,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   // Tab 4: Persona & Sales Studio + Golden Q&A Manager + Decision Router
   // ---------------------------------------------------------------------------
   let personaPresets = {};
+  let personaDefaults = {};
   let currentPersonaEnDialogues = [];
   let goldenQaItems = [];
 
@@ -1836,14 +1871,37 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("personaBanned").value = ((p.viRegister && p.viRegister.bannedPhrases) || []).join("\n");
     $("personaGuardrails").value = (p.strictGuardrails || []).join("\n");
     $("personaGoldenVi").value = JSON.stringify(p.goldenDialoguesVi || [], null, 2);
+    $("personaProductFactsVi").value = p.productFactsVi || "";
+    $("personaProductFactsEn").value = p.productFactsEn || "";
+    $("personaReleaseVersion").value = (p.lastKnownRelease && p.lastKnownRelease.version) || "";
+    $("personaReleaseDate").value = (p.lastKnownRelease && p.lastKnownRelease.publishedAt) || "";
     currentPersonaEnDialogues = p.goldenDialoguesEn || [];
   }
 
   async function loadPersona() {
     const data = await api("/api/admin/persona");
     personaPresets = data.presets || {};
+    personaDefaults = data.defaults || {};
     fillPersonaForm(data.persona);
   }
+
+  $("loadDefaultFactsBtn").addEventListener("click", () => {
+    if (personaDefaults.productFactsVi) {
+      $("personaProductFactsVi").value = personaDefaults.productFactsVi;
+    }
+    if (personaDefaults.lastKnownRelease) {
+      $("personaReleaseVersion").value = personaDefaults.lastKnownRelease.version || "";
+      $("personaReleaseDate").value = personaDefaults.lastKnownRelease.publishedAt || "";
+    }
+    toast("Đã nạp bảng sự thật mặc định — sửa xong bấm Save Persona để áp dụng.");
+  });
+  $("clearFactsOverrideBtn").addEventListener("click", () => {
+    $("personaProductFactsVi").value = "";
+    $("personaProductFactsEn").value = "";
+    $("personaReleaseVersion").value = "";
+    $("personaReleaseDate").value = "";
+    toast("Đã xóa ghi đè — bấm Save Persona để quay về mặc định trong code.");
+  });
 
   $("loadLocalMcpPresetBtn").addEventListener("click", () => {
     if (personaPresets.localMcp) {
@@ -1862,6 +1920,12 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       let goldenVi = [];
       const rawGolden = $("personaGoldenVi").value.trim();
       if (rawGolden) goldenVi = JSON.parse(rawGolden);
+      const relVer = $("personaReleaseVersion").value.trim();
+      const relDate = $("personaReleaseDate").value.trim();
+      if ((relVer && !relDate) || (!relVer && relDate)) {
+        toast("Vui lòng nhập đủ cả Release Version và Ngày phát hành (hoặc để trống cả hai).", true);
+        return;
+      }
       const payload = {
         mode: $("personaMode").value,
         brandName: $("personaBrandName").value.trim(),
@@ -1887,6 +1951,9 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
         goldenDialoguesVi: goldenVi,
         goldenDialoguesEn: currentPersonaEnDialogues,
         strictGuardrails: $("personaGuardrails").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+        productFactsVi: $("personaProductFactsVi").value.trim() || undefined,
+        productFactsEn: $("personaProductFactsEn").value.trim() || undefined,
+        lastKnownRelease: relVer && relDate ? { version: relVer, publishedAt: relDate } : undefined,
       };
       const res = await api("/api/admin/persona", {
         method: "PUT",

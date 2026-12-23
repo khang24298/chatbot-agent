@@ -1,8 +1,8 @@
 # Workspace State — local-mcp-support-agent-docker
 
-- **Updated:** 2026-12-22 (Gemini via Khang Desktop Local MCP)
-- **Status:** `COMPLETED — ALL 6 PHASES VERIFIED`
-- **Active Goal:** Port the 15-commit Sales-Quality & Production Hardening update from `local-mcp-support-agent` (`1cffaf0..f75ce2b`) into `local-mcp-support-agent-docker` with 100% API, Admin UI, Widget, and test parity (zero Cloudflare dependency).
+- **Updated:** 2026-12-23 (Gemini via stdio macOS Local MCP)
+- **Status:** `COMPLETED — PARITY SYNCED THROUGH 896fa17`
+- **Active Goal:** Maintain 100% API, Admin UI, Widget, KB, and test parity with `local-mcp-support-agent` (zero Cloudflare dependency).
 - **Active Plan:** `BM-104` (`docs/SALES-QUALITY-DOCKER-PLAN.md`, APPROVED) & `BM-105` (`docs/SALES-QUALITY-PROMPTS.md`, ACTIVE)
 
 ## Locked Decisions (Active Only)
@@ -21,6 +21,8 @@
 - [x] **Phase 4:** Async Lead Memory, Golden Q&A flywheel (`golden_qa` vector namespace), Handoff Guard & Owner Lead Alert, `agent/loop.py` integration & streaming (`ruff` + 152/152 `pytest` passing).
 - [x] **Phase 5:** 9 Admin API endpoints (`app/routes/admin_sales.py`), `POST /api/chat?stream=1` SSE + `BackgroundTasks`, Admin UI 4-tab upgrade (`app/admin/ui.py`), `tests/eval-sales-vi.json` & HTTP/SSE pytest suites (`ruff` + `ruff format` + 159/159 `pytest` passing).
 - [x] **Phase 6:** `.env.example`, `README.md`, `docs/SELF-HOST-GUIDE-VI.md` updated; `ruff` + `ruff format` + 159/159 `pytest` passing; Docker image built (`789MB`, `appuser`, zero Node.js) and live container E2E smoke test passed.
+- [x] **Sync `896fa17` (2026-12-23):** Ported Pro v1.2.5 features, synced 5 `kb/*.md` docs, bumped `LAST_KNOWN_RELEASE` to `1.2.5` (`2026-12-19`), added admin-editable `productFactsVi`/`productFactsEn`/`lastKnownRelease` overrides (`types.py`, `store.py`, `prompt.py`, `get_latest_release.py`, `loop.py`, `admin_sales.py`, `admin/ui.py`), and updated `tests/test_product_facts.py`.
+- [x] **Local Docker UAT + Bug Fixes (2026-12-23):** Fixed Admin-only routing 500 when `.env` default LLM is unconfigured (`app/agent/loop.py`) and Gemini `thoughtSignature` preservation across tool-call turns (`app/llm/types.py`, `app/llm/gemini.py`); `ruff` + `162/162` `pytest` + full live Docker UAT on `gemini-3.5-flash-lite` all passed.
 
 ## Blockers
 - None.

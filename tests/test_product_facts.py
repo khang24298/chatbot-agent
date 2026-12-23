@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.agent.product_facts import LAST_KNOWN_RELEASE, is_local_mcp_brand
+import httpx
+import pytest
+
+from app.agent.product_facts import LAST_KNOWN_RELEASE, LastKnownRelease, is_local_mcp_brand
 from app.agent.prompt import (
     OFFICIAL_FREE_GDRIVE_URL,
     OFFICIAL_ZALO_PHONE,
     build_static_system_prefix,
 )
-from app.persona.store import build_default_persona
+from app.persona.store import build_default_persona, compute_persona_version
+from app.persona.types import LastKnownReleaseOverride
+from app.tools.get_latest_release import GetLatestReleaseArgs, execute_get_latest_release
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -24,6 +29,8 @@ class TestVietnameseProductFactsInSalesProPrompt:
             "20.000đ/tháng/máy",
             "100.000đ/máy",
             "đúng 20 tool",
+            "Delegate",
+            "tiết kiệm đến x3 token",
             "KHÔNG đọc được ảnh",
             "72 giờ",
             "glibc >= 2.38",
@@ -61,5 +68,76 @@ class TestVietnameseProductFactsInSalesProPrompt:
         assert f"`v{LAST_KNOWN_RELEASE.version}`" in kb_truth
         assert LAST_KNOWN_RELEASE.published_at in kb_truth
         assert "20 core MCP tools" in kb_truth
+        assert "Delegate" in kb_truth
         assert "20.000đ/tháng/máy" in kb_pricing
         assert "100.000đ/máy" in kb_pricing
+        assert "Delegate" in kb_pricing
+        assert "3× token savings" in kb_pricing
+
+    @pytest.mark.asyncio
+    async def test_allows_admin_persona_overrides_for_product_facts_and_last_known_release(
+        self,
+    ) -> None:
+        base = build_default_persona()
+        custom = base.model_copy(
+            update={
+                "brand_name": "Acme Corp",
+                "product_facts_vi": "## 0. Bảng sự thật Acme\n- Gói Pro: 99.000đ/tháng",
+                "product_facts_en": "## 0. Acme Product Facts\n- Pro plan: $4/month",
+                "last_known_release": LastKnownReleaseOverride(
+                    version="2.0.0",
+                    published_at="2027-01-15",
+                ),
+            }
+        )
+
+        vi_prefix = build_static_system_prefix(custom, "vi")
+        assert "Bảng sự thật Acme" in vi_prefix
+        assert "99.000đ/tháng" in vi_prefix
+        assert "Bảng sự thật sản phẩm" not in vi_prefix
+        assert "20.000đ/tháng/máy" not in build_static_system_prefix(
+            custom.model_copy(update={"golden_dialogues_vi": []}),
+            "vi",
+        )
+
+        en_prefix = build_static_system_prefix(custom, "en")
+        assert "Acme Product Facts" in en_prefix
+        assert "$4/month" in en_prefix
+
+        # Version hash rotates whenever facts or release override changes.
+        assert compute_persona_version(custom) != compute_persona_version(base)
+
+        # Default Local MCP facts also pick up lastKnownRelease when productFactsVi is omitted.
+        release_only = base.model_copy(
+            update={
+                "last_known_release": LastKnownReleaseOverride(
+                    version="1.9.9",
+                    published_at="2027-02-01",
+                ),
+            }
+        )
+        assert "v1.9.9 (2027-02-01)" in build_static_system_prefix(release_only, "vi")
+
+        # get_latest_release fallback honors lastKnownRelease override.
+        class _FakeKV:
+            async def get(self, namespace: str, key: str) -> str | None:
+                return None
+
+            async def put(
+                self, namespace: str, key: str, value: str, *, ttl_seconds: int | None = None
+            ) -> None:
+                return None
+
+        transport = httpx.MockTransport(lambda req: httpx.Response(500, text="nope"))
+        async with httpx.AsyncClient(transport=transport) as client:
+            rel = await execute_get_latest_release(
+                GetLatestReleaseArgs(platform="windows"),
+                kv=_FakeKV(),  # type: ignore[arg-type]
+                manifest_url="https://example.com/manifest.json",
+                http_client=client,
+                last_known_release=LastKnownRelease(version="1.9.9", published_at="2027-02-01"),
+            )
+
+        assert rel["stale"] is True
+        assert rel["version"] == "1.9.9"
+        assert rel["publishedAt"] == "2027-02-01"

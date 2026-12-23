@@ -54,7 +54,8 @@ category: troubleshooting
 - Verify the target path is inside your configured **Allowed Roots** (defaults to Home only if unconfigured).
 - Check if the path matches the deny list (`.ssh`, `.aws`, browser data, secret files like `.env`).
 - Keep sensitive folders out of Allowed Roots intentionally — `ACCESS_DENIED` confirms the boundary is working!
-- Security note: secret files are blocked in filesystem tools, but if the shell tool is enabled, shell commands can still read them. Disable the shell tool when you want strict filesystem-only isolation.
+- Security note: secret files are blocked in filesystem tools and (since `v1.2.5`) lexically inspected in `run_command` (plus symlink/subtree checks on `delete`, `move`, and `copy`). Because lexical shell inspection cannot catch every obfuscated command, disable the shell tool when you want strict filesystem-only isolation.
+- Updating Pro (`v1.2.5+`): the 1-command `update` verifies SHA-256, replaces the binary, auto-refreshes `.env` via the new binary's setup (backing up the old `.env`), and restarts automatically. Prebuilt builds `v1.2.3+` require `MCP_LICENSE_KEY`.
 
 ## 7. Troubleshooting: `mobile_sync`
 **Symptoms:** `@Local MCP` works on desktop browser but doesn't appear or fails on the phone app.
