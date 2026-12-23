@@ -7,6 +7,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock
 
 from app.agent.loop import SupportAgentDeps, SupportAgentInput, run_support_agent
+from app.cache.answer_version import resolve_answer_cache_version
 from app.cache.exact_cache import (
     EXACT_CACHE_KV_NAMESPACE,
     KV_KB_VERSION_KEY,
@@ -19,6 +20,7 @@ from app.cache.semantic_cache import (
     write_semantic_cache,
 )
 from app.conversations.store import purge_caches_on_negative_feedback
+from app.identity import public_visitor
 from app.llm.routing_types import RouteAttempt, RoutingMeta
 from app.llm.types import LLMRequest, LLMResponse, LLMUsage, ProviderKind, ToolCall
 from app.rag.kb_admin import upsert_kb_doc
@@ -192,6 +194,7 @@ class TestVietnameseFts5Normalization:
             db,
             vector_store,
             "bang gia goi pro xuat hd cty dak lak",
+            principal=public_visitor(),
             embeddings=None,
             lang="vi",
         )
@@ -352,8 +355,8 @@ class TestAntiPoisoningCacheAndFeedbackPurge:
         vector_store.delete_by_ids = delete_spy  # type: ignore[method-assign]
 
         query = "Giá gói Pro hiện tại là bao nhiêu?"
-        kb_version = "v1"
-        await fake_kv.put(EXACT_CACHE_KV_NAMESPACE, KV_KB_VERSION_KEY, kb_version)
+        await fake_kv.put(EXACT_CACHE_KV_NAMESPACE, KV_KB_VERSION_KEY, "v1")
+        kb_version = await resolve_answer_cache_version(fake_kv, db)
 
         # Seed L0 & L1 caches
         await put_exact_cache(

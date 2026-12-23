@@ -37,11 +37,26 @@ See `.env.example` for all environment variables and [docs/SELF-HOST-GUIDE-VI.md
 - **LLM Providers:** Set `LLM_PROVIDER` (`openai-compatible`, `openai`, `gemini`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env` — or manage encrypted keys and multi-route fallbacks live in `/admin` (Secret Vault overrides `.env`).
 - **Notifications (Resend / SMTP):** Set `ADMIN_NOTIFY_EMAIL` plus either `RESEND_API_KEY` or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_USE_TLS`.
 - **Google Drive Live KB Sync:** Set `GDRIVE_FOLDER_ID` plus Service Account (`GDRIVE_SERVICE_ACCOUNT_EMAIL`, `GDRIVE_PRIVATE_KEY_PEM`) or `GDRIVE_API_KEY`.
+- **Admin roles & internal documents:** `ADMIN_API_KEY` is the recovery `owner`; create named `owner`/`editor`/`agent`/`auditor` keys in `/admin` -> Access. Documents marked `internal` are never read by the public widget (there is no internal chat channel yet).
 - **Hot-Data v2 & Webhooks:** Manage live CSV/XLSX/JSON/Google Sheet sources in `/admin` -> Knowledge Base -> Hot-Data, and authenticate push updates with `HOT_DATA_WEBHOOK_SECRET`.
 - **Multi-Replica Scale (Optional Redis):** Set `KV_BACKEND=redis` and `REDIS_URL=redis://redis:6379/0` in `.env`, then run:
   ```bash
   docker compose --profile redis up -d
   ```
+
+### Behind a reverse proxy: set `TRUSTED_PROXIES`
+
+Rate limits are per client IP. The app reads `X-Forwarded-For`, `CF-Connecting-IP` and `X-Real-IP` only when the connection comes from an IP or CIDR listed in `TRUSTED_PROXIES`; otherwise it uses the socket IP.
+
+- **Behind Nginx, Caddy or Cloudflare Tunnel, you must set it.** Left empty, all visitors share one rate limit (15 messages per 10 minutes by default). The log warns about this once per process.
+- **Exposed directly, leave it empty.**
+
+```env
+# Subnet of the Docker compose network (find yours with `docker network inspect`)
+TRUSTED_PROXIES=172.18.0.0/16
+```
+
+Keep port 8000 closed to the internet when you set this. Do not set uvicorn's `FORWARDED_ALLOW_IPS=*`, which would accept forged IPs again. Full Nginx and Cloudflare Tunnel examples are in [section 6 of the self-host guide](docs/SELF-HOST-GUIDE-VI.md).
 
 ## Sales-Pro Mode, Persona Studio & Streaming
 
@@ -51,7 +66,7 @@ All sales-quality features stay disabled by default (`mode: "cost-saver"`) so ex
 - **Persona Studio:** Configure brand name, Vietnamese register (`viRegister`), sales playbook, handoff contact info, golden dialogues, and strict guardrails in Tab 4 (**Persona & Sales**) or via `GET/PUT /api/admin/persona`.
 - **Decision Router (`heuristic` / `typesafe-jev`):** Defaults to the built-in 0ms/$0 `heuristic` classifier. To enable `typesafe-jev` (`jev-1.16.0` via TypeSafe API or `typesafe/jev-1.16` via OpenRouter with a 650ms fail-open timeout), set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY` (or store them in Secret Vault), configure it in Tab 1 (**Model & Routing**), and verify with **Live Test** (`POST /api/admin/decision-router/test`).
 - **Golden Q&A ("Dạy Bot"):** Promote strong replies from Tab 3 (**Conversations**) with one click (**Dạy Bot / Lưu câu mẫu**) or manage entries in Tab 4 (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Stored in SQLite `golden_qa` and the `golden_qa` vector namespace (gated to 0 vector queries when empty).
-- **Lead Memory & Owner Lead Alerts:** Conversation lead state (`lead_state_json`, `sales_stage`) updates asynchronously via FastAPI `BackgroundTasks`. The Handoff Guard automatically creates a handoff card when the bot confirms escalation or a visitor shares a phone number / `ready_to_buy` signal, triggering deduplicated owner alerts (1-hour KV dedup, bypassed on phone numbers) via Resend, SMTP, or webhook.
+- **Lead Memory & Owner Lead Alerts:** Conversation lead state (`lead_state_json`, `sales_stage`) is saved with each turn, before the reply completes; owner alerts are sent afterwards. The Handoff Guard automatically creates a handoff card when the bot confirms escalation or a visitor shares a phone number / `ready_to_buy` signal, triggering deduplicated owner alerts (1-hour KV dedup, bypassed on phone numbers) via Resend, SMTP, or webhook.
 - **SSE Streaming (`POST /api/chat?stream=1`):** Streams `text/event-stream` frames (`event: status`, `event: delta`, `event: done`) while keeping standard JSON on `POST /api/chat`. Supported automatically by the bundled `static/widget.js` (with clickable links).
 
 ## Upgrading Existing Deployments

@@ -11,9 +11,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.cache.exact_cache import delete_exact_cache, get_active_kb_version
+from app.cache.answer_version import resolve_answer_cache_version
+from app.cache.exact_cache import delete_exact_cache
 from app.cache.semantic_cache import purge_semantic_cache_by_query
-from app.hot_data.store import compose_cache_version, get_active_hot_version
 from app.llm.types import SupportLang
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
@@ -26,7 +26,8 @@ MessageRating = Literal["up", "down"]
 
 
 def _iso_utc(dt: datetime) -> str:
-    return dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    # Fixed width: without it "00Z" sorts after "00.001000Z" and text ordering breaks.
+    return dt.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 class ChatFeedbackRequest(BaseModel):
@@ -91,6 +92,49 @@ class CachePurgeResult:
     semantic_deleted_ids: list[str]
 
 
+@dataclass(slots=True)
+class StoredMessage:
+    role: Literal["user", "assistant"]
+    content: str
+
+
+async def get_recent_history(
+    db: Database,
+    session_id: str,
+    limit: int,
+) -> list[StoredMessage]:
+    """Last `limit` non-empty messages of a session, oldest first; empty if the DB fails."""
+    if not session_id or limit <= 0:
+        return []
+    try:
+        # rowid is insertion order: unlike created_at it never ties and keeps each turn together.
+        rows = await db.fetchall(
+            """SELECT role, content, image_count
+               FROM conversation_messages
+               WHERE session_id = ?
+                 AND role IN ('user', 'assistant')
+                 AND (TRIM(content, ' ' || char(9, 10, 13)) != ''
+                      OR (role = 'user' AND image_count > 0))
+               ORDER BY rowid DESC
+               LIMIT ?""",
+            (session_id, limit),
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("conversations: failed to load history: %s", exc)
+        return []
+    return [
+        StoredMessage(
+            role=row["role"],
+            content=str(row["content"]).strip() or _image_placeholder(int(row["image_count"])),
+        )
+        for row in reversed(rows)
+    ]
+
+
+def _image_placeholder(image_count: int) -> str:
+    return f"[{image_count} image(s)]"
+
+
 async def record_conversation_turn(
     db: Database,
     *,
@@ -117,73 +161,75 @@ async def record_conversation_turn(
     current = now if now is not None else datetime.now(UTC)
     user_iso = _iso_utc(current)
     assistant_iso = _iso_utc(current + timedelta(milliseconds=1))
-    preview = user_content.strip()[:300] or (f"[{image_count} image(s)]" if image_count > 0 else "")
+    preview = user_content.strip()[:300] or (
+        _image_placeholder(image_count) if image_count > 0 else ""
+    )
 
     try:
-        await db.execute(
-            """INSERT INTO conversations
-                 (session_id, lang, status, flagged, message_count, last_user_message,
-                  last_model, last_provider, created_at, updated_at, sales_stage, lead_state_json)
-               VALUES (?, ?, 'open', 0, 2, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(session_id) DO UPDATE SET
-                 lang = excluded.lang,
-                 message_count = message_count + 2,
-                 last_user_message = excluded.last_user_message,
-                 last_model = COALESCE(excluded.last_model, conversations.last_model),
-                 last_provider = COALESCE(excluded.last_provider, conversations.last_provider),
-                 sales_stage = COALESCE(excluded.sales_stage, conversations.sales_stage),
-                 lead_state_json = COALESCE(excluded.lead_state_json, conversations.lead_state_json),
-                 updated_at = excluded.updated_at""",
-            (
-                session_id,
-                lang,
-                preview,
-                model,
-                provider,
-                user_iso,
-                assistant_iso,
-                sales_stage,
-                lead_state_json,
-            ),
-        )
+        async with db.transaction():
+            await db.execute(
+                """INSERT INTO conversations
+                     (session_id, lang, status, flagged, message_count, last_user_message,
+                      last_model, last_provider, created_at, updated_at, sales_stage, lead_state_json)
+                   VALUES (?, ?, 'open', 0, 2, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(session_id) DO UPDATE SET
+                     lang = excluded.lang,
+                     message_count = message_count + 2,
+                     last_user_message = excluded.last_user_message,
+                     last_model = COALESCE(excluded.last_model, conversations.last_model),
+                     last_provider = COALESCE(excluded.last_provider, conversations.last_provider),
+                     sales_stage = COALESCE(excluded.sales_stage, conversations.sales_stage),
+                     lead_state_json = COALESCE(excluded.lead_state_json, conversations.lead_state_json),
+                     updated_at = excluded.updated_at""",
+                (
+                    session_id,
+                    lang,
+                    preview,
+                    model,
+                    provider,
+                    user_iso,
+                    assistant_iso,
+                    sales_stage,
+                    lead_state_json,
+                ),
+            )
 
-        await db.execute(
-            """INSERT OR IGNORE INTO conversation_messages
-                 (id, session_id, role, content, has_images, image_count, created_at)
-               VALUES (?, ?, 'user', ?, ?, ?, ?)""",
-            (
-                user_message_id,
-                session_id,
-                user_content[:4000],
-                1 if image_count > 0 else 0,
-                image_count,
-                user_iso,
-            ),
-        )
+            await db.execute(
+                """INSERT OR IGNORE INTO conversation_messages
+                     (id, session_id, role, content, has_images, image_count, created_at)
+                   VALUES (?, ?, 'user', ?, ?, ?, ?)""",
+                (
+                    user_message_id,
+                    session_id,
+                    user_content[:4000],
+                    1 if image_count > 0 else 0,
+                    image_count,
+                    user_iso,
+                ),
+            )
 
-        await db.execute(
-            """INSERT OR IGNORE INTO conversation_messages
-                 (id, session_id, role, content, has_images, image_count, layer, provider, model,
-                  fallback_used, sources_json, tools_used_json, created_at,
-                  decision_json, tier_used, est_cost_usd)
-               VALUES (?, ?, 'assistant', ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                assistant_message_id,
-                session_id,
-                assistant_content[:8000],
-                layer,
-                provider,
-                model,
-                1 if fallback_used else 0,
-                json.dumps(sources or [], ensure_ascii=False),
-                json.dumps(tools_used or [], ensure_ascii=False),
-                assistant_iso,
-                decision_json,
-                tier_used,
-                est_cost_usd,
-            ),
-        )
-        await db.commit()
+            await db.execute(
+                """INSERT OR IGNORE INTO conversation_messages
+                     (id, session_id, role, content, has_images, image_count, layer, provider, model,
+                      fallback_used, sources_json, tools_used_json, created_at,
+                      decision_json, tier_used, est_cost_usd)
+                   VALUES (?, ?, 'assistant', ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    assistant_message_id,
+                    session_id,
+                    assistant_content[:8000],
+                    layer,
+                    provider,
+                    model,
+                    1 if fallback_used else 0,
+                    json.dumps(sources or [], ensure_ascii=False),
+                    json.dumps(tools_used or [], ensure_ascii=False),
+                    assistant_iso,
+                    decision_json,
+                    tier_used,
+                    est_cost_usd,
+                ),
+            )
     except Exception as exc:  # noqa: BLE001
         logger.warning("conversations: failed to record turn: %s", exc)
 
@@ -198,70 +244,71 @@ async def record_message_feedback(
     notify_on_rating: Literal["down", "all"] = "down",
     now: datetime | None = None,
 ) -> FeedbackOutcome:
-    msg = await db.fetchone(
-        """SELECT id, session_id, role, content, provider, model, rating, rated_at, created_at
-           FROM conversation_messages
-           WHERE id = ?""",
-        (message_id,),
-    )
-    if msg is None:
-        return FeedbackOutcome(ok=False, not_found=True)
-    if msg["session_id"] != session_id:
-        return FeedbackOutcome(ok=False, forbidden=True)
+    async with db.transaction():
+        msg = await db.fetchone(
+            """SELECT id, session_id, role, content, provider, model, rating, rated_at, created_at
+               FROM conversation_messages
+               WHERE id = ?""",
+            (message_id,),
+        )
+        if msg is None:
+            return FeedbackOutcome(ok=False, not_found=True)
+        if msg["session_id"] != session_id:
+            return FeedbackOutcome(ok=False, forbidden=True)
 
-    iso = _iso_utc(now if now is not None else datetime.now(UTC))
-    was_already_down = msg.get("rating") == "down"
+        iso = _iso_utc(now if now is not None else datetime.now(UTC))
+        was_already_down = msg.get("rating") == "down"
 
-    await db.execute(
-        """UPDATE conversation_messages
-           SET rating = ?, feedback_note = COALESCE(?, feedback_note), rated_at = ?
-           WHERE id = ?""",
-        (rating, note, iso, message_id),
-    )
+        await db.execute(
+            """UPDATE conversation_messages
+               SET rating = ?, feedback_note = COALESCE(?, feedback_note), rated_at = ?
+               WHERE id = ?""",
+            (rating, note, iso, message_id),
+        )
 
-    should_flag = rating == "down" or notify_on_rating == "all"
-    conv = await db.fetchone(
-        """SELECT session_id, lang, last_user_message, notified_at
-           FROM conversations
-           WHERE session_id = ?""",
-        (session_id,),
-    )
+        should_flag = rating == "down" or notify_on_rating == "all"
+        conv = await db.fetchone(
+            """SELECT session_id, lang, last_user_message, notified_at
+               FROM conversations
+               WHERE session_id = ?""",
+            (session_id,),
+        )
 
-    if should_flag:
-        reason = (
-            note.strip()
-            if note and note.strip()
-            else (
-                "User rated response negatively (thumbs down)"
-                if rating == "down"
-                else "User rated response"
+        if should_flag:
+            reason = (
+                note.strip()
+                if note and note.strip()
+                else (
+                    "User rated response negatively (thumbs down)"
+                    if rating == "down"
+                    else "User rated response"
+                )
             )
-        )
-        await db.execute(
-            """UPDATE conversations
-               SET flagged = 1,
-                   status = 'flagged',
-                   flag_reason = ?,
-                   last_rating = ?,
-                   updated_at = ?
-               WHERE session_id = ?""",
-            (reason, rating, iso, session_id),
-        )
-    else:
-        await db.execute(
-            """UPDATE conversations
-               SET last_rating = ?, updated_at = ?
-               WHERE session_id = ?""",
-            (rating, iso, session_id),
-        )
+            await db.execute(
+                """UPDATE conversations
+                   SET flagged = 1,
+                       status = 'flagged',
+                       flag_reason = ?,
+                       last_rating = ?,
+                       updated_at = ?
+                   WHERE session_id = ?""",
+                (reason, rating, iso, session_id),
+            )
+        else:
+            await db.execute(
+                """UPDATE conversations
+                   SET last_rating = ?, updated_at = ?
+                   WHERE session_id = ?""",
+                (rating, iso, session_id),
+            )
 
-    prev_user_msg = await db.fetchone(
-        """SELECT content FROM conversation_messages
-           WHERE session_id = ? AND role = 'user' AND created_at <= ?
-           ORDER BY created_at DESC
-           LIMIT 1""",
-        (session_id, msg["created_at"]),
-    )
+        prev_user_msg = await db.fetchone(
+            """SELECT content FROM conversation_messages
+               WHERE session_id = ? AND role = 'user' AND created_at <= ?
+               ORDER BY created_at DESC
+               LIMIT 1""",
+            (session_id, msg["created_at"]),
+        )
 
     already_notified = was_already_down and not note
     return FeedbackOutcome(
@@ -309,9 +356,7 @@ async def purge_caches_on_negative_feedback(
     if not question:
         return CachePurgeResult(exact_key="", semantic_deleted_ids=[])
 
-    kb_version = await get_active_kb_version(kv, db)
-    hot_version = await get_active_hot_version(kv, db)
-    cache_version = compose_cache_version(kb_version, hot_version)
+    cache_version = await resolve_answer_cache_version(kv, db)
 
     async def _purge_exact() -> str:
         try:
@@ -497,34 +542,39 @@ async def patch_conversation_for_admin(
     patch: AdminPatchConversationRequest,
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
-    existing = await db.fetchone(
-        "SELECT session_id, status, flagged, admin_notes FROM conversations WHERE session_id = ?",
-        (session_id,),
-    )
-    if existing is None:
-        return None
+    async with db.transaction():
+        existing = await db.fetchone(
+            "SELECT session_id, status, flagged, admin_notes FROM conversations WHERE session_id = ?",
+            (session_id,),
+        )
+        if existing is None:
+            return None
 
-    next_status: str = patch.status or str(existing["status"])
-    next_flagged: bool = patch.flagged if patch.flagged is not None else bool(existing["flagged"])
+        next_status: str = patch.status or str(existing["status"])
+        next_flagged: bool = (
+            patch.flagged if patch.flagged is not None else bool(existing["flagged"])
+        )
 
-    if patch.status == "resolved":
-        next_flagged = False
-    elif patch.status == "flagged":
-        next_flagged = True
-    elif patch.flagged is False and next_status == "flagged":
-        next_status = "open"
-    elif patch.flagged is True and next_status == "open":
-        next_status = "flagged"
+        if patch.status == "resolved":
+            next_flagged = False
+        elif patch.status == "flagged":
+            next_flagged = True
+        elif patch.flagged is False and next_status == "flagged":
+            next_status = "open"
+        elif patch.flagged is True and next_status == "open":
+            next_status = "flagged"
 
-    next_notes = patch.admin_notes if patch.admin_notes is not None else existing.get("admin_notes")
-    iso = _iso_utc(now if now is not None else datetime.now(UTC))
+        next_notes = (
+            patch.admin_notes if patch.admin_notes is not None else existing.get("admin_notes")
+        )
+        iso = _iso_utc(now if now is not None else datetime.now(UTC))
 
-    await db.execute(
-        """UPDATE conversations
-           SET status = ?, flagged = ?, admin_notes = ?, updated_at = ?
-           WHERE session_id = ?""",
-        (next_status, 1 if next_flagged else 0, next_notes, iso, session_id),
-    )
+        await db.execute(
+            """UPDATE conversations
+               SET status = ?, flagged = ?, admin_notes = ?, updated_at = ?
+               WHERE session_id = ?""",
+            (next_status, 1 if next_flagged else 0, next_notes, iso, session_id),
+        )
 
     detail = await get_conversation_detail_for_admin(db, session_id)
     return detail["conversation"] if detail else None

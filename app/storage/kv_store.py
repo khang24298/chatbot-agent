@@ -35,6 +35,19 @@ class KVStore(ABC):
     async def delete(self, namespace: str, key: str) -> None:
         """Delete key from namespace."""
 
+    async def incr(self, namespace: str, key: str, ttl_seconds: int) -> int:
+        """Add 1 to a counter and return the new value; the TTL starts at the first increment.
+
+        This fallback is NOT atomic. Shared backends must override it.
+        """
+        raw = await self.get(namespace, key)
+        try:
+            count = int(raw or 0) + 1
+        except ValueError:
+            count = 1
+        await self.put(namespace, key, str(count), ttl_seconds=ttl_seconds)
+        return count
+
     @abstractmethod
     async def cleanup_expired(self) -> int:
         """Purge expired entries and return the number of deleted rows."""
@@ -98,6 +111,30 @@ class SQLiteKVStore(KVStore):
             commit=True,
         )
 
+    async def incr(self, namespace: str, key: str, ttl_seconds: int) -> int:
+        now = self._now_ms()
+        async with self._db.transaction():
+            row = await self._db.fetchone(
+                """
+                INSERT INTO kv_entries (namespace, key, value, expires_at, updated_at)
+                VALUES (?, ?, '1', ?, ?)
+                ON CONFLICT(namespace, key) DO UPDATE SET
+                  value = CASE
+                    WHEN kv_entries.expires_at <= excluded.updated_at THEN '1'
+                    ELSE CAST(CAST(kv_entries.value AS INTEGER) + 1 AS TEXT)
+                  END,
+                  expires_at = CASE
+                    WHEN kv_entries.expires_at > excluded.updated_at THEN kv_entries.expires_at
+                    ELSE excluded.expires_at
+                  END,
+                  updated_at = excluded.updated_at
+                RETURNING value
+                """,
+                (namespace, key, now + int(ttl_seconds * 1000), now),
+            )
+        assert row is not None
+        return int(row["value"])
+
     async def cleanup_expired(self) -> int:
         now = self._now_ms()
         cursor = await self._db.execute(
@@ -159,6 +196,15 @@ class RedisKVStore(KVStore):
 
     async def delete(self, namespace: str, key: str) -> None:
         await self._client.delete(self._full_key(namespace, key))
+
+    async def incr(self, namespace: str, key: str, ttl_seconds: int) -> int:
+        full_key = self._full_key(namespace, key)
+        async with self._client.pipeline(transaction=True) as pipe:
+            # SET NX EX rather than EXPIRE NX, which needs Redis 7: sets the TTL only once.
+            pipe.set(full_key, 0, ex=max(1, int(ttl_seconds)), nx=True)
+            pipe.incr(full_key)
+            results = await pipe.execute()
+        return int(results[-1])
 
     async def cleanup_expired(self) -> int:
         # Redis expires keys automatically via native TTL.

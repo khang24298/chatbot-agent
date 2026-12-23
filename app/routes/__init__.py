@@ -16,9 +16,10 @@ from fastapi.responses import JSONResponse
 
 from app.agent.loop import SupportAgentDeps, create_support_agent_deps
 from app.config import AppConfig
+from app.identity.admin import ENV_OWNER, Permission, authenticate_admin_key
 from app.llm.embeddings import create_embedding_adapter
 from app.llm.types import EmbeddingAdapter
-from app.security.middleware import verify_admin_auth
+from app.security.middleware import extract_bearer_token, verify_admin_auth
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
 from app.storage.vector_store import VectorStore
@@ -90,9 +91,35 @@ def get_runtime(request: Request) -> AppRuntime:
     return request.app.state.runtime
 
 
-def check_admin_auth(request: Request, config: AppConfig) -> JSONResponse | None:
-    if not config.admin_api_key:
+async def authorize_admin(
+    request: Request, permission: Permission, *, audit_read: bool = False
+) -> JSONResponse | None:
+    """The one gate for /api/admin/*: identify the caller and require `permission`.
+
+    Writes are audited, allowed or denied; `audit_read` also records a read of personal data.
+    On success the caller is in `request.state.admin_actor`.
+    """
+    rt = get_runtime(request)
+    if not rt.config.admin_api_key:
         return JSONResponse({"error": "ADMIN_API_KEY is not configured"}, status_code=503)
-    if not verify_admin_auth(request.headers.get("authorization"), config.admin_api_key):
-        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+    header = request.headers.get("authorization")
+    if verify_admin_auth(header, rt.config.admin_api_key):
+        actor = ENV_OWNER
+    else:
+        token = extract_bearer_token(header)
+        found = await authenticate_admin_key(rt.db, token, now=rt.now_dt()) if token else None
+        if found is None:
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+        actor = found
+
+    request.state.admin_actor = actor
+    request.state.admin_audit = audit_read or request.method not in ("GET", "HEAD", "OPTIONS")
+    if not actor.can(permission):
+        return JSONResponse({"error": "Forbidden"}, status_code=403)
     return None
+
+
+def set_audit_target(request: Request, target: str) -> None:
+    """Name what was acted on when the request path alone does not."""
+    request.state.admin_audit_target = target

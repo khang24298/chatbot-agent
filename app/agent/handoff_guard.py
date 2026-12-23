@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from app.agent.prompt import OFFICIAL_ZALO_PHONE
+from app.decision.turn_plan import TurnPlan
 from app.decision.types import SalesStageChoice
 from app.llm.types import SupportLang
 from app.tools.build_handoff_card import HandoffIntent
@@ -20,10 +21,16 @@ _SENDS_CARD_VI = re.compile(
     re.IGNORECASE | re.UNICODE,
 )
 
-# Bot nói đã chuyển yêu cầu cho người thật.
+# Bot nói đã chuyển yêu cầu cho người thật. Chỉ "đã ghi nhận thông tin" thì chưa phải là chuyển.
+_SHOP_SIDE = r"(?:bên em|bên kỹ thuật|shop|đội|kỹ thuật|người phụ trách|người thật|nhân viên|bộ phận|team|admin)"
 _FORWARDED_VI = re.compile(
-    r"đã\s+(?:ghi nhận|chuyển|gửi|tạo|báo)[^.!?\n]{0,40}"
-    r"(?:yêu cầu|thông tin|bên em|cho shop|đội ngũ|kỹ thuật|người phụ trách)",
+    r"đã\s+(?:ghi nhận[^.!?\n]{0,40}?(?:và|rồi|,)\s*(?:đã\s+)?)?(?:"
+    r"chuyển(?!\s+(?:khoản|tiền))[^.!?\n]{0,40}?(?:yêu cầu|thông tin)"
+    r"|(?:gửi|tạo|báo)\s+(?:lại\s+)?yêu cầu"
+    rf"|báo\s+{_SHOP_SIDE}"
+    r"|(?:chuyển(?!\s+(?:khoản|tiền))|gửi|tạo|báo)[^.!?\n]{0,40}?"
+    r"\b(?:cho|tới|đến|qua|sang|lên|với)\s+(?:các\s+)?(?:(?:bạn|anh|chị)\s+)?"
+    rf"{_SHOP_SIDE})",
     re.IGNORECASE | re.UNICODE,
 )
 
@@ -63,9 +70,14 @@ _SETUP_SERVICE_RE = re.compile(
 )
 
 
+def is_official_phone(phone: str) -> bool:
+    """Match the shop's own number in any spacing, with or without the +84 prefix."""
+    return re.sub(r"\D", "", phone)[-9:] == OFFICIAL_ZALO_PHONE[-9:]
+
+
 def contains_phone_number(text: str) -> bool:
     """Return True if text contains a customer phone number (excluding shop's official Zalo)."""
-    return bool(_PHONE_VI.search(text.replace(OFFICIAL_ZALO_PHONE, " ")))
+    return any(not is_official_phone(m.group(0)) for m in _PHONE_VI.finditer(text))
 
 
 def _is_offer_vi(sentence: str, match: re.Match[str]) -> bool:
@@ -96,12 +108,21 @@ def resolve_missing_handoff(
     lang: SupportLang,
     sales_pro: bool,
     sales_stage: SalesStageChoice | None = None,
+    plan: TurnPlan | None = None,
 ) -> HandoffIntent | None:
-    """Decide whether to auto-build a handoff card when the model omitted `build_handoff_card`."""
-    ready_to_buy = sales_pro and sales_stage == "ready_to_buy"
+    """Decide whether to auto-build a handoff card when the model omitted `build_handoff_card`.
+
+    With a plan, only the plan, a phone number, or a card the answer claims to have sent can
+    create one; the sales stage no longer does.
+    """
+    if plan is not None and plan.card_policy == "required":
+        return plan.handoff_intent or "general_contact"
+    ready_to_buy = plan is None and sales_pro and sales_stage == "ready_to_buy"
     left_phone = contains_phone_number(query)
     if not ready_to_buy and not left_phone and not promises_handoff(answer, lang):
         return None
+    if plan is not None and plan.handoff_intent is not None:
+        return plan.handoff_intent
     if sales_stage == "support_escalation":
         return "troubleshooting_escalation"
     if _BUY_PRO_RE.search(query):

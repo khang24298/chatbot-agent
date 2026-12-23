@@ -35,7 +35,7 @@ from app.llm.secret_vault import (
     upsert_vault_api_key,
 )
 from app.llm.types import ImageAttachment, LLMMessage, LLMRequest
-from app.routes import check_admin_auth, get_runtime
+from app.routes import authorize_admin, get_runtime
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -77,7 +77,7 @@ async def get_admin_ui() -> HTMLResponse:
 @router.get("/api/admin/metrics")
 async def api_admin_metrics(request: Request, days: int = 14) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "metrics:read")
     if auth_err is not None:
         return auth_err
 
@@ -133,7 +133,7 @@ async def api_admin_metrics(request: Request, days: int = 14) -> JSONResponse:
 async def api_admin_quota(request: Request) -> JSONResponse:
     """Self-hosted Docker/SQLite storage, vector, KV, and daily LLM token budget status."""
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "metrics:read")
     if auth_err is not None:
         return auth_err
 
@@ -236,7 +236,7 @@ async def api_admin_quota(request: Request) -> JSONResponse:
 @router.get("/api/admin/keys")
 async def api_admin_list_keys(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "secrets:read")
     if auth_err is not None:
         return auth_err
 
@@ -247,7 +247,7 @@ async def api_admin_list_keys(request: Request) -> JSONResponse:
 @router.put("/api/admin/keys/{name}")
 async def api_admin_put_key(request: Request, name: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "secrets:write")
     if auth_err is not None:
         return auth_err
 
@@ -285,7 +285,7 @@ async def api_admin_put_key(request: Request, name: str) -> JSONResponse:
 @router.delete("/api/admin/keys/{name}")
 async def api_admin_delete_key(request: Request, name: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "secrets:write")
     if auth_err is not None:
         return auth_err
 
@@ -309,7 +309,7 @@ async def api_admin_delete_key(request: Request, name: str) -> JSONResponse:
 @router.get("/api/admin/models")
 async def api_admin_get_models(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "models:read")
     if auth_err is not None:
         return auth_err
 
@@ -320,7 +320,12 @@ async def api_admin_get_models(request: Request) -> JSONResponse:
         now=rt.now,
     )
     health = await list_route_health(rt.db)
-    available_keys = await list_api_key_statuses(rt.db, rt.config)
+    # Masked vault values are only for those allowed to see the vault.
+    available_keys = (
+        await list_api_key_statuses(rt.db, rt.config)
+        if request.state.admin_actor.can("secrets:read")
+        else []
+    )
 
     return JSONResponse(
         {
@@ -335,7 +340,7 @@ async def api_admin_get_models(request: Request) -> JSONResponse:
 @router.put("/api/admin/models")
 async def api_admin_put_models(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "models:write")
     if auth_err is not None:
         return auth_err
 
@@ -370,7 +375,7 @@ async def api_admin_put_models(request: Request) -> JSONResponse:
 @router.delete("/api/admin/models")
 async def api_admin_delete_models(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "models:write")
     if auth_err is not None:
         return auth_err
 
@@ -393,7 +398,7 @@ async def api_admin_delete_models(request: Request) -> JSONResponse:
 @router.post("/api/admin/models/reset-cooldown")
 async def api_admin_reset_cooldown(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "models:write")
     if auth_err is not None:
         return auth_err
 
@@ -413,7 +418,7 @@ async def api_admin_reset_cooldown(request: Request) -> JSONResponse:
 @router.post("/api/admin/models/test")
 async def api_admin_test_model(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "models:write")
     if auth_err is not None:
         return auth_err
 

@@ -7,6 +7,9 @@ import io
 import json
 import zipfile
 from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import httpx
 import pytest
@@ -16,6 +19,7 @@ from app.agent.prompt import (
     build_dynamic_user_turn,
     build_static_system_message,
 )
+from app.hot_data import store as hot_store
 from app.hot_data.parsers import (
     ParseOptions,
     assert_safe_hot_data_url,
@@ -26,10 +30,17 @@ from app.hot_data.parsers import (
 )
 from app.hot_data.reader import read_hot_data_from_url
 from app.hot_data.resolver import resolve_hot_data_for_turn
-from app.hot_data.store import clear_hot_data_isolate_cache, upsert_hot_data_source
+from app.hot_data.store import (
+    apply_uploaded_hot_data,
+    clear_hot_data_isolate_cache,
+    delete_hot_data_source,
+    sync_hot_data_source_from_url,
+    upsert_hot_data_source,
+)
 from app.hot_data.types import UpsertHotDataSourceInput
 from app.hot_data.webhook_adapters import compute_hmac_sha256_hex
 from app.main import create_app
+from app.rag.kb_admin import upsert_kb_doc
 from app.storage.db import Database
 from app.storage.vector_store import SQLiteNumpyVectorStore
 from app.tools.get_hot_data import GetHotDataArgs, execute_get_hot_data
@@ -462,3 +473,122 @@ class TestHotDataAdminAndWebhookRoutes:
             r_del = await client.delete("/api/admin/hot-data/live-stock", headers=admin_hdr)
             assert r_del.status_code == 200
             assert r_del.json()["deleted"] is True
+
+
+class TestHotDataWritesAreDurable:
+    async def test_every_write_commits_with_its_version_without_a_sqlite_kv(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """FakeKVStore stands in for Redis: no later KV write commits on SQLite's behalf."""
+        path = tmp_path / "hot.db"
+        kv = FakeKVStore()
+        url_source = UpsertHotDataSourceInput.model_validate(
+            {
+                "name": "Giá",
+                "inputMode": "url",
+                "sourceConfig": {"url": "https://example.com/gia.csv"},
+                "inlineContent": "cũ",
+            }
+        )
+
+        async with Database(path) as db, Database(path) as reader:
+            await db.migrate()
+
+            async def _committed() -> tuple[dict[str, Any] | None, str | None]:
+                assert db.conn.in_transaction is False
+                row = await reader.fetchone("SELECT * FROM hot_data_sources WHERE id = 's'")
+                meta = await reader.fetchone("SELECT value FROM kb_meta WHERE key = 'hot_version'")
+                return row, meta["value"] if meta else None
+
+            source, version = await upsert_hot_data_source(
+                db=db, kv=kv, source_id="s", data=url_source
+            )
+            row, stored = await _committed()
+            assert row is not None and row["cached_content"] == "cũ"
+            assert stored == version
+
+            async def _read(*_args: Any, **_kwargs: Any) -> Any:
+                return SimpleNamespace(content="mới", detected_format="csv", row_count=1)
+
+            monkeypatch.setattr(hot_store, "read_hot_data_from_url", _read)
+            changed = await sync_hot_data_source_from_url(
+                db=db, kv=kv, source=source, origin="manual"
+            )
+            row, stored = await _committed()
+            assert changed.changed and row is not None and row["cached_content"] == "mới"
+            assert stored == changed.hot_version != version
+
+            async def _fail(*_args: Any, **_kwargs: Any) -> Any:
+                raise RuntimeError("HTTP 503")
+
+            monkeypatch.setattr(hot_store, "read_hot_data_from_url", _fail)
+            await sync_hot_data_source_from_url(db=db, kv=kv, source=source, origin="cron")
+            row, _ = await _committed()
+            assert row is not None and row["last_error"] == "HTTP 503"
+
+            await apply_uploaded_hot_data(
+                db=db, kv=kv, source=source, data=b"tai len", file_name="a.txt"
+            )
+            row, _ = await _committed()
+            assert row is not None and "tai len" in row["cached_content"]
+
+            await delete_hot_data_source(db, kv, "s")
+            row, stored = await _committed()
+            assert row is None and stored == "h0"
+
+    async def test_failed_version_bump_rolls_back_the_data_change(
+        self, db: Database, fake_kv: FakeKVStore, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def _fail(*_args: Any) -> Any:
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(hot_store, "_store_hot_version", _fail)
+        data = UpsertHotDataSourceInput.model_validate(
+            {"name": "Giá", "inputMode": "file", "inlineContent": "x"}
+        )
+        with pytest.raises(RuntimeError):
+            await upsert_hot_data_source(db=db, kv=fake_kv, source_id="s", data=data)
+        assert await db.fetchall("SELECT id FROM hot_data_sources") == []
+
+
+class TestKbDocWritesAreAtomic:
+    async def test_failed_chunk_insert_keeps_the_previous_document(
+        self,
+        db: Database,
+        fake_kv: FakeKVStore,
+        vector_store: SQLiteNumpyVectorStore,
+        fake_embeddings: FakeEmbeddingAdapter,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        async def _upsert(content: str) -> Any:
+            return await upsert_kb_doc(
+                db,
+                fake_kv,
+                vector_store,
+                fake_embeddings,
+                source_id="d",
+                name="d.md",
+                lang="vi",
+                category="pricing",
+                content=content,
+            )
+
+        before = await _upsert("# A\n\nNội dung cũ")
+        assert db.conn.in_transaction is False
+        original = db.executemany
+
+        async def _fail(sql: str, *args: Any, **kwargs: Any) -> Any:
+            if "kb_chunks" in sql:
+                raise RuntimeError("disk full")
+            return await original(sql, *args, **kwargs)
+
+        monkeypatch.setattr(db, "executemany", _fail)
+        with pytest.raises(RuntimeError):
+            await _upsert("# A\n\nNội dung mới")
+
+        doc = await db.fetchone("SELECT raw_content FROM kb_documents WHERE source_id = 'd'")
+        chunks = await db.fetchall("SELECT content FROM kb_chunks WHERE source_id = 'd'")
+        meta = await db.fetchone("SELECT value FROM kb_meta WHERE key = 'kb_version'")
+        assert doc is not None and "cũ" in doc["raw_content"]
+        assert len(chunks) == 1 and "cũ" in chunks[0]["content"]
+        assert meta == {"value": before.kb_version}

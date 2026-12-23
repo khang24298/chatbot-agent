@@ -18,11 +18,14 @@ from app.agent.loop import (
     run_support_agent,
 )
 from app.conversations.lead_memory import (
+    LeadState,
     extract_lead_signals,
     format_customer_memory,
     get_lead_state,
     merge_lead_state,
+    update_lead_state_for_turn,
 )
+from app.decision.turn_plan import PolicyState
 from app.llm.types import LLMRequest, LLMResponse, LLMUsage
 from app.rag.golden_qa import (
     GOLDEN_QA_COUNT_META_KEY,
@@ -31,6 +34,7 @@ from app.rag.golden_qa import (
     create_golden_qa,
     delete_golden_qa,
     list_golden_qa,
+    search_golden_qa,
     update_golden_qa,
 )
 from app.storage.db import Database
@@ -351,6 +355,149 @@ class TestGoldenQaAndLeadMemory:
         assert len(merged.objections) >= 2
         formatted = format_customer_memory(merged, "vi")
         assert "Quan ngại về giá" in formatted
+
+
+class TestSearchGoldenQa:
+    @staticmethod
+    async def _add(
+        db: Database, vec: _SpyVectorStore, question: str, values: list[float], lang: Any = "vi"
+    ) -> str:
+        record, _ = await create_golden_qa(
+            db,
+            vec,
+            _CountingEmbedding(values),
+            lang=lang,
+            question_text=question,
+            answer_text=f"Đáp án: {question}",
+        )
+        return record.id
+
+    async def test_default_threshold_drops_unrelated_questions(self, db: Database) -> None:
+        clear_golden_qa_count_cache(db)
+        vec = _SpyVectorStore(db)
+        # Cosine with [1, 0, 0]: 0.84 is a typical score for two unrelated questions.
+        await self._add(db, vec, "không liên quan", [0.84, 0.5426, 0.0])
+        await self._add(db, vec, "cùng nghĩa", [0.92, 0.3919, 0.0])
+
+        found = await search_golden_qa(
+            db, vec, _CountingEmbedding(), lang="vi", query_vector=[1.0, 0.0, 0.0]
+        )
+        assert [item.question for item in found] == ["cùng nghĩa"]
+
+    async def test_other_language_and_disabled_matches_do_not_crowd_out_valid_ones(
+        self, db: Database
+    ) -> None:
+        clear_golden_qa_count_cache(db)
+        vec = _SpyVectorStore(db)
+        for i in range(25):
+            await self._add(db, vec, f"english {i}", [1.0, 0.0, 0.0], lang="en")
+        for i in range(3):
+            stale = await self._add(db, vec, f"đã tắt {i}", [1.0, 0.0, 0.0])
+            # Disabled in the DB while its vector is still there (failed vector delete).
+            await db.execute("UPDATE golden_qa SET enabled = 0 WHERE id = ?", (stale,), commit=True)
+        for i, y in enumerate((0.1, 0.2, 0.3)):
+            await self._add(db, vec, f"hợp lệ {i}", [1.0, y, 0.0])
+
+        found = await search_golden_qa(
+            db, vec, _CountingEmbedding(), lang="vi", query_vector=[1.0, 0.0, 0.0], top_k=2
+        )
+        assert [item.question for item in found] == ["hợp lệ 0", "hợp lệ 1"]
+
+
+BUY_NEED = "Quan tâm mua / nâng cấp Pro"
+SETUP_NEED = "Hỗ trợ cài đặt / setup"
+COMPARING = "Đang so sánh với giải pháp khác"
+
+
+class TestLeadSlots:
+    @pytest.mark.parametrize(
+        ("text", "label", "expected"),
+        [
+            ("mình muốn mua gói Pro", BUY_NEED, True),
+            ("em chưa muốn mua gói nào đâu", BUY_NEED, False),
+            ("em chua muon mua dau", BUY_NEED, False),
+            ("ko mua đâu", BUY_NEED, False),
+            ("không cần mua cho team, mua cho mình thôi", BUY_NEED, True),
+            ("không biết mua thế nào", BUY_NEED, True),
+            ("cần cài đặt trên Windows", SETUP_NEED, True),
+            ("không cần cài đặt hộ", SETUP_NEED, False),
+            ("mình không biết cài đặt", SETUP_NEED, True),
+            ("không cài đặt được", SETUP_NEED, True),
+        ],
+    )
+    def test_negated_needs(self, text: str, label: str, expected: bool) -> None:
+        assert (label in extract_lead_signals(text).needs) is expected
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("mình dùng Cursor với ChatGPT", False),
+            ("kết nối vs cursor dc ko", False),
+            ("so với Cursor thì sao", True),
+            ("khác gì ChatGPT", True),
+            ("local mcp vs cursor", True),
+        ],
+    )
+    def test_ai_client_name_is_not_an_objection(self, text: str, expected: bool) -> None:
+        assert (COMPARING in extract_lead_signals(text).objections) is expected
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("zalo mình 0901 234 567 nhé", "0901234567"),
+            ("0901.234.567", "0901234567"),
+            ("090-123-4567", "0901234567"),
+            ("+84 901 234 567", "84901234567"),
+            ("0901234567", "0901234567"),
+            ("mã 090123456789", None),
+            ("giá 20000 với 100000", None),
+            ("@khangnguyen81 phải zalo shop không", None),
+            ("zalo @khangnguyen81 hả, số mình 0901 234 567", "0901234567"),
+        ],
+    )
+    def test_phone_formats(self, text: str, expected: str | None) -> None:
+        assert extract_lead_signals(text).contact_hint == expected
+
+
+class TestLeadPolicyState:
+    def test_round_trip_and_old_rows(self) -> None:
+        state = LeadState(policy=PolicyState(turn=3, declined=True, handoff_intents=["buy_pro"]))
+        assert LeadState.from_dict(state.to_dict()).policy == state.policy
+        for old in ({}, {"policy": None}, {"policy": "x"}, {"policy": {"turn": "abc"}}):
+            assert LeadState.from_dict(old).policy == PolicyState()
+
+    def test_memory_text_only_mentions_a_refusal(self) -> None:
+        assert format_customer_memory(LeadState(policy=PolicyState(turn=4)), "vi") is None
+        declined = LeadState(policy=PolicyState(turn=4, declined=True, last_offer_turn=2))
+        text_vi = format_customer_memory(declined, "vi")
+        text_en = format_customer_memory(declined, "en")
+        assert text_vi is not None and "Khách đã từ chối" in text_vi
+        assert text_en is not None and "declined for now" in text_en
+        assert "last_offer_turn" not in text_vi and "turn" not in text_vi
+
+    @pytest.mark.asyncio
+    async def test_policy_only_state_persists_and_is_kept(self, db: Database) -> None:
+        sid = "sess-policy-01"
+        await db.execute(
+            """INSERT INTO conversations (session_id, lang, created_at, updated_at)
+               VALUES (?, 'vi', '2026-12-22T00:00:00Z', '2026-12-22T00:00:00Z')""",
+            (sid,),
+        )
+        policy = PolicyState(turn=1, declined=True)
+        await update_lead_state_for_turn(db, session_id=sid, user_text="ừ", policy_state=policy)
+        saved = await get_lead_state(db, sid)
+        assert saved is not None and saved.policy == policy
+
+        await update_lead_state_for_turn(db, session_id=sid, user_text="mình tên Minh")
+        saved = await get_lead_state(db, sid)
+        assert saved is not None
+        assert (saved.customer_name, saved.policy) == ("Minh", policy)
+
+        await update_lead_state_for_turn(
+            db, session_id=sid, user_text="ừ", policy_state=PolicyState(turn=2)
+        )
+        saved = await get_lead_state(db, sid)
+        assert saved is not None and saved.policy == PolicyState(turn=2)
 
 
 class TestAdminGoldenQaHttpRoutes:

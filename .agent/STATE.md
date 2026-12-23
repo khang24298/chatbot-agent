@@ -24,6 +24,10 @@
 - [x] **Sync `896fa17` (2026-12-23):** Ported Pro v1.2.5 features, synced 5 `kb/*.md` docs, bumped `LAST_KNOWN_RELEASE` to `1.2.5` (`2026-12-19`), added admin-editable `productFactsVi`/`productFactsEn`/`lastKnownRelease` overrides (`types.py`, `store.py`, `prompt.py`, `get_latest_release.py`, `loop.py`, `admin_sales.py`, `admin/ui.py`), and updated `tests/test_product_facts.py`.
 - [x] **Local Docker UAT + Bug Fixes (2026-12-23):** Fixed Admin-only routing 500 when `.env` default LLM is unconfigured (`app/agent/loop.py`) and Gemini `thoughtSignature` preservation across tool-call turns (`app/llm/types.py`, `app/llm/gemini.py`); `ruff` + `162/162` `pytest` + full live Docker UAT on `gemini-3.5-flash-lite` all passed.
 
+- [x] **Sales behaviour + safety pass (2026-12-23, uncommitted):** turn understanding (small model, rules as fallback) and a code-owned policy that picks one action per turn (`app/decision/understanding.py`, `policy.py`, `turn_plan.py`); VAT/contract/SLA are now "unconfirmed, owner must confirm"; verifier (`VERIFIER_MODE=log`), server-side history, `TRUSTED_PROXIES`, atomic rate limit, `db.transaction()`, semantic cache off by default, new suite `evals/sales-behavior/`. Fixes F1-F5, F7, F8 of `docs/CHATBOT-CORE-DESIGN.md`; F6 (real token streaming) is still open. Not yet run against a real model.
+
+- [x] **Voice + access control (2026-12-23, uncommitted):** per-turn voice cues and reply clean-up (`app/agent/voice.py`); `Principal` is required by `hybrid_search`; documents are `public`/`internal` (migration `0006`); admin keys with roles `owner`/`editor`/`agent`/`auditor` and an audit log (`app/identity/admin.py`, `authorize_admin`). SSO, groups and an internal chat channel are not built. Not yet run against a real model.
+
 ## Blockers
 - None.
 

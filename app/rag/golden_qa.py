@@ -16,6 +16,7 @@ from typing import Any, Literal
 from weakref import WeakKeyDictionary
 
 from app.agent.prompt import GoldenExamplePromptItem
+from app.config import DEFAULT_GOLDEN_QA_THRESHOLD
 from app.llm.types import EmbeddingAdapter, SupportLang
 from app.storage.db import Database
 from app.storage.vector_store import VectorRecord, VectorStore
@@ -24,8 +25,10 @@ logger = logging.getLogger(__name__)
 
 GOLDEN_QA_VECTOR_NAMESPACE = "golden_qa"
 GOLDEN_QA_COUNT_META_KEY = "golden_qa_count"
-GOLDEN_QA_SIMILARITY_THRESHOLD = 0.78
 GOLDEN_QA_TOP_K = 2
+# Fetch extra candidates: stale, disabled, or wrong-language vectors are dropped afterwards.
+GOLDEN_QA_MIN_CANDIDATES = 20
+GOLDEN_QA_CANDIDATE_FACTOR = 5
 
 GoldenQaTag = Literal["objection", "pricing", "greeting", "product", "general"]
 _VALID_TAGS: frozenset[str] = frozenset({"objection", "pricing", "greeting", "product", "general"})
@@ -419,13 +422,15 @@ async def search_golden_qa(
     query_vector: list[float] | None = None,
     query: str | None = None,
     top_k: int = GOLDEN_QA_TOP_K,
-    threshold: float = GOLDEN_QA_SIMILARITY_THRESHOLD,
+    threshold: float = DEFAULT_GOLDEN_QA_THRESHOLD,
     schedule_bg: Callable[[Awaitable[Any]], None] | None = None,
 ) -> list[GoldenExamplePromptItem]:
     """Search `golden_qa` vector namespace ONLY when `golden_qa_count > 0`.
 
     Short-circuits with 0 vector store calls and 0 embedding calls when count == 0.
-    Reuses the precomputed `query_vector` when count > 0.
+    Reuses the precomputed `query_vector` when count > 0. The default embedding model
+    (multilingual-e5-small) scores unrelated questions around 0.82-0.84, so keep the threshold
+    clearly above that range.
     """
     count = await get_golden_qa_count(db)
     if count <= 0:
@@ -443,7 +448,9 @@ async def search_golden_qa(
     matches = await vector_store.query(
         vector,
         namespace=GOLDEN_QA_VECTOR_NAMESPACE,
-        top_k=top_k,
+        top_k=max(GOLDEN_QA_MIN_CANDIDATES, top_k * GOLDEN_QA_CANDIDATE_FACTOR),
+        # None keeps vectors saved without a language; the SQL below checks the real one.
+        filter={"lang": {"$in": [lang, None]}},
     )
 
     matched_ids: list[str] = []
@@ -478,6 +485,8 @@ async def search_golden_qa(
     ordered: list[GoldenExamplePromptItem] = []
     hit_ids: list[str] = []
     for rid in matched_ids:
+        if len(ordered) >= top_k:
+            break
         row = by_id.get(rid)
         if row is None:
             continue

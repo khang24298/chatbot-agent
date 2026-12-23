@@ -10,10 +10,11 @@ from urllib.parse import quote, urlencode
 
 import httpx
 
-from app.cache.exact_cache import EXACT_CACHE_KV_NAMESPACE, KV_KB_VERSION_KEY
+from app.identity import PUBLIC_POLICY
 from app.llm.types import EmbeddingAdapter
 from app.rag.chunker import ChunkOptions, KbChunk, chunk_markdown_document, sha256_hex
 from app.rag.gdrive_auth import GDriveAuthCredential, GDriveAuthMode, resolve_gdrive_auth
+from app.rag.kb_admin import publish_kb_version, sync_vector_policies, version_hash
 from app.rag.retriever import KB_VECTOR_NAMESPACE
 from app.rag.vietnamese import fold_vietnamese
 from app.storage.db import Database
@@ -215,14 +216,29 @@ async def _get_chunk_ids_for_source(db: Database, source_id: str) -> list[str]:
     return [str(r["id"]) for r in rows]
 
 
+async def _source_policy(db: Database, source_id: str) -> str:
+    """A re-sync never widens access: keep the current policy, or the one it had before vanishing."""
+    row = await db.fetchone(
+        """
+        SELECT policy_id FROM kb_sources WHERE source_id = ?
+        UNION ALL
+        SELECT policy_id FROM kb_retained_policies WHERE source_id = ?
+        """,
+        (source_id, source_id),
+    )
+    return str(row["policy_id"]) if row else PUBLIC_POLICY
+
+
 async def _replace_source_chunks(db: Database, source_id: str, chunks: Sequence[KbChunk]) -> None:
+    """Swap a source's chunks. Must run inside the caller's transaction."""
+    policy = await _source_policy(db, source_id)
     await db.execute("DELETE FROM kb_chunks WHERE source_id = ?", (source_id,))
     if chunks:
         await db.executemany(
             """
             INSERT INTO kb_chunks (
-              id, source_id, doc_id, lang, category, title, content, title_folded, content_folded, content_hash, token_count, kb_version
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              id, source_id, doc_id, lang, category, title, content, title_folded, content_folded, content_hash, token_count, kb_version, policy_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -238,11 +254,11 @@ async def _replace_source_chunks(db: Database, source_id: str, chunks: Sequence[
                     ch.content_hash,
                     ch.token_count,
                     ch.kb_version,
+                    policy,
                 )
                 for ch in chunks
             ],
         )
-    await db.commit()
 
 
 async def sync_google_drive_kb(
@@ -342,6 +358,7 @@ async def sync_google_drive_kb(
                     options=ChunkOptions(kb_version=previous_kb_version or "syncing"),
                 )
 
+                policy = await _source_policy(db, gf.id)
                 if chunked.chunks:
                     vectors = await embeddings.embed(
                         [f"{c.title}\n\n{c.content}" for c in chunked.chunks]
@@ -361,6 +378,7 @@ async def sync_google_drive_kb(
                                 "lang": chunk.lang,
                                 "category": chunk.category,
                                 "title": chunk.title,
+                                "policy_id": policy,
                             },
                         )
                         for idx, chunk in enumerate(chunked.chunks)
@@ -377,37 +395,43 @@ async def sync_google_drive_kb(
                         )
                     vectors_deleted += len(stale_ids)
 
-                await _replace_source_chunks(db, gf.id, chunked.chunks)
-                await db.execute(
-                    """
-                    INSERT INTO kb_sources (
-                      source_id, provider, name, mime_type, lang, category,
-                      modified_time, content_hash, chunk_count, synced_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(source_id) DO UPDATE SET
-                      name = excluded.name,
-                      mime_type = excluded.mime_type,
-                      lang = excluded.lang,
-                      category = excluded.category,
-                      modified_time = excluded.modified_time,
-                      content_hash = excluded.content_hash,
-                      chunk_count = excluded.chunk_count,
-                      synced_at = excluded.synced_at
-                    """,
-                    (
-                        gf.id,
-                        GDRIVE_PROVIDER,
-                        gf.name,
-                        gf.mime_type,
-                        chunked.metadata.lang,
-                        chunked.metadata.category,
-                        gf.modified_time,
-                        doc_hash,
-                        len(chunked.chunks),
-                        synced_at,
-                    ),
-                    commit=True,
-                )
+                async with db.transaction():
+                    policy = await _source_policy(db, gf.id)
+                    await _replace_source_chunks(db, gf.id, chunked.chunks)
+                    await db.execute(
+                        """
+                        INSERT INTO kb_sources (
+                          source_id, provider, name, mime_type, lang, category,
+                          modified_time, content_hash, chunk_count, synced_at, policy_id
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(source_id) DO UPDATE SET
+                          name = excluded.name,
+                          mime_type = excluded.mime_type,
+                          lang = excluded.lang,
+                          category = excluded.category,
+                          modified_time = excluded.modified_time,
+                          content_hash = excluded.content_hash,
+                          chunk_count = excluded.chunk_count,
+                          synced_at = excluded.synced_at
+                        """,
+                        (
+                            gf.id,
+                            GDRIVE_PROVIDER,
+                            gf.name,
+                            gf.mime_type,
+                            chunked.metadata.lang,
+                            chunked.metadata.category,
+                            gf.modified_time,
+                            doc_hash,
+                            len(chunked.chunks),
+                            synced_at,
+                            policy,
+                        ),
+                    )
+                    await db.execute(
+                        "DELETE FROM kb_retained_policies WHERE source_id = ?", (gf.id,)
+                    )
+                await sync_vector_policies(db, vector_store, gf.id, namespace)
 
                 chunks_upserted += len(chunked.chunks)
                 any_content_changed = True
@@ -430,9 +454,17 @@ async def sync_google_drive_kb(
                             namespace, orphan_ids[i : i + _VECTOR_BATCH]
                         )
                     vectors_deleted += len(orphan_ids)
-                await db.execute("DELETE FROM kb_chunks WHERE source_id = ?", (source_id,))
-                await db.execute("DELETE FROM kb_sources WHERE source_id = ?", (source_id,))
-                await db.commit()
+                async with db.transaction():
+                    await db.execute(
+                        """
+                        INSERT OR REPLACE INTO kb_retained_policies (source_id, policy_id)
+                        SELECT source_id, policy_id FROM kb_sources
+                        WHERE source_id = ? AND policy_id != ?
+                        """,
+                        (source_id, PUBLIC_POLICY),
+                    )
+                    await db.execute("DELETE FROM kb_chunks WHERE source_id = ?", (source_id,))
+                    await db.execute("DELETE FROM kb_sources WHERE source_id = ?", (source_id,))
                 deleted.append(source_id)
                 any_content_changed = True
             except Exception as exc:  # noqa: BLE001
@@ -448,20 +480,21 @@ async def sync_google_drive_kb(
         version_changed = False
 
         if any_content_changed or not kb_version:
-            active_rows = await db.fetchall(
-                "SELECT content_hash FROM kb_sources ORDER BY source_id ASC"
-            )
-            recomputed = compute_kb_version([str(r["content_hash"]) for r in active_rows])
-            if recomputed != previous_kb_version:
-                kb_version = recomputed
-                version_changed = True
-                await db.execute(
-                    "UPDATE kb_chunks SET kb_version = ? WHERE kb_version != ?",
-                    (kb_version, kb_version),
-                    commit=True,
+            async with db.transaction():
+                active_rows = await db.fetchall(
+                    "SELECT content_hash, policy_id FROM kb_sources ORDER BY source_id ASC"
                 )
-                await _set_meta_value(db, "kb_version", kb_version, synced_at)
-                await kv.put(EXACT_CACHE_KV_NAMESPACE, KV_KB_VERSION_KEY, kb_version)
+                recomputed = compute_kb_version([version_hash(r) for r in active_rows])
+                if recomputed != previous_kb_version:
+                    kb_version = recomputed
+                    version_changed = True
+                    await db.execute(
+                        "UPDATE kb_chunks SET kb_version = ? WHERE kb_version != ?",
+                        (kb_version, kb_version),
+                    )
+                    await _set_meta_value(db, "kb_version", kb_version, synced_at)
+            if version_changed:
+                await publish_kb_version(db, kv)
 
         final_kb_version = kb_version or compute_kb_version([])
         if errors:

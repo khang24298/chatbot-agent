@@ -13,7 +13,7 @@ from app.conversations.store import (
     patch_conversation_for_admin,
 )
 from app.notify.email import get_email_notification_status
-from app.routes import check_admin_auth, get_runtime
+from app.routes import authorize_admin, get_runtime
 
 router = APIRouter()
 
@@ -26,7 +26,7 @@ async def api_admin_list_conversations(
     offset: int = 0,
 ) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "conversations:read")
     if auth_err is not None:
         return auth_err
 
@@ -51,7 +51,7 @@ async def api_admin_list_conversations(
 @router.get("/api/admin/conversations/{session_id}")
 async def api_admin_get_conversation(request: Request, session_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "conversations:read", audit_read=True)
     if auth_err is not None:
         return auth_err
 
@@ -65,7 +65,7 @@ async def api_admin_get_conversation(request: Request, session_id: str) -> JSONR
 @router.patch("/api/admin/conversations/{session_id}")
 async def api_admin_patch_conversation(request: Request, session_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "conversations:write")
     if auth_err is not None:
         return auth_err
 

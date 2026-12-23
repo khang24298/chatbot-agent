@@ -17,11 +17,13 @@ from app.agent.loop import (
     run_support_agent_stream,
 )
 from app.agent.product_facts import LAST_KNOWN_RELEASE
+from app.cache.answer_version import resolve_answer_cache_version
 from app.cache.exact_cache import put_exact_cache
 from app.cache.semantic_cache import write_semantic_cache
 from app.decision.router import DecisionRouterResult
 from app.decision.types import DecisionConfig, DecisionInput, DecisionOutcome
-from app.hot_data.store import clear_hot_data_isolate_cache, compose_cache_version
+from app.hot_data.store import clear_hot_data_isolate_cache
+from app.identity import public_visitor
 from app.llm.fallback_router import FallbackLLMRouter
 from app.llm.routing_types import RoutingMeta
 from app.llm.types import (
@@ -250,6 +252,7 @@ class TestAgenticTools:
 
         res = await execute_search_kb(
             SearchKbArgs(query="bảng giá Local MCP", lang="vi"),
+            principal=public_visitor(),
             db=db,
             vector_store=vec,
             embeddings=emb,
@@ -272,7 +275,7 @@ class TestAgentLoopFunnel:
             lambda req, idx: LLMResponse(content="should-not-be-called", finish_reason="stop")
         )
         cfg = make_test_config()
-        cache_ver = compose_cache_version("v0", "h0")
+        cache_ver = await resolve_answer_cache_version(fake_kv, db)
         await put_exact_cache(
             fake_kv,
             kb_version=cache_ver,
@@ -313,8 +316,8 @@ class TestAgentLoopFunnel:
         llm = FakeLLMAdapter(
             lambda req, idx: LLMResponse(content="should-not-be-called", finish_reason="stop")
         )
-        cfg = make_test_config()
-        cache_ver = compose_cache_version("v0", "h0")
+        cfg = make_test_config(SEMANTIC_CACHE_ENABLED="true")
+        cache_ver = await resolve_answer_cache_version(fake_kv, db)
 
         q_vec = await emb.embed_one("Cài đặt Local MCP trên Windows như thế nào?")
         await write_semantic_cache(
@@ -537,7 +540,7 @@ class TestAgentLoopFunnel:
         clear_hot_data_isolate_cache()
         vec = SQLiteNumpyVectorStore(db)
         emb = CountingEmbeddingAdapter()
-        cache_ver = compose_cache_version("v0", "h0")
+        cache_ver = await resolve_answer_cache_version(fake_kv, db)
         await put_exact_cache(
             fake_kv,
             kb_version=cache_ver,
@@ -753,7 +756,9 @@ class TestPhase4SalesLoopAndStreaming:
         assert res.cache_written is False
         # 1M * $2 + 0.5M * $8 = $6.00
         assert res.est_cost_usd == pytest.approx(6.0, rel=1e-4)
-        assert "<sales_guidance>" in llm.calls[-1].messages[-1].content
+        prompt = llm.calls[-1].messages[-1].content
+        assert "<turn_action>" in prompt
+        assert "<sales_guidance>" not in prompt
 
         # 2) fallback_used=True prevents caching even when decision is cache_safe=True
         router_safe = _FixedDecisionRouter(

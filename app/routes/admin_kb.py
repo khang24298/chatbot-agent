@@ -16,11 +16,12 @@ from app.rag.kb_admin import (
     delete_kb_doc,
     get_kb_doc,
     list_kb_docs,
+    sync_vector_policies,
     upsert_kb_doc,
     validate_kb_source_id,
 )
 from app.rag.retriever import KB_VECTOR_NAMESPACE
-from app.routes import check_admin_auth, get_runtime
+from app.routes import authorize_admin, get_runtime
 from app.storage.vector_store import VectorRecord
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ router = APIRouter()
 @router.post("/api/admin/kb/sync")
 async def api_admin_kb_sync(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "kb:write")
     if auth_err is not None:
         return auth_err
 
@@ -89,14 +90,14 @@ async def api_admin_kb_sync(request: Request) -> JSONResponse:
 @router.post("/api/admin/kb/reindex")
 async def api_admin_kb_reindex(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "kb:write")
     if auth_err is not None:
         return auth_err
 
     try:
         rows = await rt.db.fetchall(
             """
-            SELECT id, source_id, doc_id, lang, category, title, content
+            SELECT id, source_id, doc_id, lang, category, title, content, policy_id
             FROM kb_chunks
             ORDER BY id ASC
             """
@@ -124,11 +125,15 @@ async def api_admin_kb_reindex(request: Request) -> JSONResponse:
                         "lang": str(row["lang"]),
                         "category": str(row["category"]),
                         "title": str(row["title"]),
+                        "policy_id": str(row["policy_id"]),
                     },
                 )
                 for idx, row in enumerate(batch)
             ]
             await rt.vector_store.upsert(KB_VECTOR_NAMESPACE, records)
+            # Policies may have changed while embedding.
+            for source_id in {str(row["source_id"]) for row in batch}:
+                await sync_vector_policies(rt.db, rt.vector_store, source_id)
             indexed += len(batch)
             batches += 1
 
@@ -141,7 +146,7 @@ async def api_admin_kb_reindex(request: Request) -> JSONResponse:
 @router.get("/api/admin/kb/status")
 async def api_admin_kb_status(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "kb:read")
     if auth_err is not None:
         return auth_err
 
@@ -149,7 +154,8 @@ async def api_admin_kb_status(request: Request) -> JSONResponse:
     meta_rows = await rt.db.fetchall("SELECT key, value, updated_at FROM kb_meta")
     source_rows = await rt.db.fetchall(
         """
-        SELECT source_id, provider, name, lang, category, modified_time, chunk_count, synced_at
+        SELECT source_id, provider, name, lang, category, modified_time, chunk_count, synced_at,
+               policy_id AS accessPolicy
         FROM kb_sources
         ORDER BY synced_at DESC
         """
@@ -175,7 +181,7 @@ async def api_admin_kb_status(request: Request) -> JSONResponse:
 @router.get("/api/admin/kb/docs")
 async def api_admin_list_kb_docs(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "kb:read")
     if auth_err is not None:
         return auth_err
 
@@ -192,7 +198,7 @@ async def api_admin_list_kb_docs(request: Request) -> JSONResponse:
 @router.get("/api/admin/kb/docs/{source_id}")
 async def api_admin_get_kb_doc(request: Request, source_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "kb:read")
     if auth_err is not None:
         return auth_err
 
@@ -210,7 +216,7 @@ async def api_admin_get_kb_doc(request: Request, source_id: str) -> JSONResponse
 @router.put("/api/admin/kb/docs/{source_id}")
 async def api_admin_put_kb_doc(request: Request, source_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "kb:write")
     if auth_err is not None:
         return auth_err
 
@@ -241,6 +247,7 @@ async def api_admin_put_kb_doc(request: Request, source_id: str) -> JSONResponse
             lang=parsed.lang,
             category=parsed.category,
             content=parsed.content,
+            access_policy=parsed.access_policy,
             now=rt.now_dt(),
         )
         return JSONResponse({"ok": True, **res.to_api_dict()})
@@ -252,7 +259,7 @@ async def api_admin_put_kb_doc(request: Request, source_id: str) -> JSONResponse
 @router.delete("/api/admin/kb/docs/{source_id}")
 async def api_admin_delete_kb_doc(request: Request, source_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "kb:write")
     if auth_err is not None:
         return auth_err
 

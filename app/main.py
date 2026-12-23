@@ -18,13 +18,14 @@ from app.hot_data.store import sync_due_hot_data_sources
 from app.llm.types import EmbeddingAdapter
 from app.rag.gdrive_sync import sync_google_drive_kb
 from app.routes import AgentDepsFactory, AppRuntime
+from app.routes.admin_access import router as admin_access_router
 from app.routes.admin_conversations import router as admin_conversations_router
 from app.routes.admin_core import router as admin_core_router
 from app.routes.admin_kb import router as admin_kb_router
 from app.routes.admin_sales import router as admin_sales_router
 from app.routes.hot_data import router as hot_data_router
 from app.routes.public import router as public_router
-from app.security.middleware import StrictCORSMiddleware
+from app.security.middleware import AdminAuditMiddleware, StrictCORSMiddleware
 from app.storage.db import Database
 from app.storage.kv_store import KVStore, RedisKVStore, SQLiteKVStore
 from app.storage.vector_store import SQLiteNumpyVectorStore, VectorStore
@@ -166,9 +167,11 @@ def create_app(
     )
     app.state.runtime = runtime
 
+    app.add_middleware(AdminAuditMiddleware)
     app.add_middleware(StrictCORSMiddleware, allowed_origins=cfg.allowed_origins)
 
     app.include_router(public_router)
+    app.include_router(admin_access_router)
     app.include_router(admin_core_router)
     app.include_router(admin_kb_router)
     app.include_router(admin_conversations_router)

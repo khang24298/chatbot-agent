@@ -1,4 +1,4 @@
-"""Self-contained 4-tab Admin Console HTML served at GET /admin (Self-Hosted Docker/SQLite)."""
+"""Self-contained 5-tab Admin Console HTML served at GET /admin (Self-Hosted Docker/SQLite)."""
 
 from __future__ import annotations
 
@@ -184,6 +184,9 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   .msg-content { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
   .muted { color: var(--muted); font-size: 12px; }
   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .perm-hidden { display: none !important; }
+  .token-box { border: 1px solid #fcd34d; background: var(--warn-bg); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+  .token-box code { word-break: break-all; }
 </style>
 </head>
 <body>
@@ -193,20 +196,22 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     <input id="apiKeyInput" type="password" placeholder="Bearer ADMIN_API_KEY" autocomplete="off" />
     <button class="btn primary" id="connectBtn">Connect</button>
     <span id="authStatus" class="badge muted">Disconnected</span>
+    <span id="whoAmI" class="badge muted perm-hidden"></span>
   </div>
 </header>
 
 <nav class="tabs">
-  <button class="active" data-tab="models">Model Fallback</button>
-  <button data-tab="kb">Knowledge Base Docs</button>
-  <button data-tab="conversations">Conversations <span id="flaggedBadge" class="badge err" style="display:none">0</span></button>
-  <button data-tab="persona">Persona &amp; Sales</button>
+  <button class="active" data-tab="models" data-perm="models:read router:read">Model Fallback</button>
+  <button data-tab="kb" data-perm="kb:read">Knowledge Base Docs</button>
+  <button data-tab="conversations" data-perm="conversations:read">Conversations <span id="flaggedBadge" class="badge err" style="display:none">0</span></button>
+  <button data-tab="persona" data-perm="persona:read golden:read">Persona &amp; Sales</button>
+  <button data-tab="access" data-perm="access:manage audit:read">Access</button>
 </nav>
 
 <main>
   <!-- TAB 1: MODEL FALLBACK -->
   <section id="tab-models" class="panel active">
-    <div class="card" id="decisionRouterCard">
+    <div class="card" id="decisionRouterCard" data-perm="router:read">
       <div class="row between" style="margin-bottom:10px">
         <div>
           <strong>Pluggable Decision Router (Tiered Sales Routing)</strong>
@@ -252,7 +257,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <pre id="decTestResult" class="muted" style="font-size:11px;margin-top:8px;white-space:pre-wrap;display:none"></pre>
     </div>
 
-    <div class="card" id="vaultCard">
+    <div class="card" id="vaultCard" data-perm="secrets:read">
       <div class="row between" style="margin-bottom:10px">
         <div>
           <strong>API Keys Vault</strong>
@@ -281,13 +286,13 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <div id="vaultKeysWrap"></div>
     </div>
 
-    <div class="card">
+    <div class="card" data-perm="models:read">
       <div class="row between" style="margin-bottom:12px">
         <div class="row">
           <strong>Ordered Model Fallback Chain</strong>
           <span id="routingSourceBadge" class="badge muted">-</span>
         </div>
-        <div class="row">
+        <div class="row" data-perm="models:write">
           <button class="btn sm" id="presetNimBtn">+ NIM Nemotron VL</button>
           <button class="btn sm" id="presetGeminiBtn">+ Gemini 2.5 Flash</button>
           <button class="btn sm" id="presetOpenAiBtn">+ OpenAI GPT-4o-mini</button>
@@ -314,11 +319,11 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
 
       <div class="row between" style="margin-top:14px">
         <div class="row">
-          <button class="btn primary" id="saveModelsBtn">Save Model Config</button>
+          <button class="btn primary" id="saveModelsBtn" data-perm="models:write">Save Model Config</button>
           <button class="btn" id="reloadModelsBtn">Reload</button>
-          <button class="btn" id="resetCooldownBtn">Reset All Cooldowns</button>
+          <button class="btn" id="resetCooldownBtn" data-perm="models:write">Reset All Cooldowns</button>
         </div>
-        <button class="btn danger" id="revertModelsBtn">Revert to Env Default</button>
+        <button class="btn danger" id="revertModelsBtn" data-perm="models:write">Revert to Env Default</button>
       </div>
     </div>
   </section>
@@ -329,7 +334,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <div class="row between">
         <div class="row">
           <button class="btn sm primary" id="subTabRagBtn" data-kb-sub="rag">RAG Docs (SQLite Vector Store)</button>
-          <button class="btn sm" id="subTabHotBtn" data-kb-sub="hot">⚡ Hot-Data (Live / No Vector)</button>
+          <button class="btn sm" id="subTabHotBtn" data-kb-sub="hot" data-perm="hot:read">⚡ Hot-Data (Live / No Vector)</button>
         </div>
         <span class="muted" style="font-size:12px">Dùng <code>{{hot:tag}}</code> trong RAG Doc để gắn nhanh Hot-Data mà không lưu vào Vector Store.</span>
       </div>
@@ -389,7 +394,15 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
               <option value="faq">faq</option>
             </select>
           </label>
+          <label class="field">
+            Quyền đọc
+            <select id="docAccess">
+              <option value="public">Công khai</option>
+              <option value="internal">Chỉ nội bộ</option>
+            </select>
+          </label>
         </div>
+        <div class="muted" style="margin-bottom:6px">"Chỉ nội bộ": chatbot công khai không đọc tài liệu này. Hiện chưa có kênh chat nội bộ, nên tài liệu được lưu nhưng chưa dùng để trả lời.</div>
         <div id="docReconstructedNote" class="muted" style="margin-bottom:6px;display:none">
           Loaded from existing chunks (legacy seed doc). Saving will store the clean raw Markdown.
         </div>
@@ -616,7 +629,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
 
   <!-- TAB 4: PERSONA & SALES STUDIO -->
   <section id="tab-persona" class="panel">
-    <div class="card">
+    <div class="card" data-perm="persona:read">
       <div class="row between" style="margin-bottom:12px">
         <div>
           <strong>Sales Persona Studio</strong>
@@ -772,7 +785,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
         </div>
         <div class="row">
           <button type="button" class="btn sm" id="reloadGqaBtn">Reload</button>
-          <button type="button" class="btn sm primary" id="newGqaBtn">+ Add Golden Q&amp;A</button>
+          <button type="button" class="btn sm primary" id="newGqaBtn" data-perm="golden:write">+ Add Golden Q&amp;A</button>
         </div>
       </div>
 
@@ -810,6 +823,55 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <div id="gqaTableWrap"><div class="muted">Connect to load Golden Q&amp;A entries.</div></div>
     </div>
   </section>
+
+  <!-- TAB 5: ACCESS KEYS & AUDIT LOG -->
+  <section id="tab-access" class="panel">
+    <div class="card" data-perm="access:manage">
+      <div style="margin-bottom:10px">
+        <strong>Admin Keys</strong>
+        <div class="muted">owner: toàn quyền · editor: tài liệu, hot-data, persona, Golden QA, decision router · agent: hội thoại · auditor: nhật ký, số liệu (chỉ xem)</div>
+      </div>
+      <div class="grid grid-3" style="margin-bottom:12px;align-items:end">
+        <label class="field">
+          Name
+          <input id="accessKeyName" maxlength="80" placeholder="VD: Lan - CSKH" autocomplete="off" />
+        </label>
+        <label class="field">
+          Role
+          <select id="accessKeyRole">
+            <option value="agent">agent</option>
+            <option value="editor">editor</option>
+            <option value="auditor">auditor</option>
+            <option value="owner">owner</option>
+          </select>
+        </label>
+        <div class="row">
+          <button type="button" class="btn primary" id="createAccessKeyBtn">Create Key</button>
+        </div>
+      </div>
+      <div id="newTokenBox" class="token-box" style="display:none">
+        <div style="margin-bottom:6px"><strong>Copy key này ngay — chỉ hiển thị một lần.</strong></div>
+        <div class="row">
+          <code id="newTokenValue"></code>
+          <button type="button" class="btn sm" id="copyTokenBtn">Copy</button>
+          <button type="button" class="btn sm" id="hideTokenBtn">Đã lưu, ẩn đi</button>
+        </div>
+      </div>
+      <div id="accessKeysWrap"></div>
+    </div>
+
+    <div class="card" data-perm="audit:read">
+      <div class="row between" style="margin-bottom:10px">
+        <div>
+          <strong>Audit Log</strong>
+          <div class="muted">Thao tác ghi và lượt xem chi tiết hội thoại, lưu 180 ngày.</div>
+        </div>
+        <button type="button" class="btn sm" id="reloadAuditBtn">Reload</button>
+      </div>
+      <div id="auditWrap" style="overflow:auto"></div>
+      <button type="button" class="btn sm" id="moreAuditBtn" style="display:none;margin-top:8px">Older entries</button>
+    </div>
+  </section>
 </main>
 
 <div id="toast" class="toast"></div>
@@ -823,6 +885,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   let selectedDocId = null;
   let convFilter = "flagged";
   let selectedSessionId = null;
+  let permissions = new Set();
 
   const $ = (id) => document.getElementById(id);
   const apiKeyInput = $("apiKeyInput");
@@ -844,6 +907,23 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  const can = (perm) => permissions.has(perm);
+
+  // data-perm lists the permissions of which any one makes the element usable.
+  function applyPermissions() {
+    document.querySelectorAll("[data-perm]").forEach((el) => {
+      el.classList.toggle("perm-hidden", !el.dataset.perm.split(" ").some(can));
+    });
+    $("saveDecisionCfgBtn").classList.toggle("perm-hidden", !can("router:write"));
+    $("runDecisionTestBtn").classList.toggle("perm-hidden", !can("router:write"));
+    $("savePersonaBtn").classList.toggle("perm-hidden", !can("persona:write"));
+    const active = document.querySelector("nav.tabs button.active");
+    if (!active || active.classList.contains("perm-hidden")) {
+      const first = document.querySelector("nav.tabs button:not(.perm-hidden)");
+      if (first) first.click();
+    }
   }
 
   async function api(path, opts = {}) {
@@ -962,7 +1042,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     };
     const envOptions = ['<option value="">(provider default)</option>']
       .concat(knownKeys.map((k) => '<option value="' + esc(k.name) + '">' + esc(formatKeyLabel(k)) + "</option>"))
-      .concat(extraNames.map((n) => '<option value="' + esc(n) + '">' + esc(n) + " (missing)</option>"))
+      .concat(extraNames.map((n) => '<option value="' + esc(n) + '">' + esc(n) + (can("secrets:read") ? " (missing)" : "") + "</option>"))
       .join("");
 
     if (!modelsState.routes.length) {
@@ -1032,6 +1112,11 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
         <div class="probe-out" id="probe-${idx}" style="display:none"></div>
       </div>`;
     }).join("");
+
+    if (!can("models:write")) {
+      container.querySelectorAll("input, select").forEach((el) => { el.disabled = true; });
+      container.querySelectorAll("button").forEach((el) => el.classList.add("perm-hidden"));
+    }
 
     container.querySelectorAll(".route-card").forEach((card) => {
       const idx = Number(card.dataset.idx);
@@ -1223,7 +1308,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     }
     list.innerHTML = kbDocs.map((d) => `
       <div class="list-item ${d.sourceId === selectedDocId ? "selected" : ""}" data-doc-id="${esc(d.sourceId)}">
-        <div class="row between"><strong>${esc(d.name)}</strong><span class="badge muted">${esc(d.chunkCount)} chunks</span></div>
+        <div class="row between"><strong>${esc(d.name)}</strong><div class="row" style="gap:4px">${d.accessPolicy === "internal" ? '<span class="badge warn">Chỉ nội bộ</span>' : ""}<span class="badge muted">${esc(d.chunkCount)} chunks</span></div></div>
         <div class="muted">${esc(d.sourceId)} · ${esc(d.lang)} · ${esc(d.category)} · ${esc(d.provider)}</div>
       </div>`).join("");
 
@@ -1248,6 +1333,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       $("docName").value = doc.name;
       $("docLang").value = doc.lang;
       $("docCategory").value = doc.category;
+      $("docAccess").value = doc.accessPolicy || "public";
       $("docContent").value = doc.content;
       $("docReconstructedNote").style.display = doc.reconstructed ? "block" : "none";
       $("docStats").textContent = doc.content.length + " chars · " + doc.chunkCount + " chunks";
@@ -1262,6 +1348,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("docName").value = "";
     $("docLang").value = "bilingual";
     $("docCategory").value = "general";
+    $("docAccess").value = "public";
     $("docContent").value = "";
     $("docReconstructedNote").style.display = "none";
     $("docStats").textContent = "New document";
@@ -1294,6 +1381,8 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           lang: $("docLang").value,
           category: $("docCategory").value,
           content: $("docContent").value,
+          // Saving over a document that was never loaded may restrict it, never open it up.
+          accessPolicy: $("docAccess").value === "internal" || sourceId === selectedDocId || !kbDocs.some((d) => d.sourceId === sourceId) ? $("docAccess").value : undefined,
         }),
       });
       selectedDocId = res.sourceId;
@@ -1721,7 +1810,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
                 ${m.tierUsed ? '<span class="badge muted">tier: ' + esc(m.tierUsed) + "</span>" : ""}
                 ${costStr ? '<span class="badge muted">' + esc(costStr) + "</span>" : ""}
                 ${m.rating ? '<span class="badge ' + (m.rating === "down" ? "err" : "ok") + '">Rated: ' + (m.rating === "down" ? "👎" : "👍") + "</span>" : ""}
-                ${m.role === "assistant" ? '<button class="btn sm teach-bot-btn" data-msg-id="' + esc(m.id) + '" data-q="' + esc(prevUser ? prevUser.content : "") + '" data-a="' + esc(m.content) + '" data-lang="' + esc(c.lang || "vi") + '">Dạy Bot / Lưu câu mẫu</button>' : ""}
+                ${m.role === "assistant" && can("golden:write") ? '<button class="btn sm teach-bot-btn" data-msg-id="' + esc(m.id) + '" data-q="' + esc(prevUser ? prevUser.content : "") + '" data-a="' + esc(m.content) + '" data-lang="' + esc(c.lang || "vi") + '">Dạy Bot / Lưu câu mẫu</button>' : ""}
               </div>
               <div class="msg-content">${esc(m.content)}</div>
               ${m.feedbackNote ? '<div class="muted" style="color:#b91c1c;margin-top:6px"><strong>User note:</strong> ' + esc(m.feedbackNote) + "</div>" : ""}
@@ -1832,7 +1921,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           });
           $("teachBotStatus").textContent = "Đã lưu! Tổng Golden QA đang bật: " + (res.count ?? 0);
           toast("Đã lưu câu mẫu vào Golden QA.");
-          loadGoldenQa().catch(() => {});
+          if (can("golden:read")) loadGoldenQa().catch(() => {});
         } catch (err) {
           $("teachBotStatus").textContent = "";
           toast(err.message, true);
@@ -1981,7 +2070,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
             <th>Golden Answer</th>
             <th>Hits</th>
             <th>Status</th>
-            <th>Actions</th>
+            ${can("golden:write") ? "<th>Actions</th>" : ""}
           </tr>
         </thead>
         <tbody>
@@ -1992,12 +2081,12 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
               <td>${esc(item.answerText)}</td>
               <td>${esc(item.hitCount ?? 0)}</td>
               <td><span class="badge ${item.enabled ? "ok" : "muted"}">${item.enabled ? "Enabled" : "Disabled"}</span></td>
-              <td>
+              ${can("golden:write") ? `<td>
                 <div class="row" style="gap:4px">
                   <button type="button" class="btn sm" data-gqa-act="edit" data-gqa-id="${esc(item.id)}">Edit</button>
                   <button type="button" class="btn sm danger" data-gqa-act="del" data-gqa-id="${esc(item.id)}">Del</button>
                 </div>
-              </td>
+              </td>` : ""}
             </tr>
           `).join("")}
         </tbody>
@@ -2135,17 +2224,138 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     } catch (err) { toast(err.message, true); }
   });
 
+  // ---------------------------------------------------------------------------
+  // Tab 5: Access keys & audit log
+  // ---------------------------------------------------------------------------
+  const fmtTime = (t) => (t ? esc(t.replace("T", " ").slice(0, 19)) + " UTC" : "-");
+  let auditEntries = [];
+  let auditNextBefore = null;
+
+  async function loadAccessKeys() {
+    const data = await api("/api/admin/access/keys");
+    const keys = data.keys || [];
+    const wrap = $("accessKeysWrap");
+    if (!keys.length) {
+      wrap.innerHTML = '<div class="muted">Chưa có key nào. ADMIN_API_KEY trong .env vẫn là owner.</div>';
+      return;
+    }
+    wrap.innerHTML = '<table class="gqa-table"><thead><tr><th>Name</th><th>Role</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>' +
+      keys.map((k) =>
+        "<tr><td>" + esc(k.name) + "</td>" +
+        '<td><span class="badge muted">' + esc(k.role) + "</span></td>" +
+        "<td><code>" + esc(k.keyPrefix) + "…</code></td>" +
+        "<td>" + fmtTime(k.createdAt) + '<div class="muted">' + esc(k.createdBy) + "</div></td>" +
+        "<td>" + fmtTime(k.lastUsedAt) + "</td>" +
+        "<td>" + (k.revokedAt
+          ? '<span class="badge err">Revoked</span>'
+          : '<button type="button" class="btn sm danger" data-revoke-id="' + esc(k.id) + '" data-revoke-name="' + esc(k.name) + '">Revoke</button>') +
+        "</td></tr>"
+      ).join("") + "</tbody></table>";
+    wrap.querySelectorAll("[data-revoke-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!confirm('Revoke key "' + btn.dataset.revokeName + '"? Key này ngừng hoạt động ngay.')) return;
+        try {
+          await api("/api/admin/access/keys/" + encodeURIComponent(btn.dataset.revokeId), { method: "DELETE" });
+          toast("Key revoked.");
+          await loadAccessKeys();
+          await loadAudit();
+        } catch (err) { toast(err.message, true); }
+      });
+    });
+  }
+
+  function renderAudit() {
+    const wrap = $("auditWrap");
+    $("moreAuditBtn").style.display = auditNextBefore ? "inline-flex" : "none";
+    if (!auditEntries.length) {
+      wrap.innerHTML = '<div class="muted">No entries yet.</div>';
+      return;
+    }
+    wrap.innerHTML = '<table class="gqa-table"><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Target</th><th>Status</th></tr></thead><tbody>' +
+      auditEntries.map((e) =>
+        "<tr><td>" + fmtTime(e.at) + "</td>" +
+        "<td>" + esc(e.actorName) + ' <span class="badge muted">' + esc(e.role) + "</span></td>" +
+        "<td><code>" + esc(e.action) + "</code></td>" +
+        "<td><code>" + esc(e.target) + "</code></td>" +
+        '<td><span class="badge ' + (e.status < 400 ? "ok" : "err") + '">' + esc(e.status) + "</span></td></tr>"
+      ).join("") + "</tbody></table>";
+  }
+
+  async function loadAudit(older) {
+    const query = older && auditNextBefore ? "&before=" + encodeURIComponent(auditNextBefore) : "";
+    const data = await api("/api/admin/access/audit?limit=50" + query);
+    auditEntries = older ? auditEntries.concat(data.entries || []) : data.entries || [];
+    auditNextBefore = data.nextBefore;
+    renderAudit();
+  }
+
+  function hideNewToken() {
+    $("newTokenValue").textContent = "";
+    $("newTokenBox").style.display = "none";
+  }
+
+  $("createAccessKeyBtn").addEventListener("click", async () => {
+    const name = $("accessKeyName").value.trim();
+    if (!name) return toast("Name is required.", true);
+    try {
+      const res = await api("/api/admin/access/keys", {
+        method: "POST",
+        body: JSON.stringify({ name, role: $("accessKeyRole").value }),
+      });
+      $("newTokenValue").textContent = res.token;
+      $("newTokenBox").style.display = "block";
+      $("accessKeyName").value = "";
+      await loadAccessKeys();
+      if (can("audit:read")) await loadAudit();
+    } catch (err) { toast(err.message, true); }
+  });
+  $("copyTokenBtn").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("newTokenValue").textContent); toast("Copied key."); }
+    catch { toast("Không copy tự động được — hãy bôi đen và copy.", true); }
+  });
+  $("hideTokenBtn").addEventListener("click", hideNewToken);
+  $("reloadAuditBtn").addEventListener("click", () => loadAudit().catch((e) => toast(e.message, true)));
+  $("moreAuditBtn").addEventListener("click", () => loadAudit(true).catch((e) => toast(e.message, true)));
+
+  // Drop whatever a previous, more privileged key had on screen.
+  function clearPrivilegedViews() {
+    hideNewToken();
+    ["accessKeysWrap", "auditWrap", "convList", "vaultKeysWrap", "kbList", "gqaTableWrap"].forEach((id) => { $(id).innerHTML = ""; });
+    $("convDetailPane").innerHTML = '<div class="muted">Select a conversation on the left to inspect transcript and resolve flagged issues.</div>';
+    $("flaggedBadge").style.display = "none";
+    $("docContent").value = "";
+    selectedDocId = null;
+    selectedSessionId = null;
+  }
+
   async function connectAll() {
     apiKey = apiKeyInput.value.trim();
     if (!apiKey) return toast("Enter ADMIN_API_KEY first.", true);
     sessionStorage.setItem(KEY_STORAGE, apiKey);
+    clearPrivilegedViews();
+    $("whoAmI").classList.add("perm-hidden");
     try {
-      await Promise.all([loadModels(), loadDecisionConfig(), loadKbDocs(), loadConversations(), loadPersona(), loadGoldenQa()]);
+      const me = await api("/api/admin/me");
+      permissions = new Set(me.permissions || []);
+      $("whoAmI").textContent = me.name + " · " + me.role;
+      $("whoAmI").classList.remove("perm-hidden");
+      applyPermissions();
+      const loaders = [
+        ["models:read", loadModels],
+        ["router:read", loadDecisionConfig],
+        ["kb:read", loadKbDocs],
+        ["conversations:read", loadConversations],
+        ["persona:read", loadPersona],
+        ["golden:read", loadGoldenQa],
+        ["access:manage", loadAccessKeys],
+        ["audit:read", () => loadAudit()],
+      ];
+      await Promise.all(loaders.filter(([perm]) => can(perm)).map(([, load]) => load()));
       authStatus.textContent = "Connected";
       authStatus.className = "badge ok";
       toast("Connected to Admin API.");
       const hash = location.hash || "";
-      if (hash.startsWith("#conversations/")) {
+      if (can("conversations:read") && hash.startsWith("#conversations/")) {
         const sid = decodeURIComponent(hash.slice("#conversations/".length));
         document.querySelector('nav.tabs button[data-tab="conversations"]').click();
         if (sid) await loadConversationDetail(sid);

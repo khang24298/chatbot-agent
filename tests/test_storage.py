@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -29,6 +31,44 @@ class _FakeAsyncRedis:
 
     async def delete(self, key: str) -> None:
         self.data.pop(key, None)
+
+    def pipeline(self, transaction: bool) -> _FakeRedisPipeline:
+        assert transaction is True
+        return _FakeRedisPipeline(self)
+
+
+class _FakeRedisPipeline:
+    def __init__(self, redis: _FakeAsyncRedis) -> None:
+        self._redis = redis
+        self._ops: list[Any] = []
+
+    async def __aenter__(self) -> _FakeRedisPipeline:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        self._ops.clear()
+
+    def set(self, key: str, value: int, *, ex: int, nx: bool) -> None:
+        assert nx is True
+
+        def _run() -> bool | None:
+            if key in self._redis.data:
+                return None
+            self._redis.data[key] = (str(value), ex)
+            return True
+
+        self._ops.append(_run)
+
+    def incr(self, key: str) -> None:
+        def _run() -> int:
+            value, ex = self._redis.data[key]
+            self._redis.data[key] = (str(int(value) + 1), ex)
+            return int(value) + 1
+
+        self._ops.append(_run)
+
+    async def execute(self) -> list[Any]:
+        return [op() for op in self._ops]
 
 
 class TestConfigDefaults:
@@ -71,6 +111,7 @@ class TestDatabaseMigrationsAndFTS5:
                 "0003_hot_data.sql",
                 "0004_docker_kv_and_vectors.sql",
                 "0005_sales_quality.sql",
+                "0006_access_control.sql",
             ]
 
             # Second run must be a no-op
@@ -169,7 +210,121 @@ class TestDatabaseMigrationsAndFTS5:
         assert after_delete == []
 
 
+async def _insert_kv(db: Database, key: str, *, commit: bool = False) -> None:
+    await db.execute(
+        "INSERT INTO kv_entries (namespace, key, value, updated_at) VALUES ('t', ?, 'v', 0)",
+        (key,),
+        commit=commit,
+    )
+
+
+async def _kv_keys(db: Database) -> list[str]:
+    rows = await db.fetchall("SELECT key FROM kv_entries WHERE namespace = 't' ORDER BY key")
+    return [str(r["key"]) for r in rows]
+
+
+class TestDatabaseTransaction:
+    async def test_commits_on_success_and_rolls_back_on_error(self, db: Database) -> None:
+        async with db.transaction():
+            await _insert_kv(db, "ok")
+        assert db.conn.in_transaction is False
+
+        with pytest.raises(RuntimeError):
+            async with db.transaction():
+                await _insert_kv(db, "bad", commit=True)
+                await db.commit()
+                raise RuntimeError("boom")
+        assert db.conn.in_transaction is False
+        assert await _kv_keys(db) == ["ok"]
+
+    async def test_other_task_can_neither_commit_nor_lose_writes_mid_transaction(
+        self, db: Database
+    ) -> None:
+        inside = asyncio.Event()
+        release = asyncio.Event()
+
+        async def _failing_transaction() -> None:
+            async with db.transaction():
+                await _insert_kv(db, "half")
+                inside.set()
+                await release.wait()
+                raise RuntimeError("boom")
+
+        tx = asyncio.create_task(_failing_transaction())
+        await inside.wait()
+        writers = [
+            asyncio.create_task(_insert_kv(db, "other", commit=True)),
+            asyncio.create_task(db.commit()),
+        ]
+        await asyncio.sleep(0.02)
+        assert not any(w.done() for w in writers)
+
+        release.set()
+        with pytest.raises(RuntimeError):
+            await tx
+        await asyncio.gather(*writers)
+        assert await _kv_keys(db) == ["other"]
+
+    async def test_rollback_keeps_an_earlier_uncommitted_write(self, db: Database) -> None:
+        await _insert_kv(db, "dangling")
+        with pytest.raises(RuntimeError):
+            async with db.transaction():
+                await _insert_kv(db, "bad")
+                raise RuntimeError("boom")
+        assert await _kv_keys(db) == ["dangling"]
+
+    async def test_nested_failure_undoes_only_the_inner_block(self, db: Database) -> None:
+        async with db.transaction():
+            await _insert_kv(db, "outer")
+            with pytest.raises(RuntimeError):
+                async with db.transaction():
+                    await _insert_kv(db, "inner")
+                    raise RuntimeError("boom")
+            async with db.transaction():
+                await _insert_kv(db, "second")
+        assert await _kv_keys(db) == ["outer", "second"]
+
+    async def test_cancellation_rolls_back_and_releases_the_connection(self, db: Database) -> None:
+        inside = asyncio.Event()
+
+        async def _hang() -> None:
+            async with db.transaction():
+                await _insert_kv(db, "half")
+                inside.set()
+                await asyncio.Event().wait()
+
+        task = asyncio.create_task(_hang())
+        await inside.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.wait_for(_insert_kv(db, "after", commit=True), timeout=1)
+        assert await _kv_keys(db) == ["after"]
+
+
 class TestKVStore:
+    async def test_sqlite_incr_is_atomic_and_restarts_after_expiry(self, db: Database) -> None:
+        clock = [1_700_000_000_000]
+        kv = SQLiteKVStore(db, now_ms=lambda: clock[0])
+
+        values = await asyncio.gather(*(kv.incr("rl", "k", 60) for _ in range(20)))
+        assert sorted(values) == list(range(1, 21))
+
+        # Later increments do not push the expiry back.
+        clock[0] += 59_000
+        assert await kv.incr("rl", "k", 60) == 21
+        clock[0] += 1_000
+        assert await kv.incr("rl", "k", 60) == 1
+        clock[0] += 59_000
+        assert await kv.incr("rl", "k", 60) == 2
+
+    async def test_redis_incr_sets_ttl_once(self) -> None:
+        fake_redis = _FakeAsyncRedis()
+        kv = RedisKVStore(client=fake_redis)
+        assert await kv.incr("rl", "k", 660) == 1
+        assert await kv.incr("rl", "k", 5) == 2
+        assert fake_redis.data["rl:k"] == ("2", 660)
+
     async def test_sqlite_kv_put_get_overwrite_namespace_and_ttl_expiry(self, db: Database) -> None:
         clock = [1_700_000_000_000]
         kv = SQLiteKVStore(db, now_ms=lambda: clock[0])

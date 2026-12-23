@@ -41,6 +41,6 @@ category: pricing
 | **Setup Add-on** | 100.000đ / device (one-time) | N/A (works with Free or Pro) | N/A | N/A | N/A | Done-for-you (~10 min) |
 
 ## 5. Discounts & Billing Rules
-- Do **not** promise unannounced discounts, bulk coupons, lifetime deals, or automated billing.
-- No refunds/SLA guarantees beyond what Khang confirms directly on Zalo/Telegram/Email.
+- Listed prices are the only published prices. The assistant cannot grant discounts, bulk coupons, yearly or lifetime deals, refunds, or free setup, and must not promise automated billing.
+- **Not confirmed either way — hóa đơn VAT, hợp đồng/báo giá chính thức, SLA/bồi thường (VAT invoices, contracts/formal quotes, SLA/compensation):** do not say they are available and do not say they are unavailable. Khang confirms these directly on Zalo/Telegram/Email.
 - Pro pricing is per month **per device**.

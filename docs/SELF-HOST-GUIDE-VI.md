@@ -131,8 +131,32 @@ Mặc định hệ thống chạy ở chế độ **`cost-saver`** để tương
   ```
   Kết hợp gắn nhãn `tier` (`fast` / `closer` / `any`) cho từng route model để tự động nâng cấp model mạnh khi gặp câu hỏi chốt đơn hoặc phản đối giá.
 - **Golden Q&A ("Dạy Bot"):** Trong Tab 3 (**Conversations**), bấm **"Dạy Bot / Lưu câu mẫu"** ở bất kỳ tin nhắn nào để lưu làm câu trả lời chuẩn, hoặc quản lý CRUD trong Tab 4 (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Dữ liệu lưu trong bảng `golden_qa` và vector namespace `golden_qa` (tự động bỏ qua truy vấn vector khi chưa có mẫu).
-- **Lead Memory & Owner Lead Alerts:** Hệ thống tự động trích xuất nhu cầu, ngân sách và giai đoạn mua (`lead_state_json`, `sales_stage`) chạy nền qua FastAPI `BackgroundTasks`. **Handoff Guard** tự động tạo phiếu bàn giao khi bot xác nhận đã chuyển nhân viên hoặc khách để lại SĐT / tín hiệu `ready_to_buy`, đồng thời gửi cảnh báo Lead cho chủ shop qua Resend/SMTP/Webhook (chống gửi trùng trong 1 giờ qua KV; luôn gửi ngay khi khách để lại SĐT).
+- **Lead Memory & Owner Lead Alerts:** Hệ thống tự động trích xuất nhu cầu, ngân sách và giai đoạn mua (`lead_state_json`, `sales_stage`) và lưu cùng mỗi lượt chat, trước khi trả lời xong; cảnh báo cho chủ shop được gửi sau đó. **Handoff Guard** tự động tạo phiếu bàn giao khi bot xác nhận đã chuyển nhân viên hoặc khách để lại SĐT / tín hiệu `ready_to_buy`, đồng thời gửi cảnh báo Lead cho chủ shop qua Resend/SMTP/Webhook (chống gửi trùng trong 1 giờ qua KV; luôn gửi ngay khi khách để lại SĐT).
 - **Streaming SSE (`POST /api/chat?stream=1`):** Hỗ trợ trả lời theo luồng `text/event-stream` (`event: status` → `event: delta` → `event: done`) giúp giảm độ trễ cảm nhận trên `widget.js` mới (đã tích hợp link bấm được); `POST /api/chat` không có `stream=1` vẫn trả JSON chuẩn như cũ.
+
+---
+
+### 2.7. Phân quyền quản trị & tài liệu nội bộ
+
+**Vai trò.** `ADMIN_API_KEY` trong `.env` vẫn là `owner`, dùng để cài lần đầu và khôi phục. Vào `/admin` → tab **Access** để tạo key riêng cho từng người. Key chỉ hiện **một lần** khi tạo; database chỉ lưu mã băm. Thu hồi (Revoke) có hiệu lực ngay.
+
+| Vai trò | Được làm |
+|---|---|
+| `owner` | Tất cả, gồm cấu hình model, kho API key, tạo/thu hồi key admin, xem nhật ký |
+| `editor` | Tài liệu, đồng bộ Drive, Hot-Data, persona, Golden QA, decision router; chỉ xem cấu hình model. Không xem hội thoại |
+| `agent` | Xem và cập nhật hội thoại (có số điện thoại khách); chỉ đọc Golden QA |
+| `auditor` | Chỉ xem: nhật ký, số liệu, quota. Không xem hội thoại |
+
+Nhật ký ghi lại mọi thao tác ghi (kể cả bị từ chối do thiếu quyền) và mỗi lần mở chi tiết một hội thoại, lưu 180 ngày. Nhật ký không chứa key hay nội dung tin nhắn. Nên phát key riêng cho từng người, vì mọi thao tác bằng `ADMIN_API_KEY` đều hiện chung một tên.
+
+**Tài liệu nội bộ.** Mỗi tài liệu chọn **Công khai** hoặc **Chỉ nội bộ** (API: `accessPolicy` là `public` / `internal`).
+
+- Widget công khai **không bao giờ** đọc tài liệu nội bộ.
+- Hiện **chưa có kênh chat nội bộ**, nên tài liệu nội bộ chỉ được lưu lại, chưa được dùng để trả lời.
+- Tài liệu mới mặc định là **Công khai**, kể cả file mới từ Google Drive hoặc thư mục `kb/`. Đừng bỏ file nhạy cảm vào thư mục Drive đang đồng bộ: nó công khai cho đến khi bạn đổi quyền.
+- Đồng bộ lại, reindex hay nạp lại giữ nguyên quyền đã chọn.
+- Golden QA và Hot-Data luôn công khai, đừng đưa thông tin nội bộ vào đó.
+- Đổi một tài liệu sang nội bộ không xoá được những câu bot đã trả lời trước đó trong các hội thoại cũ.
 
 ---
 
@@ -220,12 +244,94 @@ Khi đổi `EMBEDDING_PROVIDER` hoặc `EMBEDDING_MODEL` làm thay đổi số c
 
 ---
 
-## 6. Reverse Proxy (Nginx / Caddy)
+## 6. Reverse Proxy (Nginx / Caddy / Cloudflare Tunnel) và `TRUSTED_PROXIES`
 
-Đặt Caddy hoặc Nginx phía trước cổng `127.0.0.1:8000` để cấp HTTPS tự động:
+> **Bắt buộc:** nếu app chạy sau proxy hoặc tunnel, phải đặt `TRUSTED_PROXIES` trong `.env`. Nếu để trống, mọi khách bị tính là **một** IP và dùng chung một giới hạn (mặc định 15 tin/10 phút), nên khách thật sẽ bị chặn với lỗi 429.
+
+App giới hạn số tin theo IP của khách. Header `X-Forwarded-For`, `CF-Connecting-IP` và `X-Real-IP` chỉ được dùng khi kết nối đến từ IP hoặc dải mạng có trong `TRUSTED_PROXIES`. Các trường hợp khác app dùng IP của kết nối, để không ai giả IP nhằm vượt giới hạn.
+
+| Cách chạy | `TRUSTED_PROXIES` |
+|---|---|
+| Mở thẳng cổng 8000, không có proxy | Để trống |
+| Nginx/Caddy chạy trên máy chủ, app chạy trong Docker | Dải mạng Docker của app |
+| `cloudflared` hoặc proxy chạy cùng mạng Docker với app | Dải mạng Docker của app |
+
+### Bước 1: Tìm dải mạng Docker của app
+
+```bash
+NET=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' local-mcp-support-agent)
+docker network inspect "$NET" -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
+# Ví dụ: 172.18.0.0/16
+```
+
+### Bước 2: Sửa `.env`
+
+```env
+# Thay bằng dải mạng tìm được ở Bước 1. Nhiều giá trị thì cách nhau bằng dấu phẩy.
+TRUSTED_PROXIES=172.18.0.0/16
+# Chỉ mở cổng cho chính máy chủ này, để không ai đi vòng qua proxy.
+HOST_PORT=127.0.0.1:8000
+# Giữ các domain đang có và thêm domain của app.
+ALLOWED_ORIGINS=https://yourdomain.com,https://support.yourdomain.com
+```
+
+Áp dụng bằng `docker compose up -d`. Sau khi đổi `HOST_PORT` sang dạng này, đừng chạy lại `setup.sh`, vì script chỉ hiểu `HOST_PORT` là một số cổng.
+
+### Bước 3: Cấu hình proxy
+
+**Caddy** (tự thêm `X-Forwarded-For`):
 
 ```caddyfile
 support.yourdomain.com {
     reverse_proxy 127.0.0.1:8000
 }
 ```
+
+**Nginx** (phải có dòng `X-Forwarded-For`; tắt buffering để streaming hoạt động):
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name support.yourdomain.com;
+    # ssl_certificate ...; ssl_certificate_key ...;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+    }
+}
+```
+
+**Cloudflare Tunnel** chạy cùng Docker Compose. Tạo file `docker-compose.override.yml`:
+
+```yaml
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - support-agent
+```
+
+Thêm `CLOUDFLARE_TUNNEL_TOKEN=...` vào `.env`. Trong trang quản trị Cloudflare, trỏ hostname của tunnel tới `http://support-agent:8000`.
+
+**Cloudflare (đám mây cam) đứng trước Nginx:** thêm cả [các dải IP của Cloudflare](https://www.cloudflare.com/ips/) vào `TRUSTED_PROXIES`. Nếu thiếu, app sẽ tính theo IP của máy chủ Cloudflare thay vì IP của khách.
+
+### Bước 4: Kiểm tra
+
+Gửi một tin nhắn qua widget rồi xem log:
+
+```bash
+docker compose logs support-agent | grep TRUSTED_PROXIES
+```
+
+Không có dòng nào là đúng. Nếu có cảnh báo `ignoring forwarded-IP headers from <IP>` và `<IP>` là proxy của bạn, hãy thêm IP đó vào `TRUSTED_PROXIES`.
+
+### Không nên làm
+
+- Đặt `TRUSTED_PROXIES=0.0.0.0/0` hoặc biến `FORWARDED_ALLOW_IPS=*` của uvicorn. Cả hai cho phép khách giả IP để vượt giới hạn.
+- Đặt `TRUSTED_PROXIES` mà vẫn mở cổng 8000 ra internet. Trên một số cấu hình Docker, kết nối từ ngoài cũng mang IP của mạng Docker và sẽ được tin nhầm.

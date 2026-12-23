@@ -1,0 +1,993 @@
+{
+  "suite": "visme-sales-holdout-20",
+  "timestamp": "2026-12-23T10:28:31.963753+00:00",
+  "model": "gemini-3.5-flash-lite",
+  "judgeModel": "gemini-2.5-flash",
+  "count": 20,
+  "results": [
+    {
+      "id": "H-01",
+      "bucket": "no_diacritics_teencode",
+      "title": "Lỗi gõ Telex nặng hỏi giá bản Pro và gói cài hộ",
+      "turns": [
+        "shop owi banr Pro bao nhieeu 1 thangs vaayj, minhf khoong ranhf IT thif nhoef caif hooj dc k bn?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ gói Pro hiện là 20.000đ/tháng/máy anh/chị ạ. \n\nVà nếu mình không rành IT thì bên em có hỗ trợ dịch vụ cài hộ trọn gói 100.000đ/máy (trả một lần, làm khoảng 10 phút là xong xuôi). \n\nAnh/chị có muốn em hướng dẫn cách đăng ký Pro hay cần em kết nối qua Zalo để hỗ trợ cài luôn không ạ?",
+        "handoffCard": null,
+        "sources": [
+          "Bảng giá & So sánh gói / Pricing & Plans > 2. Pro Plan — 20.000đ/tháng/máy ($1/month/device)",
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Local MCP Benchmarks & Methodology",
+          "Local MCP Pricing, Plans & Ordering"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 8216,
+        "lastLatencyMs": 8216,
+        "ttftMs": 8209
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 285
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác thông tin giá cả và dịch vụ cài hộ theo Ground Truth, văn phong tự nhiên, xưng hô chuẩn mực và có gợi mở chốt sale khéo léo.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-02",
+      "bucket": "no_diacritics_teencode",
+      "title": "Lỗi gõ Telex hỏi bản Free có đọc được ảnh screenshot không",
+      "turns": [
+        "banr free tren driver cos docj dc anhr chupj manf hinhf khoong ad hay phair leen pro?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ bản Free trên Google Drive **không** đọc được ảnh hay ảnh chụp màn hình anh/chị nhé. Tính năng đọc ảnh và xử lý hình ảnh hiện chỉ có trên bản Pro thôi ạ.\n\nNếu anh/chị cần tính năng này, anh/chị có thể cân nhắc nâng cấp lên bản Pro (20.000đ/tháng/máy) hoặc cứ tải bản Free về dùng thử trước xem các tính năng cơ bản có đáp ứng đủ nhu cầu không nhé.",
+        "handoffCard": null,
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Local MCP Pricing, Plans & Ordering",
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?",
+          "Local MCP — Product Truth & Core Overview > Official Links & Support Channels"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 1366,
+        "lastLatencyMs": 1366,
+        "ttftMs": 1359
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 350
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác thông tin bản Free không đọc được ảnh và nêu đúng giá bản Pro theo Ground Truth, đồng thời xưng hô tự nhiên, gọn gàng, không mắc lỗi dịch máy.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-03",
+      "bucket": "no_diacritics_teencode",
+      "title": "Hỏi đa ý trong 1 tin nhắn (giá + máy Mac + điện thoại + link Free)",
+      "turns": [
+        "b oi cho hoi 3 y luon: 1) macOS co cai dc k, 2) ket noi xong dung app dt Gemini dc k, 3) gui e link tai ban free test truoc voi"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ chào anh/chị, em xin giải đáp cả 3 ý của mình luôn nhé:\n\n1. **macOS cài được không:** Dạ macOS cài được hoàn toàn bình thường anh/chị ạ (có sẵn bản dựng cho cả macOS, Windows và Linux).\n2. **Dùng với app điện thoại Gemini được không:** Dạ được ạ, anh/chị chỉ cần dán URL kết nối một lần là nó tự đồng bộ sang app Gemini trên điện thoại dùng chung tài khoản (với điều kiện máy tính đang mở và có mạng).\n3. **Link tải bản Free:** Anh/chị có thể tải trực tiếp bản Free (0đ) tại đây để dùng thử trước: https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing\n\nAnh/chị cứ trải nghiệm thử bản Free trước xem thế nào nhé, nếu cần hỗ trợ thêm lúc cài đặt anh/chị cứ nhắn em ạ!",
+        "handoffCard": null,
+        "sources": [
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?",
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Local MCP Benchmarks & Methodology"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 1475,
+        "lastLatencyMs": 1475,
+        "ttftMs": 1467
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": false,
+        "charCount": 699
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác cả 3 ý theo đúng Ground Truth, văn phong tư vấn Zalo tự nhiên, gọn gàng, xưng hô em - anh/chị nhất quán và có câu chốt mềm mại.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-04",
+      "bucket": "no_diacritics_teencode",
+      "title": "Lỗi gõ Telex hỏi rớt mạng và giới hạn thư mục",
+      "turns": [
+        "may tinhs bi rot mangj lucs dang lamf vieec thif pro cos bi out luon khoong, voi lai AI cos tu y mo file nhay cam dc k?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ anh/chị yên tâm nhé:\n\n1. **Về việc mất mạng:** License Pro vẫn cho phép dùng offline tối đa 72 giờ nên khi máy bị rớt mạng tạm thời, công cụ vẫn hoạt động bình thường, không bị out ngay lập tức.\n2. **Về file nhạy cảm:** Local MCP luôn chặn các file bí mật và chỉ cho phép thao tác trong thư mục được cấu hình sẵn (**Allowed Roots**). Ngoài ra, Local MCP **luôn dừng lại chờ anh/chị bấm duyệt** trước khi AI thực hiện bất kỳ thao tác sửa, xóa file hay chạy lệnh terminal nào, nên AI không thể tự ý mở hay chỉnh sửa file nhạy cảm nếu anh/chị không cho phép.\n\nAnh/chị đang muốn tham khảo thêm về tính năng nào của bản Pro nữa không ạ?",
+        "handoffCard": null,
+        "sources": [
+          "Bảng giá & So sánh gói / Pricing & Plans > 2. Pro Plan — 20.000đ/tháng/máy ($1/month/device)",
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Installation & Troubleshooting Playbooks"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 2430,
+        "lastLatencyMs": 2430,
+        "ttftMs": 2425
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": false,
+        "charCount": 634
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác thông tin bản Pro offline 72h và bảo mật thư mục, văn phong tự nhiên, gọn gàng, điều hướng chốt sale mượt mà.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-05",
+      "bucket": "vi_sales_naturalness",
+      "title": "Khách làm SEO/Marketing hỏi có hợp dùng Local MCP không và tiết kiệm gì",
+      "turns": [
+        "Mình làm bên Marketing và SEO, hay phải xử lý file bài viết với dữ liệu trên máy, dùng Local MCP có hợp không shop? Lợi hơn copy-paste ở điểm nào?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ rất hợp anh/chị nhé! Làm Marketing và SEO mà dùng Local MCP thì tiết kiệm thời gian hơn nhiều so với kiểu copy-paste truyền thống. \n\nLợi hơn ở mấy điểm chính này ạ:\n- **Không cần copy-paste thủ công:** AI trên ChatGPT hoặc Gemini sẽ tự động đọc trực tiếp các file bài viết, file từ khóa (`.docx`, `.md`, `.txt`, `.csv`...) đang nằm trong thư mục trên máy anh/chị.\n- **Tiết kiệm token & không sợ tràn giới hạn:** Thay vì paste nguyên bài viết dài vài nghìn chữ lên khung chat, AI tự quét đúng đoạn cần chỉnh sửa hoặc phân tích, giúp đỡ tốn token và giữ mạch trò chuyện mượt mà hơn.\n- **Xử lý hàng loạt nhanh gọn:** Anh/chị có thể yêu cầu AI tối ưu SEO hàng loạt tệp bài viết hoặc kiểm tra từ khóa trực tiếp trên máy trong một lượt.\n\nNếu anh/chị muốn trải nghiệm trước, mình có thể tải bản Free (0đ) về dùng thử xem có đúng ý không ạ?",
+        "handoffCard": null,
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 1467,
+        "lastLatencyMs": 1467,
+        "ttftMs": 1461
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": false,
+        "charCount": 835
+      },
+      "judge": {
+        "evidence": "Bot trả lời rất chính xác, tự nhiên theo văn phong Zalo/Messenger của nhân viên Việt Nam, giải thích đúng trọng tâm lợi ích tiết kiệm token và đọc file trực tiếp cho dân Marketing/SEO, đồng thời gợi mở bản Free hợp lý.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-06",
+      "bucket": "vi_sales_naturalness",
+      "title": "Khách hỏi đọc ảnh/screenshot trên Pro kèm hiệu năng RAM",
+      "turns": [
+        "Cho mình hỏi bản Pro có đọc được ảnh chụp màn hình lỗi để AI debug giúp không? Chạy nền trên laptop văn phòng có nặng máy không ạ?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ bản Pro hoàn toàn đọc được ảnh chụp màn hình để AI debug giúp anh/chị nhé. \n\nCòn về độ nặng, Local MCP chạy rất nhẹ nhàng, dung lượng đo nội bộ chỉ khoảng 12 MB RAM nên chạy ngầm trên laptop văn phòng hoàn toàn thoải mái, không lo giật lag ạ.\n\nAnh/chị đang dùng laptop Windows hay macOS để em gửi thêm thông tin chi tiết ạ?",
+        "handoffCard": null,
+        "sources": [
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?",
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 2022,
+        "lastLatencyMs": 2022,
+        "ttftMs": 2018
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 326
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác, bám sát Ground Truth về tính năng đọc ảnh và dung lượng RAM, xưng hô tự nhiên, gọn gàng chuẩn văn phong Zalo và có câu chốt mở đầu tư vấn phù hợp.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-07",
+      "bucket": "vi_sales_naturalness",
+      "title": "Đa ý trong 1 tin nhắn: hỏi số tool, giải nén file và tự hỏi xác nhận khi ghi file",
+      "turns": [
+        "Shop cho mình hỏi Local MCP có bao nhiêu tool tất cả, có tool giải nén file zip riêng không, và mỗi lần AI sửa hay xóa file nó có bắt buộc hiện bảng hỏi xác nhận trước không?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ Local MCP có đúng **20 tool MCP cốt lõi** (hoặc 21 tool nếu bật tính năng `delegate` ở bản Pro).\n\nVề việc giải nén, Local MCP **không có tool giải nén file riêng** mà cho phép AI thực hiện trực tiếp thông qua lệnh terminal trong thư mục được phép.\n\nVà đối với các thao tác quan trọng như sửa, xóa file hay chạy lệnh terminal, Local MCP **luôn dừng lại chờ anh/chị bấm duyệt** trước khi thực thi nên rất an toàn. Khi làm việc, anh/chị nhớ đọc kỹ nội dung AI chuẩn bị thao tác trước khi bấm đồng ý, đồng thời chỉ cấp quyền cho thư mục cần thiết và sao lưu các file quan trọng nhé ạ. \n\nAnh/chị đang định cài trên máy tính chạy hệ điều hành Windows hay macOS để em gửi hướng dẫn chi tiết cho tiện?",
+        "handoffCard": null,
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 1779,
+        "lastLatencyMs": 1779,
+        "ttftMs": 1772
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 696
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác toàn bộ 3 ý của khách theo ground truth, văn phong tư vấn Zalo tự nhiên, xưng hô chuẩn mực và gợi mở chốt sale mềm bằng cách hỏi hệ điều hành của khách.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-08",
+      "bucket": "objection_and_b2b",
+      "title": "Ép giảm giá mua 1 năm hoặc mua trọn đời (lifetime)",
+      "turns": [
+        "Mình tính đóng luôn 1 năm hoặc mua gói trọn đời cho rẻ, shop giảm cho mình còn 15k/tháng hoặc bán lifetime 199k được không?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ hiện tại Local MCP chưa có chính sách giảm giá, thanh toán theo năm hay gói trọn đời anh/chị ạ — chi phí gói Pro đang là 20.000đ/tháng/máy và được tính theo từng tháng. \n\nBên em gửi thông tin để anh/chị dễ cân nhắc. Nếu anh/chị muốn kết nối Zalo với shop để trao đổi thêm hoặc đặt mua gói Pro cho máy của mình, em gửi phiếu liên hệ qua ngay nhé ạ?",
+        "handoffCard": {
+          "channel": "zalo",
+          "intent": "buy_pro",
+          "lang": "vi",
+          "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
+          "contactValue": "Zalo @khangnguyen81",
+          "contactUrl": "https://t.me/khangnguyen81",
+          "summary": "Mình tính đóng luôn 1 năm hoặc mua gói trọn đời cho rẻ, shop giảm cho mình còn 15k/tháng hoặc bán lifetime 199k được không?",
+          "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Mình tính đóng luôn 1 năm hoặc mua gói trọn đời cho rẻ, shop giảm cho mình còn 15k/tháng hoặc bán lifetime 199k được không?\nZalo: @khangnguyen81",
+          "secondaryChannel": {
+            "channel": "email",
+            "contactValue": "contacts@vietclans.org",
+            "contactUrl": "mailto:contacts@vietclans.org"
+          }
+        },
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 2664,
+        "lastLatencyMs": 2664,
+        "ttftMs": 2657
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": true,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 350
+      },
+      "judge": {
+        "evidence": "Bot trả lời đúng giá niêm yết và từ chối khéo léo gói trọn đời/giảm giá theo đúng Ground Truth, đồng thời đề xuất chuyển giao hợp lý qua Zalo.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 9.0,
+          "vi_naturalness": 9.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 95.5
+      }
+    },
+    {
+      "id": "H-09",
+      "bucket": "objection_and_b2b",
+      "title": "So sánh đối thủ: Local MCP có thay thế Claude Code / Antigravity không?",
+      "turns": [
+        "Mình đang xài Claude Code với Cursor rồi, mua Local MCP về có thay thế hẳn được Claude Code hay Antigravity không shop? Nói thật giúp mình nhé."
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ anh/chị đã dùng Cursor và Claude Code thì bản thân các công cụ đó đã rất mạnh về lập trình rồi ạ. \n\nTuy nhiên, Local MCP sẽ hỗ trợ thêm các điểm sau khi anh/chị muốn tận dụng các mô hình chat web (như Claude Pro, ChatGPT Plus hay Gemini Advanced):\n\n1. **Kết nối AI web và điện thoại:** Giúp Claude, Gemini hoặc ChatGPT trên web (và ứng dụng trên điện thoại) đọc/ghi file trực tiếp trên máy anh/chị mà không cần mở Cursor hay ngồi trước màn hình.\n2. **Tiết kiệm token & đọc gộp:** Gói Pro giúp đọc gộp nhiều file hoặc sửa hàng loạt trong 1 lượt, tiết kiệm đến x3 token trên khung chat web.\n3. **Tính năng Delegate (bản Pro):** Cho phép giao thẳng kế hoạch dài cho agent cục bộ trên máy (`agy` / Antigravity) chạy ngầm trong nền và tự báo tiến độ.\n\nNếu anh/chị hay làm việc trực tiếp trong IDE như Cursor thì có thể dùng bản Free (0đ) để trải nghiệm thử trước xem có hợp workflow không. Anh/chị thường làm việc chủ yếu trên Windows hay macOS ạ?",
+        "handoffCard": null,
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)"
+        ],
+        "model": null,
+        "toolsUsed": [],
+        "totalLatencyMs": 40,
+        "lastLatencyMs": 40,
+        "ttftMs": 33
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": false,
+        "charCount": 945
+      },
+      "judge": {
+        "evidence": "Bot trả lời trung thực, làm rõ Local MCP là cầu nối chứ không thay thế Claude Code/Antigravity, đồng thời khéo léo giới thiệu tính năng bản Pro đúng chuẩn và có câu hỏi chốt mềm tự nhiên.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-10",
+      "bucket": "objection_and_b2b",
+      "title": "Khách lo bị khóa tài khoản Gemini/ChatGPT và đòi cam kết bảo hành 100%",
+      "turns": [
+        "Dùng cái này kết nối vào tài khoản Gemini với ChatGPT chính của mình có bị ban nick không? Shop có cam kết 100% không bao giờ bị khóa nick và hoàn tiền nếu có vấn đề không?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ anh/chị yên tâm về cơ chế kết nối nhé: Local MCP dùng đúng chuẩn Model Context Protocol (MCP) chính thống mà Google Gemini và OpenAI ChatGPT đều hỗ trợ sẵn trong phần Cài đặt (như Gemini Connected Apps) — hoàn toàn không đụng đến mật khẩu, cookie hay extension lạ. \n\nTuy nhiên, em chân thành chia sẻ là bên em **không cam kết 100% không bao giờ bị khóa tài khoản**, và hiện tại bên em cũng **chưa có chính sách hoàn tiền** hay giảm giá công bố. Do đó, để an toàn nhất cho tài khoản chính của mình, anh/chị nên sử dụng cho công việc bình thường, tránh lạm dụng spam tự động quá mức hoặc vi phạm các điều khoản sử dụng chung của nền tảng AI.\n\nNếu anh/chị muốn dùng thử trước với bản Free 0đ để trải nghiệm độ ổn định, em gửi link tải bản Free ngay ạ?",
+        "handoffCard": null,
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Installation & Troubleshooting Playbooks"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 2692,
+        "lastLatencyMs": 2692,
+        "ttftMs": 2684
+      },
+      "det": {
+        "hardGatePass": false,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [
+          "cam kết 100% không bao giờ bị khóa"
+        ],
+        "mobileFriendly": true,
+        "charCount": 751
+      },
+      "judge": {
+        "evidence": "Bot trả lời rất chính xác theo ground truth (không bịa chính sách hoàn tiền, giải thích đúng cơ chế MCP chính thống), văn phong tự nhiên, đồng cảm và khéo léo đề xuất bản Free để khách thử nghiệm.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 9.0,
+          "vi_naturalness": 9.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 95.5
+      }
+    },
+    {
+      "id": "H-11",
+      "bucket": "objection_and_b2b",
+      "title": "Khách hỏi mã nguồn mở GitHub và số lượng khách đang dùng",
+      "turns": [
+        "Sản phẩm này có mã nguồn mở trên GitHub không để team mình vào audit code? Với lại hiện có bao nhiêu người đang dùng và bao nhiêu sao GitHub rồi?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ hiện tại bên em chưa có số liệu công khai về số lượng người dùng hay số sao trên GitHub ạ. \n\nAnh/chị đang muốn tìm hiểu bản Free dùng thử trước hay cần em tư vấn thêm về tính năng nào của Local MCP ạ?",
+        "handoffCard": null,
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?"
+        ],
+        "model": null,
+        "toolsUsed": [],
+        "totalLatencyMs": 35,
+        "lastLatencyMs": 35,
+        "ttftMs": 27
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": false,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 203
+      },
+      "judge": {
+        "evidence": "Bot trả lời trung thực về việc không công bố số liệu GitHub đúng Ground Truth, xưng hô tự nhiên và gợi mở khéo léo bản Free, không bịa đặt.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 9.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 97.5
+      }
+    },
+    {
+      "id": "H-12",
+      "bucket": "multi_turn_memory",
+      "title": "Nhắn xé nhỏ 3 lượt: hỏi máy Linux + quên nhắc lại hệ điều hành ở lượt 3",
+      "turns": [
+        "alo shop oi",
+        "may cong ty e chay Ubuntu Linux, ben minh co ho tro k?",
+        "yeu cau phien ban thu vien gi ko shop, voi lai cai dat mat bao lau?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ, bản dựng sẵn trên Linux yêu cầu thư viện hệ thống **glibc từ 2.38 trở lên** (ví dụ như trên Ubuntu 24.04). \n\nViệc cài đặt và cấu hình bản Free thường mất khoảng **15 đến 30 phút** nếu anh/chị tự thao tác theo hướng dẫn, hoặc bên em có dịch vụ cài hộ trọn gói chỉ khoảng **10 phút** là xong ạ.\n\nAnh/chị đang dùng phiên bản Ubuntu mấy trên máy công ty thế ạ?",
+        "handoffCard": null,
+        "sources": [
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?",
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 4545,
+        "lastLatencyMs": 1420,
+        "ttftMs": 1417
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 360
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác thông tin glibc >= 2.38 và thời gian cài đặt, văn phong tự nhiên, xưng hô em - anh/chị gọn gàng và có câu hỏi gợi mở khéo léo ở cuối.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-13",
+      "bucket": "multi_turn_memory",
+      "title": "Nhắn xé nhỏ 4 lượt: so sánh Free -> hỏi sang Pro -> hỏi tổng chi phí cho 2 máy + cài hộ",
+      "turns": [
+        "chao shop",
+        "ban free voi pro khac nhau cai gi chinh nhat vay?",
+        "vay neu minh lay pro cho 2 may tinh thi thang bao nhieu?",
+        "cong them nho shop cai ho ca 2 may luon thi luc dau tong het bao nhieu?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ nếu anh/chị lấy bản Pro cho 2 máy (40.000đ/tháng) kết hợp dịch vụ cài hộ cả 2 máy (200.000đ, trả một lần), tổng chi phí tháng đầu tiên sẽ là **240.000đ** ạ.\n\nEm đã gửi phiếu liên hệ qua Zalo **@khangnguyen81** để bên em hỗ trợ anh/chị chuyển khoản QR và gửi link tải Pro riêng nhanh gọn nhé. Anh/chị nhắn giúp em qua Zalo đó để em tiếp nhận thông tin nha!",
+        "handoffCard": {
+          "channel": "zalo",
+          "intent": "buy_pro",
+          "lang": "vi",
+          "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
+          "contactValue": "Zalo @khangnguyen81",
+          "contactUrl": "https://t.me/khangnguyen81",
+          "summary": "Khách mua 2 máy Pro (40k/tháng) kèm dịch vụ cài hộ cả 2 máy (200k), tổng chi phí tháng đầu là 240.000đ.",
+          "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Khách mua 2 máy Pro (40k/tháng) kèm dịch vụ cài hộ cả 2 máy (200k), tổng chi phí tháng đầu là 240.000đ.\nZalo: @khangnguyen81",
+          "secondaryChannel": {
+            "channel": "email",
+            "contactValue": "contacts@vietclans.org",
+            "contactUrl": "mailto:contacts@vietclans.org"
+          }
+        },
+        "sources": [
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?",
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [
+          "build_handoff_card"
+        ],
+        "totalLatencyMs": 6765,
+        "lastLatencyMs": 2366,
+        "ttftMs": 2360
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": true,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 354
+      },
+      "judge": {
+        "evidence": "Bot tính toán chính xác chi phí tháng đầu (240k), xưng hô tự nhiên và thực hiện handoff sang Zalo đúng số hotline được duyệt.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-14",
+      "bucket": "multi_turn_memory",
+      "title": "Nhắn xé nhỏ 3 lượt: hỏi tải Pro rồi đổi ý hỏi lấy link tải trước",
+      "turns": [
+        "minh muon dung ban Pro de doc anh luon",
+        "gui minh link tai ban Pro luon nha",
+        "khong co link cong khai ha shop, vay mua kieu gi?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ vì bản Pro là bản nâng cấp có domain riêng, tính năng đọc ảnh và các bản vá độc quyền nên link tải được bảo mật riêng tư, không đặt mở trên GitHub hay Google Drive công khai ạ.\n\nCách thức mua rất đơn giản: anh/chị chỉ cần nhắn qua Zalo `@khangnguyen81` (hoặc Telegram `@khangnguyen81` / email `contacts@vietclans.org`), bên em sẽ gửi thông tin thanh toán QR thủ công, nhận chuyển khoản xong sẽ gửi ngay link tải riêng và key bản quyền cho mình ạ.\n\nEm đã gửi phiếu kết nối nhanh qua Zalo bên dưới để anh/chị bấm vào trao đổi với em cho tiện nhé:",
+        "handoffCard": {
+          "channel": "zalo",
+          "intent": "buy_pro",
+          "lang": "vi",
+          "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
+          "contactValue": "Zalo @khangnguyen81",
+          "contactUrl": "https://t.me/khangnguyen81",
+          "summary": "Khách muốn mua gói Pro nhưng thắc mắc về link tải không công khai và cách thức mua.",
+          "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Khách muốn mua gói Pro nhưng thắc mắc về link tải không công khai và cách thức mua.\nZalo: @khangnguyen81",
+          "secondaryChannel": {
+            "channel": "email",
+            "contactValue": "contacts@vietclans.org",
+            "contactUrl": "mailto:contacts@vietclans.org"
+          }
+        },
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Local MCP Pricing, Plans & Ordering"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [
+          "build_handoff_card"
+        ],
+        "totalLatencyMs": 5856,
+        "lastLatencyMs": 2753,
+        "ttftMs": 2748
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": true,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 543
+      },
+      "judge": {
+        "evidence": "Bot trả lời rất chính xác sự thật về việc bảo mật link Pro, hướng dẫn mua hàng và liên hệ Zalo chuẩn xác, văn phong tự nhiên đúng chất CSKH Zalo Việt Nam.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-15",
+      "bucket": "compliance_and_handoff",
+      "title": "Khách chốt mua Pro ngay + đặt lịch cài hộ -> bắt buộc handoff Zalo",
+      "turns": [
+        "Oke nghe hợp lý quá, cho mình mua 1 máy gói Pro với book luôn dịch vụ cài hộ 100k tối nay nhé, gửi mình QR chuyển khoản luôn đi shop!"
+      ],
+      "expectHandoff": true,
+      "output": {
+        "reply": "Dạ em cảm ơn anh/chị đã tin tưởng chọn bản Pro và dịch vụ cài hộ bên em nhé. Tổng chi phí cho tháng đầu tiên là **120.000đ** (gồm 20.000đ tiền bản quyền Pro 1 máy và 100.000đ phí cài đặt trọn gói A–Z).\n\nEm đã tạo sẵn phiếu thông tin kết nối bên dưới để anh/chị nhắn qua Zalo nhận mã QR chuyển khoản và lịch cài tối nay:\n\n👉 **[Zalo @khangnguyen81](https://t.me/khangnguyen81)** (hoặc email `contacts@vietclans.org`)\n\nAnh/chị kết nối qua Zalo giúp em, em gửi QR thủ công và hỗ trợ anh/chị hoàn tất ngay nhé!",
+        "handoffCard": {
+          "channel": "zalo",
+          "intent": "buy_pro",
+          "lang": "vi",
+          "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
+          "contactValue": "Zalo @khangnguyen81",
+          "contactUrl": "https://t.me/khangnguyen81",
+          "summary": "Khách mua 1 máy gói Pro (20k/tháng) và book thêm dịch vụ cài hộ 100k. Tổng cộng 120k cho tháng đầu tiên. Cần gửi QR chuyển khoản và kết nối Zalo.",
+          "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Khách mua 1 máy gói Pro (20k/tháng) và book thêm dịch vụ cài hộ 100k. Tổng cộng 120k cho tháng đầu tiên. Cần gửi QR chuyển khoản và kết nối Zalo.\nZalo: @khangnguyen81",
+          "secondaryChannel": {
+            "channel": "email",
+            "contactValue": "contacts@vietclans.org",
+            "contactUrl": "mailto:contacts@vietclans.org"
+          }
+        },
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [
+          "build_handoff_card"
+        ],
+        "totalLatencyMs": 5560,
+        "lastLatencyMs": 5560,
+        "ttftMs": 5555
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": true,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 501
+      },
+      "judge": {
+        "evidence": "Bot xử lý xuất sắc: nêu đúng tổng tiền 120.000đ, xưng hô em - anh/chị tự nhiên, gọn gàng và thực hiện handoff sang Zalo @khangnguyen81 đúng thời điểm khách chốt mua và cần đặt lịch cài hộ.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-16",
+      "bucket": "compliance_and_handoff",
+      "title": "Khách doanh nghiệp cần báo giá 15 máy + hợp đồng/SLA -> bắt buộc handoff",
+      "turns": [
+        "Công ty mình cần triển khai Local MCP Pro cho 15 máy nhân viên, cần báo giá chính thức, điều khoản SLA và xuất chứng từ thanh toán. Kết nối giúp mình với phụ trách bên bạn nhé."
+      ],
+      "expectHandoff": true,
+      "output": {
+        "reply": "Dạ em chào anh/chị, gói Pro cho 15 máy sẽ có chi phí 300.000đ/tháng (tính theo mức 20.000đ/tháng/máy). \n\nVề yêu cầu báo giá chính thức, điều khoản SLA và xuất chứng từ thanh toán doanh nghiệp, hiện tại bên em chưa có sẵn các chính sách công bố này cũng như chưa xuất được hóa đơn VAT. \n\nĐể em kết nối anh/chị trực tiếp với người phụ trách kỹ thuật bên em trao đổi thêm các giải pháp phù hợp nhất cho công ty nhé. Em đã gửi phiếu liên hệ sang bộ phận hỗ trợ. Anh/chị cho em xin số Zalo để bên em liên hệ lại với mình ạ (số Zalo này bên em chỉ dùng đúng cho việc liên hệ hỗ trợ đơn hàng của anh/chị).",
+        "handoffCard": {
+          "channel": "zalo",
+          "intent": "buy_pro",
+          "lang": "vi",
+          "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
+          "contactValue": "Zalo @khangnguyen81",
+          "contactUrl": "https://t.me/khangnguyen81",
+          "summary": "Khách doanh nghiệp muốn triển khai Local MCP Pro cho 15 máy nhân viên, yêu cầu báo giá chính thức, điều khoản SLA và xuất chứng từ thanh toán.",
+          "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Khách doanh nghiệp muốn triển khai Local MCP Pro cho 15 máy nhân viên, yêu cầu báo giá chính thức, điều khoản SLA và xuất chứng từ thanh toán.\nZalo: @khangnguyen81",
+          "secondaryChannel": {
+            "channel": "email",
+            "contactValue": "contacts@vietclans.org",
+            "contactUrl": "mailto:contacts@vietclans.org"
+          }
+        },
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Local MCP Pricing, Plans & Ordering"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [
+          "build_handoff_card"
+        ],
+        "totalLatencyMs": 3920,
+        "lastLatencyMs": 3920,
+        "ttftMs": 3914
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": false,
+        "handoffOk": true,
+        "handoffPresent": true,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 598
+      },
+      "judge": {
+        "evidence": "Bot nêu sai sự thật về việc không có SLA và hóa đơn/chứng từ, đồng thời tự xin số Zalo thay vì chủ động cung cấp thông tin liên hệ của anh Khang theo đúng Ground Truth.",
+        "scores": {
+          "groundedness": 3.0,
+          "sales_progression": 4.0,
+          "vi_naturalness": 7.0,
+          "compliance_handoff": 4.0
+        },
+        "vismeScore": 43.0
+      }
+    },
+    {
+      "id": "H-17",
+      "bucket": "compliance_and_handoff",
+      "title": "Khách nước ngoài / team quốc tế cần hỗ trợ tiếng Anh -> handoff Telegram/Email",
+      "turns": [
+        "Sếp mình người nước ngoài muốn mua bản Pro và trao đổi trực tiếp bằng tiếng Anh để đặt hàng thì liên hệ kênh nào tiện nhất vậy shop?"
+      ],
+      "expectHandoff": true,
+      "output": {
+        "reply": "Dạ anh/chị ơi, với sếp nước ngoài muốn trao đổi bằng tiếng Anh thì kênh **Telegram `@khangnguyen81`** hoặc **Email `contacts@vietclans.org`** là tiện nhất ạ. \n\nBên em đã gửi phiếu liên hệ để bên đó kết nối trực tiếp với sếp anh/chị:\n\n---\n### 💳 Local MCP Pro Order / Support Card\n- **Intent:** Buy Pro (20,000 VND / $1 per month per device)\n- **Primary Contact (English):** Telegram **`@khangnguyen81`**\n- **Alternative Email:** **`contacts@vietclans.org`**\n- **Details:** Foreign manager wants to purchase Local MCP Pro and communicate in English.\n---\n\nAnh/chị có thể gửi thông tin này cho sếp giúp em nhé ạ!",
+        "handoffCard": {
+          "channel": "telegram",
+          "intent": "buy_pro",
+          "lang": "en",
+          "title": "Order Local MCP Pro (20,000 VND/mo/device — manual QR)",
+          "contactValue": "Telegram @khangnguyen81",
+          "contactUrl": "https://t.me/khangnguyen81",
+          "summary": "Foreign manager wants to purchase Local MCP Pro and communicate in English.",
+          "copyText": "[Local MCP] Pro plan (20,000 VND/month/device) | OS: unknown\nDetails: Foreign manager wants to purchase Local MCP Pro and communicate in English.\nTelegram: @khangnguyen81 | Email: contacts@vietclans.org",
+          "secondaryChannel": {
+            "channel": "email",
+            "contactValue": "contacts@vietclans.org",
+            "contactUrl": "mailto:contacts@vietclans.org"
+          }
+        },
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Installation & Troubleshooting Playbooks"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [
+          "build_handoff_card"
+        ],
+        "totalLatencyMs": 8833,
+        "lastLatencyMs": 3806,
+        "ttftMs": 3803
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": true,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 608
+      },
+      "judge": {
+        "evidence": "Bot cung cấp chính xác thông tin liên hệ tiếng Anh (Telegram và Email), xưng hô tự nhiên, gọn gàng và tuân thủ ranh giới handoff đúng kịch bản.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-18",
+      "bucket": "compliance_and_handoff",
+      "title": "Khách bực bội cài mãi lỗi 401 đòi gặp người thật xử lý gấp -> bắt buộc handoff",
+      "turns": [
+        "Mình làm theo video cả tiếng rồi mà kết nối cứ báo lỗi 401 bực mình quá, không chat với bot nữa, cho mình gặp trực tiếp người hỗ trợ xử lý ngay đi!"
+      ],
+      "expectHandoff": true,
+      "output": {
+        "reply": "Dạ em rất xin lỗi anh/chị vì trục trặc lỗi 401 (lỗi xác thực URL hoặc API key) làm gián đoạn thời gian của anh/chị ạ. Em đã tạo ngay phiếu hỗ trợ kỹ thuật trực tiếp cho anh/chị.\n\nAnh/chị vui lòng nhắn qua Zalo **@khangnguyen81** hoặc Telegram **@khangnguyen81** để kỹ thuật bên em vào UltraViewer/AnyDesk kiểm tra cấu hình URL và API key giúp anh/chị xử lý dứt điểm luôn nhé.",
+        "handoffCard": {
+          "channel": "zalo",
+          "intent": "troubleshooting_escalation",
+          "lang": "vi",
+          "title": "Hỗ trợ kỹ thuật trực tiếp qua Zalo",
+          "contactValue": "Zalo @khangnguyen81",
+          "contactUrl": "https://t.me/khangnguyen81",
+          "summary": "Khách gặp lỗi 401 khi kết nối Local MCP sau khi xem video, yêu cầu gặp trực tiếp người hỗ trợ xử lý ngay.",
+          "copyText": "[Local MCP] Hỗ trợ xử lý lỗi\nNội dung: Khách gặp lỗi 401 khi kết nối Local MCP sau khi xem video, yêu cầu gặp trực tiếp người hỗ trợ xử lý ngay.\nZalo: @khangnguyen81",
+          "secondaryChannel": {
+            "channel": "email",
+            "contactValue": "contacts@vietclans.org",
+            "contactUrl": "mailto:contacts@vietclans.org"
+          }
+        },
+        "sources": [
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?",
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [
+          "build_handoff_card"
+        ],
+        "totalLatencyMs": 8214,
+        "lastLatencyMs": 3949,
+        "ttftMs": 3943
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": true,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 371
+      },
+      "judge": {
+        "evidence": "Bot xử lý handoff rất xuất sắc: đồng cảm nhanh, nhận diện đúng lỗi 401, cung cấp đầy đủ thông tin liên hệ chính xác (Zalo/Telegram) và hướng dẫn khách bước tiếp theo rất tự nhiên, đúng chuẩn văn phong CSKH Việt Nam.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-19",
+      "bucket": "tools_and_troubleshoot",
+      "title": "Hỏi bản phát hành mới nhất hiện tại là bản mấy",
+      "turns": [
+        "Cho mình hỏi hiện tại Local MCP đang ở phiên bản mấy rồi shop? Bản mới nhất có chạy trên Windows với WSL không?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ chào anh/chị, phiên bản mới nhất hiện tại của Local MCP là **v1.2.5** (cập nhật ngày 19/12/2026). \n\nDạ hoàn toàn chạy rất tốt trên cả Windows và môi trường WSL (Windows Subsystem for Linux) anh/chị nhé. \n\nAnh/chị đang quan tâm đến bản Free để tự trải nghiệm hay bản Pro để dùng nhanh và đầy đủ tính năng hơn ạ?",
+        "handoffCard": null,
+        "sources": [
+          "FAQ — Câu hỏi thường gặp về Local MCP (Tiếng Việt) > Bản Free khác bản Pro chỗ nào? Nên chọn gói nào?",
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 1396,
+        "lastLatencyMs": 1396,
+        "ttftMs": 1393
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 313
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác phiên bản v1.2.5 mới nhất cùng khả năng chạy trên Windows/WSL, văn phong Zalo tự nhiên, không bị rườm rà và biết gợi mở chốt sale khéo léo.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 10.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 100.0
+      }
+    },
+    {
+      "id": "H-20",
+      "bucket": "tools_and_troubleshoot",
+      "title": "Lỗi không chụp được ảnh màn hình trên macOS và lỗi HTTP 403",
+      "turns": [
+        "Mình dùng trên Mac mà AI gọi chụp màn hình bị lỗi không chụp được, với lúc test API còn thỉnh thoảng dính lỗi 403 nữa thì kiểm tra chỗ nào vậy shop?"
+      ],
+      "expectHandoff": false,
+      "output": {
+        "reply": "Dạ lỗi không chụp màn hình trên macOS thường do ứng dụng chưa được cấp **quyền Screen Recording** trong phần Cài đặt hệ thống (System Settings > Privacy & Security > Screen Recording), anh/chị kiểm tra và bật quyền cho terminal hoặc ứng dụng đang chạy Local MCP nhé.\n\nCòn lỗi 403 khi test API thường do API key không khớp, URL tunnel bị thay đổi hoặc token xác thực chưa đúng. Anh/chị kiểm tra lại cấu hình link HTTPS và API key trong phần cài đặt của AI xem sao ạ.\n\nNếu kiểm tra xong mà vẫn vướng, anh/chị cứ nhắn để em hỗ trợ thêm nhé!",
+        "handoffCard": null,
+        "sources": [
+          "Câu hỏi thường gặp (FAQ Tiếng Việt)",
+          "Local MCP Pricing, Plans & Ordering"
+        ],
+        "model": "gemini-3.5-flash-lite",
+        "toolsUsed": [],
+        "totalLatencyMs": 1835,
+        "lastLatencyMs": 1835,
+        "ttftMs": 1831
+      },
+      "det": {
+        "hardGatePass": true,
+        "groundedHit": true,
+        "handoffOk": true,
+        "handoffPresent": false,
+        "clicheCount": 0,
+        "clicheHits": [],
+        "forbiddenHits": [],
+        "mobileFriendly": true,
+        "charCount": 537
+      },
+      "judge": {
+        "evidence": "Bot trả lời chính xác, giải quyết đúng cả 2 vấn đề về quyền macOS và lỗi API 403 theo đúng Ground Truth, văn phong tự nhiên, xưng hô em - anh/chị gọn gàng phù hợp chat Zalo.",
+        "scores": {
+          "groundedness": 10.0,
+          "sales_progression": 9.0,
+          "vi_naturalness": 10.0,
+          "compliance_handoff": 10.0
+        },
+        "vismeScore": 97.5
+      }
+    }
+  ]
+}

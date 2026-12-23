@@ -35,7 +35,7 @@ class MappedEmbeddingAdapter:
 
     def __init__(self, vector_map: dict[str, list[float]]) -> None:
         self.provider = "fake"
-        self.model = "fake-bge-m3"
+        self.model = "fake-embedding"
         self.dimensions = 3
         self._vector_map = vector_map
         self.calls: list[str] = []
@@ -287,6 +287,8 @@ class TestLayer1SemanticCache:
         db: Database,
         vector_store: SQLiteNumpyVectorStore,
     ) -> None:
+        # Hand-made vectors that only test the threshold logic. Real multilingual-e5-small scores
+        # pairs like these above 0.93, which is why the cache is off by default.
         v_pro = [1.0, 0.0, 0.0]
         # cos([0.90, 0.4359, 0], [1, 0, 0]) = 0.90 < 0.93
         v_free = [0.9, 0.4359, 0.0]
@@ -468,3 +470,36 @@ class TestLayer1SemanticCache:
         assert await vector_store.count(SEMANTIC_CACHE_NAMESPACE) == 0
         row = await db.fetchone("SELECT COUNT(*) AS cnt FROM semantic_cache_entries")
         assert row is not None and row["cnt"] == 0
+
+    async def test_disabled_cache_makes_no_embedding_db_or_vector_calls(self) -> None:
+        db, store, embeddings = AsyncMock(), AsyncMock(), AsyncMock()
+        vector = [1.0, 0.0, 0.0]
+
+        lookup = await lookup_semantic_cache(
+            db,
+            store,
+            embeddings,
+            query="Chính sách bảo hành 7 ngày thế nào?",
+            lang="vi",
+            kb_version="kb_v1",
+            query_vector=vector,
+            enabled=False,
+        )
+        assert lookup.hit is False
+        assert lookup.bypass_reason == "disabled"
+        assert lookup.query_vector == vector
+
+        written = await write_semantic_cache(
+            db,
+            store,
+            embeddings=embeddings,
+            query="Chính sách bảo hành 7 ngày thế nào?",
+            answer="Dạ bảo hành 7 ngày ạ.",
+            lang="vi",
+            kb_version="kb_v1",
+            enabled=False,
+        )
+        assert written.written is False
+        assert written.reason == "disabled"
+        for mock in (db, store, embeddings):
+            assert mock.mock_calls == []

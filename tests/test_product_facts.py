@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import httpx
@@ -11,6 +12,7 @@ from app.agent.product_facts import LAST_KNOWN_RELEASE, LastKnownRelease, is_loc
 from app.agent.prompt import (
     OFFICIAL_FREE_GDRIVE_URL,
     OFFICIAL_ZALO_PHONE,
+    STATIC_SYSTEM_PREFIX,
     build_static_system_prefix,
 )
 from app.persona.store import build_default_persona, compute_persona_version
@@ -60,6 +62,36 @@ class TestVietnameseProductFactsInSalesProPrompt:
         assert "Bảng sự thật sản phẩm" not in build_static_system_prefix(persona, "vi")
         assert is_local_mcp_brand("Local MCP") is True
         assert is_local_mcp_brand("Local MCP Reseller ABC") is False
+
+    def test_unconfirmed_terms_are_neither_claimed_nor_denied_in_vietnamese(self) -> None:
+        prefix = build_static_system_prefix(build_default_persona(), "vi")
+        assert not re.search(r"chưa có chính sách[^\n]*(?:VAT|SLA)", prefix, re.IGNORECASE)
+        unconfirmed = next(ln for ln in prefix.splitlines() if "Chưa được xác nhận" in ln)
+        for term in ("hóa đơn VAT", "hợp đồng", "báo giá", "SLA", "người phụ trách", "tổng tiền"):
+            assert term in unconfirmed
+        known = next(ln for ln in prefix.splitlines() if "giá công bố duy nhất" in ln)
+        for term in ("giảm giá", "theo năm", "trọn đời", "hoàn tiền", "miễn phí cài hộ"):
+            assert term in known
+            assert term not in unconfirmed
+
+    def test_unconfirmed_terms_in_english_prefixes(self) -> None:
+        for prefix in (
+            STATIC_SYSTEM_PREFIX,
+            build_static_system_prefix(build_default_persona(), "en"),
+        ):
+            unconfirmed = next(ln for ln in prefix.splitlines() if "NOT CONFIRMED" in ln)
+            assert "VAT invoices" in unconfirmed
+            assert "SLA" in unconfirmed
+            assert "refunds" not in unconfirmed
+
+    def test_other_brands_get_the_generic_rule_only(self) -> None:
+        persona = build_default_persona().model_copy(update={"brand_name": "Acme Corp"})
+        vi = build_static_system_prefix(persona, "vi")
+        en = build_static_system_prefix(persona, "en")
+        assert "không khẳng định là không có" in vi
+        assert "never state that it does not exist" in en
+        assert "Chưa được xác nhận" not in vi
+        assert "NOT CONFIRMED" not in en
 
     def test_matches_kb_files_for_version_and_pricing(self) -> None:
         kb_truth = (REPO_ROOT / "kb" / "00-product-truth.md").read_text(encoding="utf-8")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -10,7 +11,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
@@ -26,11 +27,13 @@ from app.agent.loop import (
 from app.cache.exact_cache import get_active_kb_version
 from app.conversations.lead_memory import update_lead_state_for_turn
 from app.conversations.store import (
+    get_recent_history,
     mark_conversation_notified,
     purge_caches_on_negative_feedback,
     record_conversation_turn,
     record_message_feedback,
 )
+from app.identity import public_visitor
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import (
     FlaggedConversationAlert,
@@ -51,23 +54,43 @@ from app.security.middleware import (
 from app.tools.build_handoff_card import handoff_card_to_api_dict
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+
+# Below Docker's default 10 s stop grace period.
+SHUTDOWN_DRAIN_SECONDS = 8.0
+
+
+@contextlib.asynccontextmanager
+async def _drain_background_tasks(app: FastAPI) -> AsyncIterator[None]:
+    """On shutdown let detached turns finish; runs before the app lifespan closes the DB."""
+    yield
+    tasks: set[asyncio.Task[Any]] = app.state.runtime._bg_tasks
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + SHUTDOWN_DRAIN_SECONDS
+    # Re-read the live set each round: a finishing turn may schedule more work.
+    while tasks and (remaining := deadline - loop.time()) > 0:
+        await asyncio.wait(set(tasks), timeout=remaining)
+    leftover = set(tasks)
+    for task in leftover:
+        task.cancel()
+    await asyncio.gather(*leftover, return_exceptions=True)
+
+
+router = APIRouter(lifespan=_drain_background_tasks)
 
 MAX_IMAGES_PER_MESSAGE = 3
 MAX_IMAGE_BASE64_CHARS = 2_000_000
 MAX_TOTAL_IMAGES_BASE64_CHARS = 4_000_000
 _ALLOWED_IMAGE_MIMES = frozenset({"image/png", "image/jpeg", "image/webp"})
+_STREAM_ERROR_MESSAGES: dict[SupportLang, str] = {
+    "vi": "Hệ thống đang gặp sự cố. Vui lòng thử lại sau ít phút.",
+    "en": "Something went wrong. Please try again in a few minutes.",
+}
 _BASE64_RE = re.compile(r"^[A-Za-z0-9+/]+={0,2}$")
 
 
 class SessionBody(BaseModel):
     lang: SupportLang = "vi"
     turnstile_token: str | None = Field(default=None, alias="turnstileToken")
-
-
-class ChatHistoryItemBody(BaseModel):
-    role: Literal["user", "assistant"]
-    content: str = Field(..., min_length=1, max_length=2000)
 
 
 class ImageAttachmentBody(BaseModel):
@@ -78,7 +101,8 @@ class ImageAttachmentBody(BaseModel):
 class ChatBody(BaseModel):
     message: str = Field(default="", max_length=2000)
     lang: SupportLang | None = None
-    history: list[ChatHistoryItemBody] | None = Field(default=None, max_length=MAX_HISTORY_MESSAGES)
+    # Sent by older widgets and ignored: a client could forge what the assistant said.
+    history: Any = None
     images: list[ImageAttachmentBody] | None = None
 
 
@@ -180,6 +204,7 @@ async def post_chat_session(request: Request) -> JSONResponse:
     client_ip = extract_client_ip(
         request.headers,
         request.client.host if request.client else None,
+        rt.config.trusted_proxies,
     )
 
     ts_res = await verify_turnstile_token(
@@ -233,6 +258,7 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
     client_ip = extract_client_ip(
         request.headers,
         request.client.host if request.client else None,
+        rt.config.trusted_proxies,
     )
     rl = await check_rate_limit(
         kv=rt.kv,
@@ -270,11 +296,10 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         )
 
     lang: SupportLang = parsed.lang or session.lang
-    history = (
-        [ChatHistoryMessage(role=h.role, content=h.content) for h in parsed.history]
-        if parsed.history
-        else None
-    )
+    history = [
+        ChatHistoryMessage(role=m.role, content=m.content)
+        for m in await get_recent_history(rt.db, session.sid, MAX_HISTORY_MESSAGES)
+    ]
 
     budget = await check_daily_token_budget(
         db=rt.db,
@@ -292,44 +317,77 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         images=images,
         budget_exceeded=budget.exceeded,
         admin_base_url=admin_base_url,
+        defer_post_turn=True,
+        principal=public_visitor(session.sid),
     )
 
-    def _schedule_post_turn_bg(result: SupportAgentResult) -> None:
-        now_dt = rt.now_dt()
-        stage = result.decision.sales_stage if result.decision is not None else None
-        background_tasks.add_task(
-            update_lead_state_for_turn,
-            rt.db,
-            session_id=session.sid,
-            user_text=message_text,
-            assistant_text=result.answer,
-            sales_stage=stage,
-            now=now_dt,
-        )
-        if result.handoff_card is not None and result.layer == "l3":
-            admin_url = f"{admin_base_url}/admin#conversations/{session.sid}"
-            alert = LeadAlert(
+    async def _save_lead_memory(result: SupportAgentResult) -> None:
+        try:
+            await update_lead_state_for_turn(
+                rt.db,
+                session_id=session.sid,
+                user_text=message_text,
+                assistant_text=result.answer,
+                sales_stage=result.decision.sales_stage if result.decision is not None else None,
+                now=rt.now_dt(),
+                policy_state=result.turn_plan.next_state if result.turn_plan else None,
+            )
+        except Exception as exc:  # noqa: BLE001
+            # Must cost neither the customer the reply nor the owner the lead alert.
+            logger.warning("chat: failed to update lead memory: %s", exc)
+
+    async def _send_lead_alert(result: SupportAgentResult) -> None:
+        if result.handoff_card is None or result.layer == "budget_degraded":
+            return
+        await notify_lead_once(
+            rt.config,
+            rt.kv,
+            LeadAlert(
                 session_id=session.sid,
                 intent=result.handoff_card.intent,
                 title=result.handoff_card.title,
                 summary=result.handoff_card.summary,
                 user_message=message_text,
-                admin_url=admin_url,
-                timestamp=now_dt.isoformat().replace("+00:00", "Z"),
-            )
-            background_tasks.add_task(
-                notify_lead_once,
-                rt.config,
-                rt.kv,
-                alert,
-                http_client=rt.http_client,
-                force=contains_phone_number(message_text),
-            )
+                admin_url=f"{admin_base_url}/admin#conversations/{session.sid}",
+                timestamp=rt.now_dt().isoformat().replace("+00:00", "Z"),
+            ),
+            http_client=rt.http_client,
+            force=contains_phone_number(message_text),
+        )
 
-    def _build_chat_payload(
-        result: SupportAgentResult,
-        assistant_msg_id: str,
-    ) -> dict[str, Any]:
+    user_msg_id = str(uuid.uuid4())
+    assistant_msg_id = str(uuid.uuid4())
+
+    async def _record_turn(result: SupportAgentResult) -> None:
+        await record_conversation_turn(
+            rt.db,
+            session_id=session.sid,
+            lang=result.lang,
+            user_message_id=user_msg_id,
+            assistant_message_id=assistant_msg_id,
+            user_content=message_text,
+            image_count=len(images) if images else 0,
+            assistant_content=result.answer,
+            layer=result.layer,
+            provider=result.provider_used,
+            model=result.model_used,
+            fallback_used=result.fallback_used,
+            sources=result.sources,
+            tools_used=result.tools_used,
+            decision_json=(
+                json.dumps(result.decision.to_api_dict(), ensure_ascii=False)
+                if result.decision is not None
+                else None
+            ),
+            tier_used=result.tier_used,
+            est_cost_usd=result.est_cost_usd,
+            sales_stage=result.decision.sales_stage if result.decision is not None else None,
+            now=rt.now_dt(),
+        )
+        # Saved before the reply is final, so the customer's next turn already sees it.
+        await _save_lead_memory(result)
+
+    def _build_chat_payload(result: SupportAgentResult) -> dict[str, Any]:
         return {
             "sessionId": session.sid,
             "messageId": assistant_msg_id,
@@ -371,64 +429,55 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
     wants_stream = stream_param in ("1", "true") or "text/event-stream" in accept_header
 
     if wants_stream:
-        user_msg_id = str(uuid.uuid4())
-        assistant_msg_id = str(uuid.uuid4())
 
         def _format_sse(event_name: str, data: dict[str, Any]) -> str:
             return f"event: {event_name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
-        async def _sse_generator() -> AsyncIterator[str]:
-            final_result: SupportAgentResult | None = None
+        frames: asyncio.Queue[str | None] = asyncio.Queue()
+
+        async def _run_turn() -> None:
+            result: SupportAgentResult | None = None
             try:
                 async for ev in run_support_agent_stream(agent_input, deps):
                     if ev.type == "status":
-                        yield _format_sse(
-                            "status",
-                            {"phase": ev.phase or "", "message": ev.message or ""},
+                        frames.put_nowait(
+                            _format_sse(
+                                "status",
+                                {"phase": ev.phase or "", "message": ev.message or ""},
+                            )
                         )
                     elif ev.type == "delta":
-                        yield _format_sse("delta", {"text": ev.text or ""})
+                        frames.put_nowait(_format_sse("delta", {"text": ev.text or ""}))
                     elif ev.type == "done" and ev.result is not None:
-                        final_result = ev.result
+                        result = ev.result
 
-                if final_result is not None:
-                    await record_conversation_turn(
-                        rt.db,
-                        session_id=session.sid,
-                        lang=final_result.lang,
-                        user_message_id=user_msg_id,
-                        assistant_message_id=assistant_msg_id,
-                        user_content=message_text,
-                        image_count=len(images) if images else 0,
-                        assistant_content=final_result.answer,
-                        layer=final_result.layer,
-                        provider=final_result.provider_used,
-                        model=final_result.model_used,
-                        fallback_used=final_result.fallback_used,
-                        sources=final_result.sources,
-                        tools_used=final_result.tools_used,
-                        decision_json=(
-                            json.dumps(final_result.decision.to_api_dict(), ensure_ascii=False)
-                            if final_result.decision is not None
-                            else None
-                        ),
-                        tier_used=final_result.tier_used,
-                        est_cost_usd=final_result.est_cost_usd,
-                        sales_stage=(
-                            final_result.decision.sales_stage
-                            if final_result.decision is not None
-                            else None
-                        ),
-                        now=rt.now_dt(),
-                    )
-                    _schedule_post_turn_bg(final_result)
-                    yield _format_sse(
-                        "done",
-                        _build_chat_payload(final_result, assistant_msg_id),
-                    )
+                if result is not None:
+                    await _record_turn(result)
+                    frames.put_nowait(_format_sse("done", _build_chat_payload(result)))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("chat-stream: error during SSE stream: %s", exc)
-                yield _format_sse("error", {"error": str(exc) or "Streaming error"})
+                frames.put_nowait(
+                    _format_sse(
+                        "error",
+                        {
+                            "error": "internal_error",
+                            "message": _STREAM_ERROR_MESSAGES[lang],
+                        },
+                    )
+                )
+            finally:
+                frames.put_nowait(None)
+
+            if result is not None:
+                await _send_lead_alert(result)
+
+        async def _sse_generator() -> AsyncIterator[str]:
+            while (frame := await frames.get()) is not None:
+                yield frame
+
+        # Detached from the response: a customer who leaves their phone number and closes the
+        # tab must still be recorded and reported to the owner.
+        rt.schedule_background(_run_turn())
 
         return StreamingResponse(
             _sse_generator(),
@@ -438,41 +487,14 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
                 "X-Accel-Buffering": "no",
                 "X-Content-Type-Options": "nosniff",
             },
-            background=background_tasks,
         )
 
     result = await run_support_agent(agent_input, deps)
 
-    user_msg_id = str(uuid.uuid4())
-    assistant_msg_id = str(uuid.uuid4())
-    await record_conversation_turn(
-        rt.db,
-        session_id=session.sid,
-        lang=lang,
-        user_message_id=user_msg_id,
-        assistant_message_id=assistant_msg_id,
-        user_content=message_text,
-        image_count=len(images) if images else 0,
-        assistant_content=result.answer,
-        layer=result.layer,
-        provider=result.provider_used,
-        model=result.model_used,
-        fallback_used=result.fallback_used,
-        sources=result.sources,
-        tools_used=result.tools_used,
-        decision_json=(
-            json.dumps(result.decision.to_api_dict(), ensure_ascii=False)
-            if result.decision is not None
-            else None
-        ),
-        tier_used=result.tier_used,
-        est_cost_usd=result.est_cost_usd,
-        sales_stage=result.decision.sales_stage if result.decision is not None else None,
-        now=rt.now_dt(),
-    )
-    _schedule_post_turn_bg(result)
+    await _record_turn(result)
+    background_tasks.add_task(_send_lead_alert, result)
 
-    return JSONResponse(_build_chat_payload(result, assistant_msg_id))
+    return JSONResponse(_build_chat_payload(result))
 
 
 @router.post("/api/chat/feedback")

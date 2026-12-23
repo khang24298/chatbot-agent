@@ -185,6 +185,7 @@ async def execute_build_handoff_card(
             """INSERT INTO handoff_leads (id, lang, intent, os, summary, created_at)
                VALUES (?, ?, ?, ?, ?, ?)""",
             (lead_id, args.lang, args.intent, args.os, args.summary, created_at),
+            commit=True,
         )
         logged = True
     except Exception as exc:  # noqa: BLE001

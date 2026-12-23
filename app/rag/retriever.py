@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.identity import Principal
 from app.llm.types import EmbeddingAdapter, RetrievedChunk
 from app.rag.chunker import KbCategory, KbLang
 from app.rag.vietnamese import build_vietnamese_fts_query
@@ -129,6 +130,7 @@ async def _run_fts_search(
     db: Database,
     query: str,
     limit: int,
+    policy_ids: Sequence[str],
     lang: KbLang | None = None,
     category: KbCategory | None = None,
 ) -> list[RankedCandidate]:
@@ -136,8 +138,8 @@ async def _run_fts_search(
     if not fts_query:
         return []
 
-    conditions = ["kb_chunks_fts MATCH ?"]
-    params: list[Any] = [fts_query]
+    conditions = ["kb_chunks_fts MATCH ?", f"c.policy_id IN ({_placeholders(policy_ids)})"]
+    params: list[Any] = [fts_query, *policy_ids]
 
     if lang and lang != "bilingual":
         conditions.append("(c.lang = ? OR c.lang = 'bilingual')")
@@ -168,17 +170,23 @@ async def _run_fts_search(
     return [RankedCandidate(chunk=_row_to_chunk(row), rank=idx + 1) for idx, row in enumerate(rows)]
 
 
-async def _hydrate_chunks_by_ids(db: Database, ids: Sequence[str]) -> dict[str, RetrievedChunk]:
-    if not ids:
+def _placeholders(values: Sequence[str]) -> str:
+    return ", ".join("?" for _ in values)
+
+
+async def _hydrate_chunks_by_ids(
+    db: Database, ids: Sequence[str], policy_ids: Sequence[str]
+) -> dict[str, RetrievedChunk]:
+    """Load chunks from the source of truth, dropping any the caller may not read."""
+    if not ids or not policy_ids:
         return {}
-    placeholders = ", ".join("?" for _ in ids)
     rows = await db.fetchall(
         f"""
         SELECT id, source_id, doc_id, lang, category, title, content, token_count
         FROM kb_chunks
-        WHERE id IN ({placeholders})
+        WHERE id IN ({_placeholders(ids)}) AND policy_id IN ({_placeholders(policy_ids)})
         """,
-        list(ids),
+        [*ids, *policy_ids],
     )
     return {str(row["id"]): _row_to_chunk(row) for row in rows}
 
@@ -189,10 +197,11 @@ async def _run_vector_search(
     vector: list[float],
     limit: int,
     namespace: str,
+    policy_ids: Sequence[str],
     lang: KbLang | None = None,
     category: KbCategory | None = None,
 ) -> list[RankedCandidate]:
-    flt: dict[str, Any] = {}
+    flt: dict[str, Any] = {"policy_id": {"$in": list(policy_ids)}}
     if lang and lang != "bilingual":
         flt["lang"] = {"$in": [lang, "bilingual"]}
     if category:
@@ -202,12 +211,12 @@ async def _run_vector_search(
         vector=vector,
         namespace=namespace,
         top_k=limit,
-        filter=flt if flt else None,
+        filter=flt,
     )
     if not matches:
         return []
 
-    hydrated = await _hydrate_chunks_by_ids(db, [m.id for m in matches])
+    hydrated = await _hydrate_chunks_by_ids(db, [m.id for m in matches], policy_ids)
     ranked: list[RankedCandidate] = []
     for idx, match in enumerate(matches):
         chunk = hydrated.get(match.id)
@@ -239,6 +248,7 @@ async def hybrid_search(
     vector_store: VectorStore,
     query: str,
     *,
+    principal: Principal,
     embeddings: EmbeddingAdapter | None = None,
     lang: KbLang | None = None,
     category: KbCategory | None = None,
@@ -251,10 +261,17 @@ async def hybrid_search(
 ) -> HybridSearchResult:
     """Execute SQLite FTS5 BM25 and VectorStore cosine search in parallel and fuse with RRF."""
     resolved_vector: list[float] | None = query_vector
+    policy_ids = sorted(principal.policy_ids)
+    if not policy_ids:
+        return HybridSearchResult(
+            chunks=[], query_vector=resolved_vector, total_tokens=0, fts_count=0, vec_count=0
+        )
 
     async def fts_branch() -> list[RankedCandidate]:
         try:
-            return await _run_fts_search(db, query, candidate_limit, lang=lang, category=category)
+            return await _run_fts_search(
+                db, query, candidate_limit, policy_ids, lang=lang, category=category
+            )
         except Exception as exc:  # noqa: BLE001
             logger.warning("hybrid_search: FTS5 branch failed: %s", exc)
             return []
@@ -272,6 +289,7 @@ async def hybrid_search(
                 resolved_vector,
                 candidate_limit,
                 namespace=namespace,
+                policy_ids=policy_ids,
                 lang=lang,
                 category=category,
             )
@@ -281,6 +299,9 @@ async def hybrid_search(
 
     fts_ranked, vec_ranked = await asyncio.gather(fts_branch(), vec_branch())
     fused = rrf_fuse(fts_ranked, vec_ranked, k=rrf_k)
+    # The FTS rows may predate a policy change made while the query was being embedded.
+    readable = await _hydrate_chunks_by_ids(db, [ch.id for ch in fused], policy_ids)
+    fused = [ch for ch in fused if ch.id in readable]
     selected, total_tokens = _apply_token_budget(fused, top_k=top_k, max_tokens=max_tokens)
 
     return HybridSearchResult(

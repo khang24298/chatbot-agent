@@ -67,58 +67,71 @@ async def ingest_directory(kb_dir: Path, *, skip_embed: bool = False) -> None:
                     category=category,
                     options=ChunkOptions(kb_version="seed"),
                 )
-                await db.execute(
-                    """
-                    INSERT INTO kb_sources
-                      (source_id, provider, name, mime_type, lang, category, modified_time, content_hash, chunk_count, synced_at)
-                    VALUES (?, 'seed', ?, 'text/markdown', ?, ?, datetime('now'), ?, ?, datetime('now'))
-                    ON CONFLICT(source_id) DO UPDATE SET
-                      name = excluded.name,
-                      lang = excluded.lang,
-                      category = excluded.category,
-                      content_hash = excluded.content_hash,
-                      chunk_count = excluded.chunk_count,
-                      synced_at = excluded.synced_at
-                    """,
-                    (source_id, path.name, lang, category, chunked.doc_hash, len(chunked.chunks)),
-                )
-                await db.execute(
-                    """
-                    INSERT INTO kb_documents (source_id, raw_content, updated_at)
-                    VALUES (?, ?, datetime('now'))
-                    ON CONFLICT(source_id) DO UPDATE SET
-                      raw_content = excluded.raw_content,
-                      updated_at = excluded.updated_at
-                    """,
-                    (source_id, content),
-                )
-                await db.execute("DELETE FROM kb_chunks WHERE source_id = ?", (source_id,))
-                if chunked.chunks:
-                    await db.executemany(
+                async with db.transaction():
+                    await db.execute(
                         """
-                        INSERT INTO kb_chunks
-                          (id, source_id, doc_id, lang, category, title, content, title_folded, content_folded, content_hash, token_count, kb_version)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        INSERT INTO kb_sources
+                          (source_id, provider, name, mime_type, lang, category, modified_time, content_hash, chunk_count, synced_at)
+                        VALUES (?, 'seed', ?, 'text/markdown', ?, ?, datetime('now'), ?, ?, datetime('now'))
+                        ON CONFLICT(source_id) DO UPDATE SET
+                          name = excluded.name,
+                          lang = excluded.lang,
+                          category = excluded.category,
+                          content_hash = excluded.content_hash,
+                          chunk_count = excluded.chunk_count,
+                          synced_at = excluded.synced_at
                         """,
-                        [
-                            (
-                                ch.id,
-                                ch.source_id,
-                                ch.doc_id,
-                                ch.lang,
-                                ch.category,
-                                ch.title,
-                                ch.content,
-                                fold_vietnamese(ch.title),
-                                fold_vietnamese(ch.content),
-                                ch.content_hash,
-                                ch.token_count,
-                                "seed",
-                            )
-                            for ch in chunked.chunks
-                        ],
+                        (
+                            source_id,
+                            path.name,
+                            lang,
+                            category,
+                            chunked.doc_hash,
+                            len(chunked.chunks),
+                        ),
                     )
-                await db.commit()
+                    await db.execute(
+                        """
+                        INSERT INTO kb_documents (source_id, raw_content, updated_at)
+                        VALUES (?, ?, datetime('now'))
+                        ON CONFLICT(source_id) DO UPDATE SET
+                          raw_content = excluded.raw_content,
+                          updated_at = excluded.updated_at
+                        """,
+                        (source_id, content),
+                    )
+                    await db.execute("DELETE FROM kb_chunks WHERE source_id = ?", (source_id,))
+                    # The upsert above never touches policy_id, so this is what an admin chose.
+                    source_row = await db.fetchone(
+                        "SELECT policy_id FROM kb_sources WHERE source_id = ?", (source_id,)
+                    )
+                    assert source_row is not None
+                    if chunked.chunks:
+                        await db.executemany(
+                            """
+                            INSERT INTO kb_chunks
+                              (id, source_id, doc_id, lang, category, title, content, title_folded, content_folded, content_hash, token_count, kb_version, policy_id)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            [
+                                (
+                                    ch.id,
+                                    ch.source_id,
+                                    ch.doc_id,
+                                    ch.lang,
+                                    ch.category,
+                                    ch.title,
+                                    ch.content,
+                                    fold_vietnamese(ch.title),
+                                    fold_vietnamese(ch.content),
+                                    ch.content_hash,
+                                    ch.token_count,
+                                    "seed",
+                                    source_row["policy_id"],
+                                )
+                                for ch in chunked.chunks
+                            ],
+                        )
                 total_chunks += len(chunked.chunks)
                 print(f"[FTS-only] {path.name} -> {len(chunked.chunks)} chunks")
             kb_version = await recompute_and_bump_kb_version(db, kv)

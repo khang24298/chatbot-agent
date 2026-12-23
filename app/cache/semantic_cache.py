@@ -1,4 +1,8 @@
-"""Layer 1 Semantic Cache: eligibility gate, cosine >= 0.93, SQLite hydration & hit_count++."""
+"""Layer 1 Semantic Cache: eligibility gate, cosine threshold, SQLite hydration & hit_count++.
+
+Off by default (SEMANTIC_CACHE_ENABLED). Questions with different answers, such as "đổi trả 7 ngày"
+and "bảo hành 7 ngày", score above 0.93 with multilingual-e5-small, so a hit can be wrong.
+"""
 
 from __future__ import annotations
 
@@ -48,6 +52,7 @@ _LIVE_INTENT_RE = re.compile(
 )
 
 SemanticCacheSkipReason = Literal[
+    "disabled",
     "multi_turn",
     "too_short",
     "too_long",
@@ -169,8 +174,14 @@ async def lookup_semantic_cache(
     namespace: str = SEMANTIC_CACHE_NAMESPACE,
     now: Callable[[], datetime] | None = None,
     extra_bypass_keywords: Sequence[str] | None = None,
+    enabled: bool = True,
 ) -> SemanticCacheLookupResult:
     """Layer 1 semantic cache lookup; returns query_vector on miss for Layer 2 RAG reuse."""
+    if not enabled:
+        return SemanticCacheLookupResult(
+            hit=False, query_vector=query_vector, bypass_reason="disabled"
+        )
+
     eligibility = check_semantic_cache_eligibility(
         query, history, extra_bypass_keywords=extra_bypass_keywords
     )
@@ -268,8 +279,12 @@ async def write_semantic_cache(
     namespace: str = SEMANTIC_CACHE_NAMESPACE,
     now: Callable[[], datetime] | None = None,
     extra_bypass_keywords: Sequence[str] | None = None,
+    enabled: bool = True,
 ) -> SemanticCacheWriteResult:
     """Persist eligible single-turn answer into SQLite and VectorStore `semcache`."""
+    if not enabled:
+        return SemanticCacheWriteResult(written=False, reason="disabled")
+
     eligibility = check_semantic_cache_eligibility(
         query, history, extra_bypass_keywords=extra_bypass_keywords
     )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -167,11 +167,8 @@ def compose_cache_version(kb_version: str, hot_version: str) -> str:
     return f"{kb_version}:{hot_version}"
 
 
-async def recompute_and_bump_hot_version(
-    db: Database,
-    kv: KVStore,
-    now: datetime | None = None,
-) -> tuple[str, bool]:
+async def _store_hot_version(db: Database, now: datetime | None = None) -> tuple[str, bool]:
+    """Recompute hot_version into kb_meta. Must run inside the caller's transaction."""
     rows = await db.fetchall(
         """SELECT id, content_hash, tags_json, inject_mode
            FROM hot_data_sources
@@ -205,9 +202,40 @@ async def recompute_and_bump_hot_version(
              updated_at = excluded.updated_at""",
         (next_version, iso),
     )
-    await kv.put(EXACT_CACHE_KV_NAMESPACE, KV_HOT_VERSION_KEY, next_version)
-    clear_hot_data_isolate_cache()
     return next_version, True
+
+
+async def _publish_hot_version(kv: KVStore, version: str, changed: bool) -> None:
+    clear_hot_data_isolate_cache()
+    if changed:
+        await kv.put(EXACT_CACHE_KV_NAMESPACE, KV_HOT_VERSION_KEY, version)
+
+
+async def recompute_and_bump_hot_version(
+    db: Database,
+    kv: KVStore,
+    now: datetime | None = None,
+) -> tuple[str, bool]:
+    async with db.transaction():
+        version, changed = await _store_hot_version(db, now)
+    await _publish_hot_version(kv, version, changed)
+    return version, changed
+
+
+async def _write_and_bump_version(
+    db: Database,
+    kv: KVStore,
+    sql: str,
+    params: Sequence[Any],
+    now: datetime | None,
+) -> str:
+    """Change hot data and its version together, so new data never keeps an old cache version."""
+    async with db.transaction():
+        await db.execute(sql, params)
+        version, changed = await _store_hot_version(db, now)
+    # Outside the transaction: the KV store may be Redis.
+    await _publish_hot_version(kv, version, changed)
+    return version
 
 
 async def upsert_hot_data_source(
@@ -250,7 +278,9 @@ async def upsert_hot_data_source(
     if data.input_mode == "webhook":
         cfg_dict["webhookEnabled"] = True
 
-    await db.execute(
+    hot_version = await _write_and_bump_version(
+        db,
+        kv,
         """INSERT INTO hot_data_sources (
              id, name, input_mode, detected_format, tags_json, lang,
              inject_mode, trigger_keywords_json, cache_policy, source_config_json,
@@ -305,10 +335,8 @@ async def upsert_hot_data_source(
             existing.created_at if existing else iso,
             iso,
         ),
+        now,
     )
-
-    clear_hot_data_isolate_cache()
-    hot_version, _ = await recompute_and_bump_hot_version(db, kv, now)
     updated = await get_hot_data_source(db, source_id)
     assert updated is not None
     return updated, hot_version
@@ -325,9 +353,9 @@ async def delete_hot_data_source(
         hot_version = await get_active_hot_version(kv, db)
         return False, hot_version
 
-    await db.execute("DELETE FROM hot_data_sources WHERE id = ?", (source_id,))
-    clear_hot_data_isolate_cache()
-    hot_version, _ = await recompute_and_bump_hot_version(db, kv, now)
+    hot_version = await _write_and_bump_version(
+        db, kv, "DELETE FROM hot_data_sources WHERE id = ?", (source_id,), now
+    )
     return True, hot_version
 
 
@@ -382,6 +410,7 @@ async def sync_hot_data_source_from_url(
                    SET last_checked_at = ?, last_error = NULL, last_error_at = NULL
                    WHERE id = ?""",
                 (iso, source.id),
+                commit=True,
             )
             hot_version = await get_active_hot_version(kv, db)
             return HotDataSyncResult(
@@ -394,7 +423,9 @@ async def sync_hot_data_source_from_url(
                 hot_version=hot_version,
             )
 
-        await db.execute(
+        hot_version = await _write_and_bump_version(
+            db,
+            kv,
             """UPDATE hot_data_sources
                SET detected_format = ?,
                    cached_content = ?,
@@ -418,9 +449,8 @@ async def sync_hot_data_source_from_url(
                 iso,
                 source.id,
             ),
+            now,
         )
-        clear_hot_data_isolate_cache()
-        hot_version, _ = await recompute_and_bump_hot_version(db, kv, now)
         return HotDataSyncResult(
             id=source.id,
             ok=True,
@@ -437,6 +467,7 @@ async def sync_hot_data_source_from_url(
                SET last_checked_at = ?, last_error = ?, last_error_at = ?
                WHERE id = ?""",
             (iso, msg, iso, source.id),
+            commit=True,
         )
         clear_hot_data_isolate_cache()
         hot_version = await get_active_hot_version(kv, db)
@@ -478,7 +509,9 @@ async def apply_uploaded_hot_data(
     if file_name:
         cfg_dict["fileName"] = file_name
 
-    await db.execute(
+    hot_version = await _write_and_bump_version(
+        db,
+        kv,
         """UPDATE hot_data_sources
            SET detected_format = ?,
                source_config_json = ?,
@@ -503,9 +536,8 @@ async def apply_uploaded_hot_data(
             iso,
             source.id,
         ),
+        now,
     )
-    clear_hot_data_isolate_cache()
-    hot_version, _ = await recompute_and_bump_hot_version(db, kv, now)
     return HotDataSyncResult(
         id=source.id,
         ok=True,
@@ -572,7 +604,9 @@ async def apply_webhook_hot_data(
             hot_version=hot_version,
         )
 
-    await db.execute(
+    hot_version = await _write_and_bump_version(
+        db,
+        kv,
         """UPDATE hot_data_sources
            SET detected_format = ?,
                tags_json = ?,
@@ -598,9 +632,8 @@ async def apply_webhook_hot_data(
             iso,
             source.id,
         ),
+        now,
     )
-    clear_hot_data_isolate_cache()
-    hot_version, _ = await recompute_and_bump_hot_version(db, kv, now)
     return HotDataSyncResult(
         id=source.id,
         ok=True,

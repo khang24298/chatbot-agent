@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
+import logging
 from datetime import UTC, datetime
 
 import httpx
@@ -11,12 +13,14 @@ import pytest
 import respx
 from fastapi import Depends, FastAPI, Request
 
+from app.security import middleware
 from app.security.middleware import (
     TURNSTILE_VERIFY_URL,
     StrictCORSMiddleware,
     check_daily_token_budget,
     check_rate_limit,
     constant_time_equal,
+    extract_client_ip,
     require_admin_auth,
     resolve_allowed_origin,
     sign_session_token,
@@ -25,6 +29,7 @@ from app.security.middleware import (
     verify_turnstile_token,
 )
 from app.storage.db import Database
+from app.storage.kv_store import SQLiteKVStore
 from tests.conftest import FakeKVStore, make_test_config
 
 
@@ -265,6 +270,101 @@ class TestSecurityMiddlewareHelpers:
             assert (
                 await client.get("/admin-ok", headers={"Authorization": "Bearer my-secret-admin"})
             ).status_code == 200
+
+
+TRUSTED = ["172.18.0.0/16", "10.0.0.5", "fd00::/8"]
+
+
+class TestExtractClientIp:
+    @pytest.mark.parametrize(
+        ("headers", "peer", "expected"),
+        [
+            # Untrusted peer: every forwarded header is ignored.
+            ({"X-Forwarded-For": "1.1.1.1"}, "203.0.113.9", "203.0.113.9"),
+            ({"CF-Connecting-IP": "1.1.1.1"}, "203.0.113.9", "203.0.113.9"),
+            ({"X-Real-IP": "1.1.1.1"}, "203.0.113.9", "203.0.113.9"),
+            # Trusted peer: rightmost untrusted hop wins, forged left entries lose.
+            ({"X-Forwarded-For": "6.6.6.6, 198.51.100.7"}, "172.18.0.1", "198.51.100.7"),
+            ({"X-Forwarded-For": "6.6.6.6, 198.51.100.7, 10.0.0.5"}, "172.18.0.1", "198.51.100.7"),
+            ({"X-Forwarded-For": "172.18.0.9, 10.0.0.5"}, "172.18.0.1", "172.18.0.9"),
+            ({"CF-Connecting-IP": "198.51.100.7"}, "172.18.0.1", "198.51.100.7"),
+            # A non-Cloudflare proxy forwards a forged CF header untouched.
+            (
+                {"CF-Connecting-IP": "6.6.6.6", "X-Forwarded-For": "198.51.100.7"},
+                "172.18.0.1",
+                "198.51.100.7",
+            ),
+            # Invalid values are never used, nor is anything left of them.
+            ({"X-Forwarded-For": "6.6.6.6, garbage"}, "172.18.0.1", "172.18.0.1"),
+            ({"CF-Connecting-IP": "garbage"}, "172.18.0.1", "172.18.0.1"),
+            # IPv6, IPv4-mapped IPv6 and ports.
+            ({"X-Forwarded-For": "2001:db8::7"}, "fd00::1", "2001:db8::7"),
+            ({"X-Forwarded-For": "[2001:db8::7]:4711"}, "fd00::1", "2001:db8::7"),
+            ({"X-Forwarded-For": "198.51.100.7:4711"}, "172.18.0.1", "198.51.100.7"),
+            ({"X-Forwarded-For": "::ffff:198.51.100.7"}, "::ffff:172.18.0.1", "198.51.100.7"),
+            ({}, "::ffff:203.0.113.9", "203.0.113.9"),
+            ({}, None, "unknown"),
+            ({"X-Forwarded-For": "1.1.1.1"}, "not-an-ip", "unknown"),
+        ],
+    )
+    def test_resolves_client_ip(
+        self, headers: dict[str, str], peer: str | None, expected: str
+    ) -> None:
+        assert extract_client_ip(headers, peer, TRUSTED) == expected
+
+    def test_joins_repeated_xff_header_lines(self) -> None:
+        headers = httpx.Headers(
+            [("X-Forwarded-For", "6.6.6.6"), ("X-Forwarded-For", "198.51.100.7")]
+        )
+        assert extract_client_ip(headers, "10.0.0.5", TRUSTED) == "198.51.100.7"
+
+    def test_warns_once_about_headers_from_untrusted_peer(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        monkeypatch.setattr(middleware, "_untrusted_proxy_warned", False)
+        with caplog.at_level(logging.WARNING, logger=middleware.__name__):
+            extract_client_ip({}, "172.17.0.1")
+            # uvicorn already swapped the loopback proxy for the client: nothing to warn about.
+            extract_client_ip({"X-Forwarded-For": "198.51.100.7"}, "198.51.100.7")
+            assert caplog.records == []
+            for _ in range(3):
+                extract_client_ip({"X-Forwarded-For": "198.51.100.7"}, "172.17.0.1")
+        assert len(caplog.records) == 1
+        assert "TRUSTED_PROXIES" in caplog.text
+
+
+class TestRateLimitConcurrency:
+    @pytest.mark.parametrize(("per_10m", "per_day"), [(5, 100), (100, 5)])
+    async def test_concurrent_requests_cannot_exceed_limit(
+        self, db: Database, per_10m: int, per_day: int
+    ) -> None:
+        kv = SQLiteKVStore(db)
+        now_ms = int(datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC).timestamp() * 1000)
+
+        results = await asyncio.gather(
+            *(
+                check_rate_limit(
+                    kv=kv,
+                    ip="203.0.113.10",
+                    limit_per_10_min=per_10m,
+                    limit_per_day=per_day,
+                    now_ms=now_ms,
+                )
+                for _ in range(30)
+            )
+        )
+        assert sum(r.allowed for r in results) == 5
+
+    async def test_blocked_requests_do_not_consume_daily_quota(self, fake_kv: FakeKVStore) -> None:
+        now_ms = int(datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC).timestamp() * 1000)
+        results = [
+            await check_rate_limit(
+                kv=fake_kv, ip="1.2.3.4", limit_per_10_min=2, limit_per_day=10, now_ms=now_ms
+            )
+            for _ in range(6)
+        ]
+        assert [r.allowed for r in results] == [True, True, False, False, False, False]
+        assert {r.remaining_day for r in results[2:]} == {8}
 
 
 class TestHttpRoutesImageValidationAndQuota:

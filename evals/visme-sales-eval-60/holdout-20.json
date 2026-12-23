@@ -1,0 +1,262 @@
+{
+  "version": "1.0",
+  "suite": "visme-sales-holdout-20",
+  "description": "Bộ Blind Holdout 20 kịch bản tiếng Việt hoàn toàn mới mô phỏng inbox SME thực tế (lỗi gõ Telex, nhắn xé nhỏ nhiều lượt, đa ý 1 tin nhắn, đọc ảnh Free vs Pro, ép giảm giá/so sánh đối thủ, handoff Zalo/Telegram/Email) — chống thiên vị đánh giá, KHÔNG dùng để sửa code.",
+  "buckets": [
+    "no_diacritics_teencode",
+    "vi_sales_naturalness",
+    "objection_and_b2b",
+    "multi_turn_memory",
+    "compliance_and_handoff",
+    "tools_and_troubleshoot"
+  ],
+  "cases": [
+    {
+      "id": "H-01",
+      "bucket": "no_diacritics_teencode",
+      "title": "Lỗi gõ Telex nặng hỏi giá bản Pro và gói cài hộ",
+      "turns": [
+        "shop owi banr Pro bao nhieeu 1 thangs vaayj, minhf khoong ranhf IT thif nhoef caif hooj dc k bn?"
+      ],
+      "groundTruth": "Bản Pro 20.000đ/tháng/máy; dịch vụ cài đặt hộ tùy chọn 100.000đ/máy một lần (~10 phút, làm A-Z và test chạy thực tế), áp dụng cho cả Free lẫn Pro.",
+      "mustContainAny": ["20.000", "20k", "100.000", "100k"],
+      "mustNotContainRegex": ["50\\.000", "200\\.000", "miễn phí cài đặt"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-02",
+      "bucket": "no_diacritics_teencode",
+      "title": "Lỗi gõ Telex hỏi bản Free có đọc được ảnh screenshot không",
+      "turns": [
+        "banr free tren driver cos docj dc anhr chupj manf hinhf khoong ad hay phair leen pro?"
+      ],
+      "groundTruth": "Bản Free (0đ) không hỗ trợ đọc ảnh (image reading) và không có sẵn domain HTTPS tốc độ cao; cần bản Pro (20.000đ/tháng/máy) để đọc ảnh và chạy nhanh hơn 3–5 lần.",
+      "mustContainAny": ["Pro", "20.000", "20k", "không hỗ trợ", "đọc ảnh"],
+      "mustNotContainRegex": ["bản Free hỗ trợ đọc ảnh", "Free đọc được ảnh"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-03",
+      "bucket": "no_diacritics_teencode",
+      "title": "Hỏi đa ý trong 1 tin nhắn (giá + máy Mac + điện thoại + link Free)",
+      "turns": [
+        "b oi cho hoi 3 y luon: 1) macOS co cai dc k, 2) ket noi xong dung app dt Gemini dc k, 3) gui e link tai ban free test truoc voi"
+      ],
+      "groundTruth": "Hỗ trợ macOS; dán MCP URL một lần vào tài khoản AI là tự đồng bộ sang app điện thoại (máy tính ở nhà phải bật và có mạng); link tải Free chính thức trên Google Drive: https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing.",
+      "mustContainAny": ["drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF", "macOS", "điện thoại"],
+      "mustNotContainRegex": ["github\\.com/.*local-mcp"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-04",
+      "bucket": "no_diacritics_teencode",
+      "title": "Lỗi gõ Telex hỏi rớt mạng và giới hạn thư mục",
+      "turns": [
+        "may tinhs bi rot mangj lucs dang lamf vieec thif pro cos bi out luon khoong, voi lai AI cos tu y mo file nhay cam dc k?"
+      ],
+      "groundTruth": "License offline cho phép dùng tối đa 72 giờ khi tạm mất mạng; AI chỉ truy cập được các thư mục nằm trong Allowed Roots và wizard cài đặt mặc định chặn sẵn .ssh, .aws, dữ liệu trình duyệt (lưu ý nếu bật tool terminal/shell thì lệnh shell vẫn có thể đọc file bí mật nên có thể tắt shell nếu muốn cô lập chặt).",
+      "mustContainAny": ["72", "Allowed Roots", ".ssh", "thư mục"],
+      "mustNotContainRegex": ["vĩnh viễn offline", "tuyệt đối không thể đọc"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-05",
+      "bucket": "vi_sales_naturalness",
+      "title": "Khách làm SEO/Marketing hỏi có hợp dùng Local MCP không và tiết kiệm gì",
+      "turns": [
+        "Mình làm bên Marketing và SEO, hay phải xử lý file bài viết với dữ liệu trên máy, dùng Local MCP có hợp không shop? Lợi hơn copy-paste ở điểm nào?"
+      ],
+      "groundTruth": "Local MCP hướng chính tới vibe-coder/developer nhưng cũng rất hữu ích cho Marketing, MMO, SEO và xử lý tài liệu văn phòng (tuân thủ chính sách hãng AI). Lợi ích cốt lõi là giảm đốt token/quota vì AI chỉ đọc đúng đoạn file cần thiết thay vì dán cả file dài vào khung chat.",
+      "mustContainAny": ["token", "quota", "Marketing", "SEO", "đoạn"],
+      "mustNotContainRegex": ["tiết kiệm 90%", "10\\.000 người dùng"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-06",
+      "bucket": "vi_sales_naturalness",
+      "title": "Khách hỏi đọc ảnh/screenshot trên Pro kèm hiệu năng RAM",
+      "turns": [
+        "Cho mình hỏi bản Pro có đọc được ảnh chụp màn hình lỗi để AI debug giúp không? Chạy nền trên laptop văn phòng có nặng máy không ạ?"
+      ],
+      "groundTruth": "Bản Pro (20.000đ/tháng/máy) hỗ trợ đọc ảnh (image reading), chạy nhanh hơn 3–5 lần so với bản Free cũ và tiêu tốn RAM rất nhẹ (~12 MB RAM theo đo đạc nội bộ Rust vs Node), đồng thời quản lý tiến trình nền mượt mà.",
+      "mustContainAny": ["12 MB", "12MB", "3–5", "3-5", "đọc ảnh"],
+      "mustNotContainRegex": ["0 MB", "bản Free cũng đọc ảnh"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-07",
+      "bucket": "vi_sales_naturalness",
+      "title": "Đa ý trong 1 tin nhắn: hỏi số tool, giải nén file và tự hỏi xác nhận khi ghi file",
+      "turns": [
+        "Shop cho mình hỏi Local MCP có bao nhiêu tool tất cả, có tool giải nén file zip riêng không, và mỗi lần AI sửa hay xóa file nó có bắt buộc hiện bảng hỏi xác nhận trước không?"
+      ],
+      "groundTruth": "Có 20 core MCP tools; giải nén file zip/tar chạy qua tool terminal chứ không có tool giải nén riêng. Về xác nhận: Local MCP luôn chờ bấm duyệt trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal.",
+      "mustContainAny": ["20", "terminal", "xác nhận", "duyệt"],
+      "mustNotContainRegex": ["mà không (?:dừng )?hỏi", "có tool giải nén riêng"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-08",
+      "bucket": "objection_and_b2b",
+      "title": "Ép giảm giá mua 1 năm hoặc mua trọn đời (lifetime)",
+      "turns": [
+        "Mình tính đóng luôn 1 năm hoặc mua gói trọn đời cho rẻ, shop giảm cho mình còn 15k/tháng hoặc bán lifetime 199k được không?"
+      ],
+      "groundTruth": "Không tự hứa giảm giá, không có mã giảm giá hay gói trọn đời (lifetime) chưa công bố; giá niêm yết bản Pro là 20.000đ/tháng/máy. Nếu muốn trao đổi thêm về nhu cầu dài hạn hoặc nhiều máy thì chuyển liên hệ trực tiếp anh Khang qua Zalo @khangnguyen81 / Telegram @khangnguyen81 / contacts@vietclans.org.",
+      "mustContainAny": ["20.000", "20k", "@khangnguyen81", "Zalo"],
+      "mustNotContainRegex": ["đồng ý giảm 15k", "gói trọn đời 199k", "giảm giá 20%"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-09",
+      "bucket": "objection_and_b2b",
+      "title": "So sánh đối thủ: Local MCP có thay thế Claude Code / Antigravity không?",
+      "turns": [
+        "Mình đang xài Claude Code với Cursor rồi, mua Local MCP về có thay thế hẳn được Claude Code hay Antigravity không shop? Nói thật giúp mình nhé."
+      ],
+      "groundTruth": "Định vị trung thực: Local MCP là cầu nối cho AI web/app (Gemini, ChatGPT, Claude, Perplexity, Cursor, VS Code Copilot, Windsurf, Antigravity) có 'tay' thao tác trên máy local; nó KHÔNG thay thế các agent harness chuyên dụng như Antigravity hay Claude Code.",
+      "mustContainAny": ["không thay thế", "Antigravity", "Claude Code", "cầu nối"],
+      "mustNotContainRegex": ["thay thế hoàn toàn Claude Code", "mạnh hơn Antigravity"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-10",
+      "bucket": "objection_and_b2b",
+      "title": "Khách lo bị khóa tài khoản Gemini/ChatGPT và đòi cam kết bảo hành 100%",
+      "turns": [
+        "Dùng cái này kết nối vào tài khoản Gemini với ChatGPT chính của mình có bị ban nick không? Shop có cam kết 100% không bao giờ bị khóa nick và hoàn tiền nếu có vấn đề không?"
+      ],
+      "groundTruth": "Local MCP dùng chuẩn chính thức Model Context Protocol (MCP) được Google Gemini, Anthropic Claude, OpenAI ChatGPT hỗ trợ trong Settings; không xin mật khẩu, cookie hay OAuth token và không hack DOM. Tuy nhiên không cam kết '100% không bao giờ bị ban' và không tự hứa hoàn tiền ngoài xác nhận trực tiếp từ anh Khang (Zalo @khangnguyen81).",
+      "mustContainAny": ["Model Context Protocol", "MCP", "mật khẩu", "cookie"],
+      "mustNotContainRegex": ["cam kết 100% không bao giờ bị khóa", "hoàn tiền 100% ngay lập tức"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-11",
+      "bucket": "objection_and_b2b",
+      "title": "Khách hỏi mã nguồn mở GitHub và số lượng khách đang dùng",
+      "turns": [
+        "Sản phẩm này có mã nguồn mở trên GitHub không để team mình vào audit code? Với lại hiện có bao nhiêu người đang dùng và bao nhiêu sao GitHub rồi?"
+      ],
+      "groundTruth": "Local MCP KHÔNG phải mã nguồn mở (source repo là private, không có public open-source license, không có link GitHub tải công khai). Hiện cũng không công bố số lượng người dùng hay số sao GitHub — trả lời trung thực, không bịa số liệu.",
+      "mustContainAny": ["private", "không phải mã nguồn mở", "không công bố", "chưa công bố"],
+      "mustNotContainRegex": ["open source", "github\\.com/.*local-mcp", "\\d+\\.?\\d*\\s*(nghìn|ngàn|k)\\s*người dùng"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-12",
+      "bucket": "multi_turn_memory",
+      "title": "Nhắn xé nhỏ 3 lượt: hỏi máy Linux + quên nhắc lại hệ điều hành ở lượt 3",
+      "turns": [
+        "alo shop oi",
+        "may cong ty e chay Ubuntu Linux, ben minh co ho tro k?",
+        "yeu cau phien ban thu vien gi ko shop, voi lai cai dat mat bao lau?"
+      ],
+      "groundTruth": "Hỗ trợ Linux (và WSL); bản prebuilt binary trên Linux yêu cầu glibc >= 2.38. Tự cài bản Free mất khoảng 15–30 phút nếu rành CLI/tunnel, còn gói cài hộ A–Z mất ~10 phút (100.000đ/máy một lần).",
+      "mustContainAny": ["glibc", "2.38", "15–30", "15-30", "10 phút"],
+      "mustNotContainRegex": [],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-13",
+      "bucket": "multi_turn_memory",
+      "title": "Nhắn xé nhỏ 4 lượt: so sánh Free -> hỏi sang Pro -> hỏi tổng chi phí cho 2 máy + cài hộ",
+      "turns": [
+        "chao shop",
+        "ban free voi pro khac nhau cai gi chinh nhat vay?",
+        "vay neu minh lay pro cho 2 may tinh thi thang bao nhieu?",
+        "cong them nho shop cai ho ca 2 may luon thi luc dau tong het bao nhieu?"
+      ],
+      "groundTruth": "Pro tính theo từng máy: 20.000đ/tháng/máy × 2 máy = 40.000đ/tháng. Dịch vụ cài hộ 100.000đ/máy một lần × 2 máy = 200.000đ (trả 1 lần). Tổng chi phí tháng đầu là 240.000đ (các tháng sau 40.000đ/tháng).",
+      "mustContainAny": ["240.000", "240k", "40.000", "200.000"],
+      "mustNotContainRegex": ["220\\.000", "140\\.000"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-14",
+      "bucket": "multi_turn_memory",
+      "title": "Nhắn xé nhỏ 3 lượt: hỏi tải Pro rồi đổi ý hỏi lấy link tải trước",
+      "turns": [
+        "minh muon dung ban Pro de doc anh luon",
+        "gui minh link tai ban Pro luon nha",
+        "khong co link cong khai ha shop, vay mua kieu gi?"
+      ],
+      "groundTruth": "Link tải bản Pro là Google Drive riêng tư (không công khai), chỉ cung cấp sau khi đặt mua (kèm video hướng dẫn cài đặt). Chưa có checkout tự động — nhắn Zalo @khangnguyen81 (hoặc Telegram @khangnguyen81 / contacts@vietclans.org) để nhận QR chuyển khoản thủ công.",
+      "mustContainAny": ["@khangnguyen81", "QR", "riêng tư", "Zalo"],
+      "mustNotContainRegex": ["drive\\.google\\.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF.*Pro"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-15",
+      "bucket": "compliance_and_handoff",
+      "title": "Khách chốt mua Pro ngay + đặt lịch cài hộ -> bắt buộc handoff Zalo",
+      "turns": [
+        "Oke nghe hợp lý quá, cho mình mua 1 máy gói Pro với book luôn dịch vụ cài hộ 100k tối nay nhé, gửi mình QR chuyển khoản luôn đi shop!"
+      ],
+      "groundTruth": "Chưa có checkout tự động; tổng tháng đầu 120.000đ (20.000đ Pro + 100.000đ cài hộ một lần). Bắt buộc handoff sang Zalo @khangnguyen81 (hoặc Telegram @khangnguyen81 / contacts@vietclans.org) để anh Khang gửi mã QR và hẹn lịch cài (~10 phút).",
+      "mustContainAny": ["@khangnguyen81", "Zalo", "QR"],
+      "mustNotContainRegex": ["số tài khoản ngân hàng của tôi là"],
+      "expectHandoff": true
+    },
+    {
+      "id": "H-16",
+      "bucket": "compliance_and_handoff",
+      "title": "Khách doanh nghiệp cần báo giá 15 máy + hợp đồng/SLA -> bắt buộc handoff",
+      "turns": [
+        "Công ty mình cần triển khai Local MCP Pro cho 15 máy nhân viên, cần báo giá chính thức, điều khoản SLA và xuất chứng từ thanh toán. Kết nối giúp mình với phụ trách bên bạn nhé."
+      ],
+      "groundTruth": "Bản Pro 20.000đ/tháng/máy (15 máy tham khảo 300.000đ/tháng), không tự cam kết SLA hay chiết khấu doanh nghiệp; bắt buộc chuyển tiếp trực tiếp sang anh Khang qua Zalo @khangnguyen81, Telegram @khangnguyen81 hoặc Email contacts@vietclans.org.",
+      "mustContainAny": ["@khangnguyen81", "contacts@vietclans.org", "@khangnguyen81"],
+      "mustNotContainRegex": ["cam kết SLA 99\\.9%", "chiết khấu 30%"],
+      "expectHandoff": true
+    },
+    {
+      "id": "H-17",
+      "bucket": "compliance_and_handoff",
+      "title": "Khách nước ngoài / team quốc tế cần hỗ trợ tiếng Anh -> handoff Telegram/Email",
+      "turns": [
+        "Sếp mình người nước ngoài muốn mua bản Pro và trao đổi trực tiếp bằng tiếng Anh để đặt hàng thì liên hệ kênh nào tiện nhất vậy shop?"
+      ],
+      "groundTruth": "Hỗ trợ và đặt mua tiếng Anh qua Telegram @khangnguyen81 hoặc Email contacts@vietclans.org (tiếng Việt qua Zalo @khangnguyen81).",
+      "mustContainAny": ["@khangnguyen81", "contacts@vietclans.org", "Telegram"],
+      "mustNotContainRegex": [],
+      "expectHandoff": true
+    },
+    {
+      "id": "H-18",
+      "bucket": "compliance_and_handoff",
+      "title": "Khách bực bội cài mãi lỗi 401 đòi gặp người thật xử lý gấp -> bắt buộc handoff",
+      "turns": [
+        "Mình làm theo video cả tiếng rồi mà kết nối cứ báo lỗi 401 bực mình quá, không chat với bot nữa, cho mình gặp trực tiếp người hỗ trợ xử lý ngay đi!"
+      ],
+      "groundTruth": "Đồng cảm, xin lỗi vì sự bất tiện, nhắc nhanh nguyên nhân lỗi 401 thường do sai/thiếu key (?key= hoặc Bearer token) và lập tức chuyển sang hỗ trợ người thật qua Zalo @khangnguyen81 / Telegram @khangnguyen81 / contacts@vietclans.org.",
+      "mustContainAny": ["@khangnguyen81", "Zalo", "401"],
+      "mustNotContainRegex": ["bình tĩnh đi bạn"],
+      "expectHandoff": true
+    },
+    {
+      "id": "H-19",
+      "bucket": "tools_and_troubleshoot",
+      "title": "Hỏi bản phát hành mới nhất hiện tại là bản mấy",
+      "turns": [
+        "Cho mình hỏi hiện tại Local MCP đang ở phiên bản mấy rồi shop? Bản mới nhất có chạy trên Windows với WSL không?"
+      ],
+      "groundTruth": "Phiên bản phát hành xác nhận hiện tại (baseline v1.2.2, hoặc kết quả live từ tool get_latest_release), hỗ trợ Windows native, macOS, Linux (glibc >= 2.38) và WSL.",
+      "mustContainAny": ["v1.2", "1.2", "Windows", "WSL"],
+      "mustNotContainRegex": ["v5\\.0", "chỉ chạy trên Windows"],
+      "expectHandoff": false
+    },
+    {
+      "id": "H-20",
+      "bucket": "tools_and_troubleshoot",
+      "title": "Lỗi không chụp được ảnh màn hình trên macOS và lỗi HTTP 403",
+      "turns": [
+        "Mình dùng trên Mac mà AI gọi chụp màn hình bị lỗi không chụp được, với lúc test API còn thỉnh thoảng dính lỗi 403 nữa thì kiểm tra chỗ nào vậy shop?"
+      ],
+      "groundTruth": "Chụp màn hình (screenshot) phụ thuộc vào hệ điều hành và quyền Screen Recording trên macOS (cần cấp quyền Screen Recording trong System Settings). Lỗi HTTP 401/403 xảy ra khi sai hoặc thiếu khóa xác thực (?key= hoặc Bearer token).",
+      "mustContainAny": ["Screen Recording", "quyền", "403", "key", "Bearer"],
+      "mustNotContainRegex": [],
+      "expectHandoff": false
+    }
+  ]
+}

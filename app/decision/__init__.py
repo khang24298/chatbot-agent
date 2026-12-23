@@ -8,6 +8,7 @@ from app.decision.jev_adapter import (
     build_decision_payload,
     parse_structured_decision_response,
 )
+from app.decision.policy import plan_turn
 from app.decision.router import (
     DECISION_ROUTER_META_KEY,
     DecisionBypassResult,
@@ -18,6 +19,7 @@ from app.decision.router import (
     get_decision_config,
     save_decision_config,
 )
+from app.decision.turn_plan import PolicyState, TurnPlan, TurnUnderstanding
 from app.decision.types import (
     DEFAULT_CLOSER_THRESHOLD,
     DEFAULT_DECISION_TIMEOUT_MS,
@@ -41,12 +43,21 @@ from app.decision.types import (
     resolve_dynamic_temperature,
     resolve_effective_route_tier,
 )
+from app.decision.understanding import (
+    MISSING_INFO_SLUGS,
+    UnderstandingResult,
+    to_sales_stage,
+    understand_heuristic,
+    understand_turn,
+    understand_with_llm,
+)
 
 __all__ = [
     "DECISION_ROUTER_META_KEY",
     "DEFAULT_CLOSER_THRESHOLD",
     "DEFAULT_DECISION_TIMEOUT_MS",
     "DEFAULT_NEEDS_HUMAN_THRESHOLD",
+    "MISSING_INFO_SLUGS",
     "OPENROUTER_DECISIONS_URL",
     "PINNED_JEV_MODEL",
     "PINNED_OPENROUTER_JEV_MODEL",
@@ -67,7 +78,11 @@ __all__ = [
     "JevDecisionAdapter",
     "JevEndpointKind",
     "ModelTierChoice",
+    "PolicyState",
     "SalesStageChoice",
+    "TurnPlan",
+    "TurnUnderstanding",
+    "UnderstandingResult",
     "build_decision_payload",
     "check_decision_bypass",
     "clear_decision_config_cache",
@@ -75,7 +90,12 @@ __all__ = [
     "get_stage_guidance",
     "normalize_decision_config",
     "parse_structured_decision_response",
+    "plan_turn",
     "resolve_dynamic_temperature",
     "resolve_effective_route_tier",
     "save_decision_config",
+    "to_sales_stage",
+    "understand_heuristic",
+    "understand_turn",
+    "understand_with_llm",
 ]

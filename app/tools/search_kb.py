@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.identity import Principal
 from app.llm.types import EmbeddingAdapter
 from app.rag.retriever import hybrid_search
 from app.storage.db import Database
@@ -42,11 +43,13 @@ async def execute_search_kb(
     db: Database,
     vector_store: VectorStore,
     embeddings: EmbeddingAdapter,
+    principal: Principal,
 ) -> dict[str, Any]:
     result = await hybrid_search(
         db=db,
         vector_store=vector_store,
         embeddings=embeddings,
+        principal=principal,
         query=args.query,
         category=args.category,
         lang=args.lang,

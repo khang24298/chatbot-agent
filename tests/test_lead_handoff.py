@@ -22,6 +22,7 @@ from app.agent.loop import (
     run_support_agent_stream,
 )
 from app.agent.prompt import OFFICIAL_ZALO_PHONE
+from app.decision.turn_plan import TurnPlan
 from app.llm.types import LLMRequest, LLMResponse, LLMUsage
 from app.notify.email import LeadAlert, notify_lead_once
 from app.rag.golden_qa import clear_golden_qa_count_cache
@@ -57,6 +58,21 @@ class TestLeadHandoff:
         assert promises_handoff("Em đã chuyển yêu cầu cho nhân viên hỗ trợ.", "vi") is True
         assert promises_handoff("Em có thể chuẩn bị thẻ liên hệ nếu anh cần.", "vi") is False
         assert promises_handoff("Em đã báo giá ở trên rồi ạ.", "vi") is False
+        for claim in (
+            "Em đã ghi nhận thông tin và chuyển cho kỹ thuật ạ.",
+            "Em đã gửi thông tin cho đội ngũ hỗ trợ rồi ạ.",
+            "Em đã báo cho bên em xử lý rồi ạ.",
+            "Em đã báo shop rồi ạ.",
+            "Em đã chuyển thông tin rồi nha.",
+        ):
+            assert promises_handoff(claim, "vi") is True, claim
+        for plain in (
+            "Dạ em đã ghi nhận thông tin ạ.",
+            "Em đã ghi nhận yêu cầu của anh, cần gì anh cứ nhắn nhé.",
+            "Em đã gửi thông tin bảng giá ở trên ạ.",
+            "Anh đã chuyển khoản cho shop thì gửi em ảnh nhé.",
+        ):
+            assert promises_handoff(plain, "vi") is False, plain
         assert promises_handoff("I've forwarded this to our team.", "en") is True
 
     def test_polite_offers_are_not_treated_as_promises(self) -> None:
@@ -88,6 +104,8 @@ class TestLeadHandoff:
     def test_contains_phone_number_excludes_official_zalo_and_prices(self) -> None:
         assert contains_phone_number("zalo mình 0901 234 567 nhé") is True
         assert contains_phone_number(f"{OFFICIAL_ZALO_PHONE} phải số shop không") is False
+        assert contains_phone_number("zalo @khangnguyen81 đúng không") is False
+        assert contains_phone_number("@khangnguyen81 đúng không, số mình 0901 234 567") is True
         assert contains_phone_number("2 máy 40000 cộng cài 200000") is False
 
     def test_resolve_missing_handoff_picks_intent_and_skips_unneeded(self) -> None:
@@ -130,6 +148,35 @@ class TestLeadHandoff:
             )
             is None
         )
+
+    @pytest.mark.parametrize(
+        ("query", "answer", "plan", "expected"),
+        [
+            (
+                "ok",
+                "Dạ vâng ạ.",
+                TurnPlan(action="handoff", card_policy="required", handoff_intent="setup_service"),
+                "setup_service",
+            ),
+            # The stage alone no longer forces a card.
+            ("giá gói Pro bao nhiêu", "Dạ 20.000đ ạ.", TurnPlan(card_policy="blocked"), None),
+            ("giá gói Pro bao nhiêu", "Dạ 20.000đ ạ.", TurnPlan(card_policy="allowed"), None),
+            ("Pro nhé 0901 234 567", "Dạ vâng ạ.", TurnPlan(card_policy="blocked"), "buy_pro"),
+            ("ok", PROMISE, TurnPlan(card_policy="blocked"), "general_contact"),
+        ],
+    )
+    def test_resolve_missing_handoff_follows_plan(
+        self, query: str, answer: str, plan: TurnPlan, expected: str | None
+    ) -> None:
+        got = resolve_missing_handoff(
+            query=query,
+            answer=answer,
+            lang="vi",
+            sales_pro=True,
+            sales_stage="ready_to_buy",
+            plan=plan,
+        )
+        assert got == expected
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("stream", [False, True])

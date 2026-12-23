@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import math
@@ -23,6 +24,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from app.config import AppConfig
+from app.identity.admin import write_audit_entry
 from app.llm.types import SupportLang
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
@@ -122,21 +124,94 @@ def extract_bearer_token(header_value: str | None) -> str | None:
     return token if token else None
 
 
-def extract_client_ip(headers: Mapping[str, str], fallback_host: str | None = None) -> str:
-    """Extract client IP from proxy headers or socket host."""
-    lower = {k.lower(): v for k, v in headers.items()}
-    cf_ip = (lower.get("cf-connecting-ip") or "").strip()
-    if cf_ip:
-        return cf_ip
-    xff = (lower.get("x-forwarded-for") or "").split(",")[0].strip()
-    if xff:
-        return xff
-    real_ip = (lower.get("x-real-ip") or "").strip()
-    if real_ip:
-        return real_ip
-    if fallback_host and fallback_host.strip():
-        return fallback_host.strip()
-    return "unknown"
+_IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+_untrusted_proxy_warned = False
+
+
+def _parse_ip(value: str | None) -> _IPAddress | None:
+    """Parse an IP, tolerating `v4:port` and `[v6]:port`; IPv4-mapped IPv6 becomes IPv4."""
+    text = (value or "").strip()
+    if text.startswith("["):
+        text = text[1:].partition("]")[0]
+    elif text.count(":") == 1:
+        text = text.partition(":")[0]
+    try:
+        ip = ipaddress.ip_address(text.partition("%")[0])
+    except ValueError:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    return ip
+
+
+def _is_trusted_proxy(ip: _IPAddress, trusted_proxies: Sequence[str]) -> bool:
+    return any(ip in ipaddress.ip_network(entry, strict=False) for entry in trusted_proxies)
+
+
+def _warn_untrusted_proxy_once(peer: str) -> None:
+    global _untrusted_proxy_warned
+    if _untrusted_proxy_warned:
+        return
+    _untrusted_proxy_warned = True
+    logger.warning(
+        "security: ignoring forwarded-IP headers from %s, which is not in TRUSTED_PROXIES. "
+        "If that is your reverse proxy or tunnel, all visitors now share one rate limit: "
+        "add its IP or CIDR to TRUSTED_PROXIES. (Logged once per process.)",
+        peer,
+    )
+
+
+def extract_client_ip(
+    headers: Mapping[str, str],
+    fallback_host: str | None = None,
+    trusted_proxies: Sequence[str] = (),
+) -> str:
+    """Client IP for rate limiting; forwarded headers count only when the peer is trusted."""
+    forwarded: dict[str, list[str]] = {}
+    for name, value in headers.items():
+        forwarded.setdefault(name.lower(), []).append(value)
+
+    # Repeated X-Forwarded-For lines form one list, in order.
+    hops = [
+        hop.strip()
+        for line in forwarded.get("x-forwarded-for", [])
+        for hop in line.split(",")
+        if hop.strip()
+    ]
+    single_ip_headers = [
+        value
+        for name in ("cf-connecting-ip", "x-real-ip")
+        for value in forwarded.get(name, [])
+        if value.strip()
+    ]
+
+    peer = _parse_ip(fallback_host)
+    if peer is None:
+        return "unknown"
+
+    if not _is_trusted_proxy(peer, trusted_proxies):
+        # uvicorn's proxy_headers may already have replaced a loopback peer with an XFF hop.
+        already_resolved = any(_parse_ip(hop) == peer for hop in hops)
+        if (hops or single_ip_headers) and not already_resolved:
+            _warn_untrusted_proxy_once(str(peer))
+        return str(peer)
+
+    if not hops:
+        # Only without XFF: a proxy that is not Cloudflare passes a forged CF header through.
+        candidates = (_parse_ip(value) for value in single_ip_headers)
+        return str(next((ip for ip in candidates if ip is not None), peer))
+
+    client = peer
+    for hop in reversed(hops):
+        ip = _parse_ip(hop)
+        if ip is None:
+            # Nothing left of an unreadable hop is vouched for by a trusted proxy.
+            break
+        client = ip
+        if not _is_trusted_proxy(ip, trusted_proxies):
+            break
+    return str(client)
 
 
 # -----------------------------------------------------------------------------
@@ -256,9 +331,10 @@ async def verify_turnstile_token(
             error_codes=error_codes,
         )
     except Exception as exc:  # noqa: BLE001
+        logger.warning("security: Turnstile verification failed: %s", exc)
         return TurnstileVerifyResult(
             ok=False,
-            reason=str(exc) or "turnstile_network_error",
+            reason="turnstile_network_error",
         )
     finally:
         if owns_client:
@@ -406,41 +482,47 @@ async def check_rate_limit(
     key_10m = f"rl:10m:{safe_ip}:{bucket_10m}"
     key_day = f"rl:day:{safe_ip}:{day_key}"
 
-    count_10m = await _read_counter(kv, namespace, key_10m)
-    count_day = await _read_counter(kv, namespace, key_day)
-
-    if count_10m >= limit_per_10_min:
+    def blocked_10m(count_day: int) -> RateLimitResult:
         window_end_ms = (bucket_10m + 1) * 600_000
-        retry_after = max(1, math.ceil((window_end_ms - effective_now_ms) / 1000.0))
         return RateLimitResult(
             allowed=False,
             window="10m",
             remaining_10m=0,
             remaining_day=max(0, limit_per_day - count_day),
-            retry_after_seconds=retry_after,
+            retry_after_seconds=max(1, math.ceil((window_end_ms - effective_now_ms) / 1000.0)),
         )
 
-    if count_day >= limit_per_day:
+    def blocked_day(count_10m: int) -> RateLimitResult:
         next_day = datetime.strptime(day_key, "%Y-%m-%d").replace(tzinfo=UTC) + timedelta(days=1)
         next_day_ms = int(next_day.timestamp() * 1000)
-        retry_after = max(1, math.ceil((next_day_ms - effective_now_ms) / 1000.0))
         return RateLimitResult(
             allowed=False,
             window="day",
             remaining_10m=max(0, limit_per_10_min - count_10m),
             remaining_day=0,
-            retry_after_seconds=retry_after,
+            retry_after_seconds=max(1, math.ceil((next_day_ms - effective_now_ms) / 1000.0)),
         )
 
-    next_10m = count_10m + 1
-    next_day = count_day + 1
-    await kv.put(namespace, key_10m, str(next_10m), ttl_seconds=660)
-    await kv.put(namespace, key_day, str(next_day), ttl_seconds=90_000)
+    # Already over the limit: answer without counting, so retries do not use up other quota.
+    count_10m = await _read_counter(kv, namespace, key_10m)
+    count_day = await _read_counter(kv, namespace, key_day)
+    if count_10m >= limit_per_10_min:
+        return blocked_10m(count_day)
+    if count_day >= limit_per_day:
+        return blocked_day(count_10m)
+
+    # The reads above can be stale under concurrency; the atomic increments decide.
+    count_10m = await kv.incr(namespace, key_10m, 660)
+    if count_10m > limit_per_10_min:
+        return blocked_10m(count_day)
+    count_day = await kv.incr(namespace, key_day, 90_000)
+    if count_day > limit_per_day:
+        return blocked_day(count_10m)
 
     return RateLimitResult(
         allowed=True,
-        remaining_10m=max(0, limit_per_10_min - next_10m),
-        remaining_day=max(0, limit_per_day - next_day),
+        remaining_10m=max(0, limit_per_10_min - count_10m),
+        remaining_day=max(0, limit_per_day - count_day),
         retry_after_seconds=0,
     )
 
@@ -515,3 +597,30 @@ def require_admin_auth(request: Request, config: AppConfig) -> None:
         raise HTTPException(status_code=503, detail="Admin API is not configured")
     if not verify_admin_auth(request.headers.get("authorization"), config.admin_api_key):
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+class AdminAuditMiddleware(BaseHTTPMiddleware):
+    """Record admin requests that `authorize_admin` marked, with the status they ended in."""
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            await self._record(request, status)
+
+    async def _record(self, request: Request, status: int) -> None:
+        if not getattr(request.state, "admin_audit", False):
+            return
+        runtime = request.app.state.runtime
+        route = request.scope.get("route")
+        await write_audit_entry(
+            runtime.db,
+            request.state.admin_actor,
+            action=f"{request.method} {getattr(route, 'path', request.url.path)}",
+            target=getattr(request.state, "admin_audit_target", request.url.path),
+            status=status,
+            now=runtime.now_dt(),
+        )

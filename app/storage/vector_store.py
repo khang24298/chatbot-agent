@@ -62,6 +62,12 @@ class VectorStore(ABC):
         """Delete specific vector IDs from a namespace."""
 
     @abstractmethod
+    async def set_metadata(
+        self, namespace: str, ids: Sequence[str], patch: Mapping[str, str]
+    ) -> None:
+        """Merge metadata keys into existing vectors without touching the embeddings."""
+
+    @abstractmethod
     async def delete_by_namespace(self, namespace: str) -> int:
         """Delete all vectors in a namespace."""
 
@@ -249,6 +255,22 @@ class SQLiteNumpyVectorStore(VectorStore):
         await cursor.close()
         self.invalidate_cache(namespace)
         return deleted
+
+    async def set_metadata(
+        self, namespace: str, ids: Sequence[str], patch: Mapping[str, str]
+    ) -> None:
+        if not ids or not patch:
+            return
+        assignments = ", ".join("?, ?" for _ in patch)
+        values = [item for key, value in patch.items() for item in (f"$.{key}", value)]
+        placeholders = ",".join("?" for _ in ids)
+        await self._db.execute(
+            f"UPDATE vector_entries SET metadata_json = json_set(metadata_json, {assignments}) "
+            f"WHERE namespace = ? AND id IN ({placeholders})",
+            (*values, namespace, *ids),
+            commit=True,
+        )
+        self.invalidate_cache(namespace)
 
     async def delete_by_namespace(self, namespace: str) -> int:
         cursor = await self._db.execute(

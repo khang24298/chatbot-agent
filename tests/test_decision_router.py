@@ -520,6 +520,37 @@ class TestEscalationThresholdAndHelpers:
         assert faq.tier == "faq_simple"
         assert faq.cache_safe is True
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("query", "stage", "tier", "needs_human", "cache_safe"),
+        [
+            ("giá bao nhiêu vậy shop", "discovery", "standard_consult", False, True),
+            ("gia bn vay shop", "discovery", "standard_consult", False, True),
+            ("shop có xuất hóa đơn không", "discovery", "standard_consult", False, False),
+            ("em chưa muốn mua gói nào đâu", "browsing", "standard_consult", False, False),
+            ("ok chốt luôn em", "ready_to_buy", "high_stakes_closer", True, False),
+            ("lấy cho anh 1 cái", "ready_to_buy", "high_stakes_closer", True, False),
+            ("cài đặt lỗi hoài, bực quá", "support_escalation", "high_stakes_closer", True, False),
+            ("cho gặp nhân viên", "support_escalation", "high_stakes_closer", True, False),
+            (
+                "mình là nhân viên văn phòng, dùng được không",
+                "browsing",
+                "standard_consult",
+                False,
+                False,
+            ),
+            ("team 10 người thì giá sao", "discovery", "standard_consult", False, False),
+            ("giá bao nhiêu, so với Cursor hơn gì", "discovery", "standard_consult", False, False),
+            ("Cài đặt trên Linux thế nào?", "browsing", "faq_simple", False, True),
+        ],
+    )
+    async def test_heuristic_outcome_follows_understanding(
+        self, query: str, stage: str, tier: str, needs_human: bool, cache_safe: bool
+    ) -> None:
+        out = await HeuristicDecisionAdapter().decide(DecisionInput(query=query, lang="vi"))
+        assert (out.sales_stage, out.tier) == (stage, tier)
+        assert (out.needs_human, out.cache_safe) == (needs_human, cache_safe)
+
 
 class TestTieredFallbackRouterRetryStreamAndCost:
     @pytest.mark.asyncio

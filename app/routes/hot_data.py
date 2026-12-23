@@ -32,7 +32,7 @@ from app.hot_data.types import (
     is_valid_hot_data_id,
 )
 from app.hot_data.webhook_adapters import list_webhook_adapters, verify_webhook_auth
-from app.routes import check_admin_auth, get_runtime
+from app.routes import authorize_admin, get_runtime
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -70,7 +70,7 @@ def _resolve_webhook_secret(config: AppConfig, env_name: str | None) -> str | No
 @router.get("/api/admin/hot-data")
 async def api_admin_list_hot_data(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "hot:read")
     if auth_err is not None:
         return auth_err
 
@@ -95,7 +95,7 @@ async def api_admin_list_hot_data(request: Request) -> JSONResponse:
 @router.post("/api/admin/hot-data/preview")
 async def api_admin_preview_hot_data(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "hot:write")
     if auth_err is not None:
         return auth_err
 
@@ -191,7 +191,7 @@ async def api_admin_preview_hot_data(request: Request) -> JSONResponse:
 @router.post("/api/admin/hot-data/sync-all")
 async def api_admin_sync_all_hot_data(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "hot:write")
     if auth_err is not None:
         return auth_err
 
@@ -220,7 +220,7 @@ async def api_admin_sync_all_hot_data(request: Request) -> JSONResponse:
 @router.get("/api/admin/hot-data/{source_id}")
 async def api_admin_get_hot_data(request: Request, source_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "hot:read")
     if auth_err is not None:
         return auth_err
 
@@ -236,7 +236,7 @@ async def api_admin_get_hot_data(request: Request, source_id: str) -> JSONRespon
 @router.put("/api/admin/hot-data/{source_id}")
 async def api_admin_put_hot_data(request: Request, source_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "hot:write")
     if auth_err is not None:
         return auth_err
 
@@ -297,7 +297,7 @@ async def api_admin_put_hot_data(request: Request, source_id: str) -> JSONRespon
 @router.delete("/api/admin/hot-data/{source_id}")
 async def api_admin_delete_hot_data(request: Request, source_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "hot:write")
     if auth_err is not None:
         return auth_err
 
@@ -316,7 +316,7 @@ async def api_admin_delete_hot_data(request: Request, source_id: str) -> JSONRes
 @router.post("/api/admin/hot-data/{source_id}/sync")
 async def api_admin_sync_one_hot_data(request: Request, source_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "hot:write")
     if auth_err is not None:
         return auth_err
 
@@ -345,7 +345,7 @@ async def api_admin_sync_one_hot_data(request: Request, source_id: str) -> JSONR
 @router.post("/api/admin/hot-data/{source_id}/upload")
 async def api_admin_upload_hot_data(request: Request, source_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "hot:write")
     if auth_err is not None:
         return auth_err
 

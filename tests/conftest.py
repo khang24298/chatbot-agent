@@ -103,6 +103,7 @@ def make_test_config(**overrides: str | None) -> AppConfig:
         "RATE_LIMIT_PER_10_MIN": "15",
         "RATE_LIMIT_PER_DAY": "40",
         "DAILY_TOKEN_BUDGET": "10000",
+        "TURN_UNDERSTANDING_LLM": "false",
     }
     base.update(overrides)
     return parse_config(base)

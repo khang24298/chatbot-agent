@@ -41,7 +41,7 @@ from app.rag.golden_qa import (
     list_golden_qa,
     update_golden_qa,
 )
-from app.routes import check_admin_auth, get_runtime
+from app.routes import authorize_admin, get_runtime
 
 router = APIRouter()
 
@@ -85,7 +85,7 @@ class GoldenQaUpdateBody(BaseModel):
 @router.get("/api/admin/persona")
 async def api_admin_get_persona(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "persona:read")
     if auth_err is not None:
         return auth_err
 
@@ -127,7 +127,7 @@ async def api_admin_get_persona(request: Request) -> JSONResponse:
 @router.put("/api/admin/persona")
 async def api_admin_put_persona(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "persona:write")
     if auth_err is not None:
         return auth_err
 
@@ -159,7 +159,7 @@ async def api_admin_put_persona(request: Request) -> JSONResponse:
 @router.get("/api/admin/decision-router")
 async def api_admin_get_decision_router(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "router:read")
     if auth_err is not None:
         return auth_err
 
@@ -176,7 +176,7 @@ async def api_admin_get_decision_router(request: Request) -> JSONResponse:
 @router.put("/api/admin/decision-router")
 async def api_admin_put_decision_router(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "router:write")
     if auth_err is not None:
         return auth_err
 
@@ -193,6 +193,14 @@ async def api_admin_put_decision_router(request: Request) -> JSONResponse:
             status_code=400,
         )
 
+    # The chosen key is sent to an outside service, so only the vault owner may pick another one.
+    if (
+        parsed.api_key_env not in (None, "TYPESAFE_API_KEY", "OPENROUTER_API_KEY")
+        and not request.state.admin_actor.can("secrets:write")
+        and parsed.api_key_env != (await get_decision_config(rt.db, bypass_cache=True)).api_key_env
+    ):
+        return JSONResponse({"error": "Forbidden"}, status_code=403)
+
     try:
         saved = await save_decision_config(rt.db, parsed, now=rt.now_dt())
         return JSONResponse({"ok": True, "config": saved.to_api_dict()})
@@ -206,7 +214,7 @@ async def api_admin_put_decision_router(request: Request) -> JSONResponse:
 @router.post("/api/admin/decision-router/test")
 async def api_admin_test_decision_router(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "router:write")
     if auth_err is not None:
         return auth_err
 
@@ -257,7 +265,7 @@ async def api_admin_test_decision_router(request: Request) -> JSONResponse:
 @router.get("/api/admin/golden-qa")
 async def api_admin_list_golden_qa(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "golden:read")
     if auth_err is not None:
         return auth_err
 
@@ -287,7 +295,7 @@ async def api_admin_list_golden_qa(request: Request) -> JSONResponse:
 @router.post("/api/admin/golden-qa")
 async def api_admin_create_golden_qa(request: Request) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "golden:write")
     if auth_err is not None:
         return auth_err
 
@@ -325,7 +333,7 @@ async def api_admin_create_golden_qa(request: Request) -> JSONResponse:
 @router.put("/api/admin/golden-qa/{qa_id}")
 async def api_admin_update_golden_qa(request: Request, qa_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "golden:write")
     if auth_err is not None:
         return auth_err
 
@@ -363,7 +371,7 @@ async def api_admin_update_golden_qa(request: Request, qa_id: str) -> JSONRespon
 @router.delete("/api/admin/golden-qa/{qa_id}")
 async def api_admin_delete_golden_qa(request: Request, qa_id: str) -> JSONResponse:
     rt = get_runtime(request)
-    auth_err = check_admin_auth(request, rt.config)
+    auth_err = await authorize_admin(request, "golden:write")
     if auth_err is not None:
         return auth_err
 

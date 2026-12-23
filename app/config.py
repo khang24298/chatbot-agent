@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from collections.abc import Mapping
 from typing import Literal
@@ -23,6 +24,11 @@ VALID_KV_BACKENDS: frozenset[str] = frozenset({"sqlite", "redis"})
 DEFAULT_EMBEDDING_PROVIDER: EmbeddingProviderKind = "local"
 DEFAULT_EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
 DEFAULT_SEMANTIC_CACHE_THRESHOLD = 0.93
+# Cosine scores of the default e5 embedding: unrelated ~0.82-0.84, paraphrases ~0.91+.
+DEFAULT_GOLDEN_QA_THRESHOLD = 0.90
+DEFAULT_TURN_UNDERSTANDING_TIMEOUT_MS = 2500
+VerifierMode = Literal["off", "log", "enforce"]
+VALID_VERIFIER_MODES = frozenset({"off", "log", "enforce"})
 DEFAULT_EXACT_CACHE_TTL_SECONDS = 604800  # 7 days
 DEFAULT_RATE_LIMIT_PER_10_MIN = 15
 DEFAULT_RATE_LIMIT_PER_DAY = 40
@@ -176,7 +182,13 @@ class RawEnvSettings(BaseSettings):
     DAILY_TOKEN_BUDGET: str | None = None
 
     # Cache, RAG & agent loop tuning
+    SEMANTIC_CACHE_ENABLED: str | None = None
     SEMANTIC_CACHE_THRESHOLD: str | None = None
+    GOLDEN_QA_THRESHOLD: str | None = None
+    TURN_UNDERSTANDING_LLM: str | None = None
+    TURN_UNDERSTANDING_TIMEOUT_MS: str | None = None
+    VERIFIER_MODE: str | None = None
+    TRUSTED_PROXIES: str | None = None
     EXACT_CACHE_TTL_SECONDS: str | None = None
     UPDATE_MANIFEST_URL: str | None = None
     MAX_AGENT_STEPS: str | None = None
@@ -252,12 +264,20 @@ class AppConfig(BaseModel):
     secrets_encryption_key: str | None = None
     turnstile_secret_key: str | None = None
     allowed_origins: list[str] = Field(default_factory=lambda: list(DEFAULT_ALLOWED_ORIGINS))
+    # IPs/CIDRs of reverse proxies whose forwarded-IP headers are trusted. Empty = socket IP only.
+    trusted_proxies: list[str] = Field(default_factory=list)
     rate_limit_per_10_min: int = DEFAULT_RATE_LIMIT_PER_10_MIN
     rate_limit_per_day: int = DEFAULT_RATE_LIMIT_PER_DAY
     daily_token_budget: int = DEFAULT_DAILY_TOKEN_BUDGET
 
     # Cache, RAG & agent loop
+    # Off by default: near-identical questions with opposite answers score above any safe threshold.
+    semantic_cache_enabled: bool = False
     semantic_cache_threshold: float = DEFAULT_SEMANTIC_CACHE_THRESHOLD
+    golden_qa_threshold: float = DEFAULT_GOLDEN_QA_THRESHOLD
+    turn_understanding_llm: bool = True
+    turn_understanding_timeout_ms: int = DEFAULT_TURN_UNDERSTANDING_TIMEOUT_MS
+    verifier_mode: VerifierMode = "log"
     exact_cache_ttl_seconds: int = DEFAULT_EXACT_CACHE_TTL_SECONDS
     update_manifest_url: str = DEFAULT_UPDATE_MANIFEST_URL
     max_agent_steps: int = DEFAULT_MAX_AGENT_STEPS
@@ -267,6 +287,21 @@ class AppConfig(BaseModel):
     hot_data_max_total_chars: int = DEFAULT_HOT_DATA_MAX_TOTAL_CHARS
     hot_data_fetch_timeout_ms: int = DEFAULT_HOT_DATA_FETCH_TIMEOUT_MS
     hot_data_webhook_secrets: dict[str, str | None] = Field(default_factory=dict)
+
+
+def _parse_trusted_proxies(raw: str | None) -> list[str]:
+    """Parse a comma-separated IP/CIDR list, failing fast on typos."""
+    out: list[str] = []
+    for item in (raw or "").split(","):
+        value = item.strip()
+        if not value:
+            continue
+        try:
+            ipaddress.ip_network(value, strict=False)
+        except ValueError as exc:
+            raise ValueError(f'Invalid TRUSTED_PROXIES entry "{value}".') from exc
+        out.append(value)
+    return out
 
 
 def parse_config(env: Mapping[str, str | None] | None = None) -> AppConfig:
@@ -305,6 +340,13 @@ def parse_config(env: Mapping[str, str | None] | None = None) -> AppConfig:
     if raw_kv_backend not in VALID_KV_BACKENDS:
         raise ValueError(f'Invalid KV_BACKEND "{raw_kv_backend}". Expected one of: sqlite, redis.')
     kv_backend: KVBackendKind = raw_kv_backend  # type: ignore[assignment]
+
+    raw_verifier_mode = (_clean_str(get("VERIFIER_MODE")) or "log").lower()
+    if raw_verifier_mode not in VALID_VERIFIER_MODES:
+        raise ValueError(
+            f'Invalid VERIFIER_MODE "{raw_verifier_mode}". Expected one of: off, log, enforce.'
+        )
+    verifier_mode: VerifierMode = raw_verifier_mode  # type: ignore[assignment]
 
     notify_on_rating_raw = (_clean_str(get("ADMIN_NOTIFY_ON_RATING")) or "down").lower()
     admin_notify_on_rating: AdminNotifyOnRating = "all" if notify_on_rating_raw == "all" else "down"
@@ -374,6 +416,16 @@ def parse_config(env: Mapping[str, str | None] | None = None) -> AppConfig:
         ),
         rate_limit_per_day=_parse_int(get("RATE_LIMIT_PER_DAY"), DEFAULT_RATE_LIMIT_PER_DAY, 1),
         daily_token_budget=_parse_int(get("DAILY_TOKEN_BUDGET"), DEFAULT_DAILY_TOKEN_BUDGET, 0),
+        semantic_cache_enabled=_parse_bool(get("SEMANTIC_CACHE_ENABLED"), False),
+        golden_qa_threshold=_parse_float(
+            get("GOLDEN_QA_THRESHOLD"), DEFAULT_GOLDEN_QA_THRESHOLD, 0.0, 1.0
+        ),
+        turn_understanding_llm=_parse_bool(get("TURN_UNDERSTANDING_LLM"), True),
+        turn_understanding_timeout_ms=_parse_int(
+            get("TURN_UNDERSTANDING_TIMEOUT_MS"), DEFAULT_TURN_UNDERSTANDING_TIMEOUT_MS, 200
+        ),
+        verifier_mode=verifier_mode,
+        trusted_proxies=_parse_trusted_proxies(get("TRUSTED_PROXIES")),
         semantic_cache_threshold=_parse_float(
             get("SEMANTIC_CACHE_THRESHOLD"), DEFAULT_SEMANTIC_CACHE_THRESHOLD, 0.0, 1.0
         ),

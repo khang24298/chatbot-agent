@@ -14,6 +14,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from app.agent.handoff_guard import is_official_phone
+from app.agent.prompt import OFFICIAL_SUPPORT_EMAIL
+from app.decision.turn_plan import PolicyState
 from app.decision.types import SalesStageChoice
 from app.llm.types import SupportLang
 from app.storage.db import Database
@@ -47,6 +50,19 @@ _SOLO_RE = re.compile(
     r"(?:\bcá nhân\b|\bsolo\b|\bdùng một mình\b|\bdùng 1 mình\b)",
     re.IGNORECASE | re.UNICODE,
 )
+
+# "chưa muốn mua", "không cần cài": the opposite of a need. "không biết cài" and
+# "không cài được" are still needs, so they stay.
+_NEGATED_NEED_RE = re.compile(
+    r"(?<!\w)(?:(?:không|khong|ko|k|hok|hông|chưa|chua|chẳng|chả|đừng|khỏi|khoi)(?:\s+(?:có|co))?"
+    r"(?!\s+(?:biết|biet|rõ|ro|hiểu|hieu|rành|ranh|thể|the)\b)"
+    r"|don't|do not|not|no)"
+    r"(?:\s+[^\s,.;!?]+){0,3}?\s+"
+    r"(?:mua|đăng ký|nâng cấp|cài|setup|install|triển khai|thanh toán|chuyển khoản|buy|purchase|upgrade)"
+    r"(?!\w)(?![^,.;!?\n]{0,20}(?:được|đc|dc|nổi)(?!\w))[^,.;!?\n]*",
+    re.IGNORECASE | re.UNICODE,
+)
+_NEGATABLE_NEEDS = frozenset({"Hỗ trợ cài đặt / setup", "Quan tâm mua / nâng cấp Pro"})
 
 _NEED_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -113,7 +129,10 @@ _OBJECTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(
-            r"(?:so sánh|khác gì|hơn gì|cursor|claude desktop|copilot|chatgpt|đối thủ|vs\b)",
+            # AI clients (Cursor, ChatGPT...) connect to the product, so a name alone is not a
+            # comparison. "vs" is also teencode for "với": "kết nối vs cursor".
+            r"(?:so sánh|so với|khác gì|hơn gì|đối thủ|thay thế|compared? (?:to|with)|\bversus\b"
+            r"|(?<!nối )(?<!dùng )(?<!chạy )(?<!xài )\bvs\b)",
             re.IGNORECASE | re.UNICODE,
         ),
         "Đang so sánh với giải pháp khác",
@@ -168,7 +187,7 @@ _PRODUCT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 _EMAIL_RE = re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b")
-_PHONE_RE = re.compile(r"\b(?:\+?84|0)(?:3|5|7|8|9)\d{8}\b")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+?84|0)[\s.-]?[35789](?:[\s.-]?\d){8}(?!\d)")
 
 _VALID_SALES_STAGES: frozenset[str] = frozenset(
     {"browsing", "discovery", "objection", "ready_to_buy", "support_escalation"}
@@ -189,6 +208,7 @@ class LeadState:
     customer_name: str | None = None
     company_size: str | None = None
     contact_hint: str | None = None
+    policy: PolicyState = field(default_factory=PolicyState)
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -197,6 +217,7 @@ class LeadState:
             "productsDiscussed": list(self.products_discussed),
             "stage": self.stage,
             "updatedAt": self.updated_at,
+            "policy": self.policy.model_dump(),
         }
         if self.customer_name is not None:
             out["customerName"] = self.customer_name
@@ -235,6 +256,7 @@ class LeadState:
             stage=stage,
             contact_hint=data["contactHint"] if isinstance(data.get("contactHint"), str) else None,
             updated_at=raw_updated if isinstance(raw_updated, str) else _iso_utc(datetime.now(UTC)),
+            policy=PolicyState.from_raw(data.get("policy")),
         )
 
 
@@ -286,8 +308,9 @@ def extract_lead_signals(
     elif _SOLO_RE.search(lower):
         result.company_size = "Cá nhân (1 người)"
 
+    affirmed = _NEGATED_NEED_RE.sub(" ", lower)
     for pattern, label in _NEED_PATTERNS:
-        if pattern.search(lower):
+        if pattern.search(affirmed if label in _NEGATABLE_NEEDS else lower):
             result.needs.append(label)
 
     for pattern, label in _OBJECTION_PATTERNS:
@@ -298,12 +321,13 @@ def extract_lead_signals(
         if pattern.search(combined_lower):
             result.products_discussed.append(label)
 
-    email_match = _EMAIL_RE.search(text)
-    phone_match = _PHONE_RE.search(text)
-    if email_match:
-        result.contact_hint = email_match.group(0)
-    elif phone_match:
-        result.contact_hint = phone_match.group(0)
+    # Customers often paste the shop's own contacts back to ask whether they are right.
+    emails = [e for e in _EMAIL_RE.findall(text) if e.lower() != OFFICIAL_SUPPORT_EMAIL.lower()]
+    phones = [p for p in _PHONE_RE.findall(text) if not is_official_phone(p)]
+    if emails:
+        result.contact_hint = emails[0]
+    elif phones:
+        result.contact_hint = re.sub(r"\D", "", phones[0])
 
     return result
 
@@ -313,6 +337,7 @@ def merge_lead_state(
     extracted: LeadExtractionResult,
     sales_stage: SalesStage | None = None,
     now: datetime | None = None,
+    policy_state: PolicyState | None = None,
 ) -> LeadState:
     dt = now if now is not None else datetime.now(UTC)
     return LeadState(
@@ -333,6 +358,9 @@ def merge_lead_state(
         if extracted.contact_hint is not None
         else (prev.contact_hint if prev else None),
         updated_at=_iso_utc(dt),
+        policy=policy_state
+        if policy_state is not None
+        else (prev.policy if prev else PolicyState()),
     )
 
 
@@ -353,7 +381,7 @@ def format_customer_memory(
     state: LeadState | None,
     lang: SupportLang,
 ) -> str | None:
-    if state is None or not has_meaningful_lead_state(state):
+    if state is None or not (has_meaningful_lead_state(state) or state.policy.declined):
         return None
     lines: list[str] = []
     if lang == "vi":
@@ -370,6 +398,8 @@ def format_customer_memory(
         if state.contact_hint:
             lines.append(f"- Thông tin liên hệ khách cung cấp: {state.contact_hint}")
         lines.append(f"- Giai đoạn tư vấn gần nhất: {state.stage}")
+        if state.policy.declined:
+            lines.append("- Khách đã từ chối hoặc hoãn lúc này: không mời mua, không giục lại")
     else:
         if state.customer_name:
             lines.append(f"- Customer name: {state.customer_name}")
@@ -384,6 +414,8 @@ def format_customer_memory(
         if state.contact_hint:
             lines.append(f"- Contact hint: {state.contact_hint}")
         lines.append(f"- Last sales stage: {state.stage}")
+        if state.policy.declined:
+            lines.append("- The customer has declined for now: do not pitch or push again")
     return "\n".join(lines)
 
 
@@ -430,13 +462,15 @@ async def update_lead_state_for_turn(
     sales_stage: SalesStage | None = None,
     existing_state: LeadState | None = _UNSET,
     now: datetime | None = None,
+    policy_state: PolicyState | None = None,
 ) -> LeadState | None:
     if not session_id:
         return None
     prev = await get_lead_state(db, session_id) if existing_state is _UNSET else existing_state
     extracted = extract_lead_signals(user_text, assistant_text)
-    next_state = merge_lead_state(prev, extracted, sales_stage, now)
-    if not has_meaningful_lead_state(next_state) and sales_stage is None:
+    next_state = merge_lead_state(prev, extracted, sales_stage, now, policy_state)
+    has_news = sales_stage is not None or policy_state is not None
+    if not has_news and not has_meaningful_lead_state(next_state):
         return prev
     await save_lead_state(db, session_id, next_state)
     return next_state

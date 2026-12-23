@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.cache.exact_cache import EXACT_CACHE_KV_NAMESPACE, KV_KB_VERSION_KEY
+from app.identity import public_visitor
 from app.llm.types import RetrievedChunk
 from app.rag.chunker import (
     chunk_markdown_document,
@@ -289,6 +290,7 @@ class TestFtsRrfAndHybridSearch:
             db,
             mock_vector_store,
             "glibc 401",
+            principal=public_visitor(),
             embeddings=mock_embeddings,
             lang="vi",
             query_vector=precomputed,
@@ -302,7 +304,7 @@ class TestFtsRrfAndHybridSearch:
             vector=precomputed,
             namespace="kb",
             top_k=10,
-            filter={"lang": {"$in": ["vi", "bilingual"]}},
+            filter={"policy_id": {"$in": ["public"]}, "lang": {"$in": ["vi", "bilingual"]}},
         )
 
         # Token cap 1200 fits exactly 3 chunks of 400 tokens each
@@ -340,6 +342,7 @@ class TestFtsRrfAndHybridSearch:
             db,
             mock_vector_store,
             "mobile app",
+            principal=public_visitor(),
             embeddings=mock_embeddings,
             lang="en",
         )

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import asyncio
+from collections.abc import AsyncIterator, Iterable, Sequence
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,10 @@ class Database:
         self.path = str(path)
         self.migrations_dir = Path(migrations_dir) if migrations_dir else DEFAULT_MIGRATIONS_DIR
         self._conn: aiosqlite.Connection | None = None
+        # All coroutines share one connection, hence one SQLite transaction.
+        self._lock = asyncio.Lock()
+        self._tx_owner: asyncio.Task[Any] | None = None
+        self._tx_depth = 0
 
     @property
     def conn(self) -> aiosqlite.Connection:
@@ -91,6 +97,62 @@ class Database:
 
         return applied_now
 
+    def _in_own_transaction(self) -> bool:
+        return self._tx_owner is not None and self._tx_owner is asyncio.current_task()
+
+    @asynccontextmanager
+    async def _exclusive(self) -> AsyncIterator[bool]:
+        """Hold the connection for one operation; yields True inside the caller's transaction."""
+        if self._in_own_transaction():
+            yield True
+            return
+        async with self._lock:
+            yield False
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncIterator[None]:
+        """Run a block atomically: commit on success, roll back on any error.
+
+        Other tasks' statements wait until the block ends, so keep network calls out of it.
+        Inside, `commit()` and `commit=True` are deferred to the end of the outermost block.
+        Nesting in the same task uses a savepoint: a failed inner block undoes only itself.
+        Do not await a child task that uses this Database inside the block: it would deadlock.
+        """
+        if self._in_own_transaction():
+            async with self._savepoint():
+                yield
+            return
+
+        async with self._lock:
+            # Another task may have written without committing yet; our rollback must not drop it.
+            await self.conn.commit()
+            self._tx_owner = asyncio.current_task()
+            try:
+                await self.conn.execute("BEGIN IMMEDIATE")
+                yield
+                await self.conn.commit()
+            except BaseException:
+                await self.conn.rollback()
+                raise
+            finally:
+                self._tx_owner = None
+
+    @asynccontextmanager
+    async def _savepoint(self) -> AsyncIterator[None]:
+        self._tx_depth += 1
+        name = f"sp_{self._tx_depth}"
+        try:
+            await self.conn.execute(f"SAVEPOINT {name}")
+            try:
+                yield
+            except BaseException:
+                await self.conn.execute(f"ROLLBACK TO {name}")
+                await self.conn.execute(f"RELEASE {name}")
+                raise
+            await self.conn.execute(f"RELEASE {name}")
+        finally:
+            self._tx_depth -= 1
+
     async def execute(
         self,
         sql: str,
@@ -98,10 +160,11 @@ class Database:
         *,
         commit: bool = False,
     ) -> aiosqlite.Cursor:
-        cursor = await self.conn.execute(sql, params)
-        if commit:
-            await self.conn.commit()
-        return cursor
+        async with self._exclusive() as in_transaction:
+            cursor = await self.conn.execute(sql, params)
+            if commit and not in_transaction:
+                await self.conn.commit()
+            return cursor
 
     async def executemany(
         self,
@@ -110,34 +173,39 @@ class Database:
         *,
         commit: bool = False,
     ) -> aiosqlite.Cursor:
-        cursor = await self.conn.executemany(sql, seq_of_params)
-        if commit:
-            await self.conn.commit()
-        return cursor
+        async with self._exclusive() as in_transaction:
+            cursor = await self.conn.executemany(sql, seq_of_params)
+            if commit and not in_transaction:
+                await self.conn.commit()
+            return cursor
 
     async def fetchone(
         self,
         sql: str,
         params: Sequence[Any] = (),
     ) -> dict[str, Any] | None:
-        cursor = await self.conn.execute(sql, params)
-        try:
-            row = await cursor.fetchone()
-            return dict(row) if row is not None else None
-        finally:
-            await cursor.close()
+        async with self._exclusive():
+            cursor = await self.conn.execute(sql, params)
+            try:
+                row = await cursor.fetchone()
+                return dict(row) if row is not None else None
+            finally:
+                await cursor.close()
 
     async def fetchall(
         self,
         sql: str,
         params: Sequence[Any] = (),
     ) -> list[dict[str, Any]]:
-        cursor = await self.conn.execute(sql, params)
-        try:
-            rows = await cursor.fetchall()
-            return [dict(row) for row in rows]
-        finally:
-            await cursor.close()
+        async with self._exclusive():
+            cursor = await self.conn.execute(sql, params)
+            try:
+                rows = await cursor.fetchall()
+                return [dict(row) for row in rows]
+            finally:
+                await cursor.close()
 
     async def commit(self) -> None:
-        await self.conn.commit()
+        async with self._exclusive() as in_transaction:
+            if not in_transaction:
+                await self.conn.commit()

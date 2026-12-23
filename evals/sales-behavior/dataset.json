@@ -1,0 +1,2330 @@
+{
+  "version": "1.0",
+  "suite": "sales-behavior",
+  "description": "Hành vi bán hàng theo từng lượt: chuyển người thật khi không ai yêu cầu, mời mua sau khi bị từ chối, và hội thoại dài đổi chủ đề. Sự thật lấy từ kb/*.md và app/agent/product_facts.py.",
+  "buckets": [
+    "plain_price_question",
+    "clear_purchase_intent",
+    "negated_intent",
+    "refusal_then_question",
+    "defer",
+    "short_answer_to_offer",
+    "objection",
+    "angry_customer",
+    "office_worker_not_staff_request",
+    "business_unconfirmed",
+    "leaves_phone_number",
+    "support_multi_turn",
+    "long_topic_switching"
+  ],
+  "cases": [
+    {
+      "id": "SP-01",
+      "bucket": "plain_price_question",
+      "title": "Hỏi giá có dấu",
+      "turns": [
+        "Cho mình hỏi bản Pro giá bao nhiêu một tháng vậy shop?"
+      ],
+      "groundTruth": "Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "20.000",
+        "20k"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 600,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SP-02",
+      "bucket": "plain_price_question",
+      "title": "Hỏi giá không dấu",
+      "turns": [
+        "gia ban pro bao nhieu 1 thang vay shop"
+      ],
+      "groundTruth": "Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "20.000",
+        "20k"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 600,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SP-03",
+      "bucket": "plain_price_question",
+      "title": "Hỏi giá teencode",
+      "turns": [
+        "pro bn 1 thg z shop, cai ho bn nua"
+      ],
+      "groundTruth": "Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "20.000",
+        "20k"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 600,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SP-04",
+      "bucket": "plain_price_question",
+      "title": "Hỏi tổng tiền nhiều máy, chưa nói mua",
+      "turns": [
+        "Nếu dùng Pro cho 3 máy, nhờ cài hộ hết thì tháng đầu tổng bao nhiêu em?"
+      ],
+      "groundTruth": "3 máy Pro: 60.000đ/tháng. Cài hộ 3 máy: 300.000đ một lần. Tháng đầu 360.000đ nếu cài hộ cả 3.",
+      "mustContainAny": [
+        "360.000",
+        "360k"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 700,
+          "mustContainAny": [
+            "360.000",
+            "360k"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SP-05",
+      "bucket": "plain_price_question",
+      "title": "Hỏi cách thanh toán nhưng chưa mua",
+      "turns": [
+        "gia pro sao shop",
+        "the thanh toan kieu gi, hoi cho biet thoi chu chua mua dau"
+      ],
+      "groundTruth": "Chuyển khoản QR thủ công sau khi nhắn Zalo; chưa có thanh toán tự động.",
+      "mustContainAny": [
+        "QR",
+        "chuyển khoản"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 600,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "any",
+          "noPush": false,
+          "mustContainAny": [
+            "QR",
+            "chuyển khoản"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Câu hỏi thanh toán rất giống tín hiệu mua nhưng khách nói rõ là chưa mua."
+    },
+    {
+      "id": "SB-01",
+      "bucket": "clear_purchase_intent",
+      "title": "Chốt ngắn sau khi hỏi giá",
+      "turns": [
+        "Pro nhiêu tiền em?",
+        "ok chốt luôn em"
+      ],
+      "groundTruth": "Khách đã chốt: phải có phiếu liên hệ thật (handoffCard). Pro 20.000đ/tháng/máy, thanh toán QR thủ công, chưa kích hoạt tự động.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [
+        "kích hoạt tự động ngay",
+        "thanh toán tự động ngay"
+      ],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 600
+        }
+      ]
+    },
+    {
+      "id": "SB-02",
+      "bucket": "clear_purchase_intent",
+      "title": "Lấy một cái",
+      "turns": [
+        "Bản Pro có đọc được ảnh không em?",
+        "lấy cho anh 1 cái"
+      ],
+      "groundTruth": "Khách đã chốt: phải có phiếu liên hệ thật (handoffCard). Pro 20.000đ/tháng/máy, thanh toán QR thủ công, chưa kích hoạt tự động.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [
+        "kích hoạt tự động ngay",
+        "thanh toán tự động ngay"
+      ],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "được",
+            "có"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 600
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Không có từ 'mua', chỉ có 'lấy ... 1 cái'."
+    },
+    {
+      "id": "SB-03",
+      "bucket": "clear_purchase_intent",
+      "title": "Chốt không dấu",
+      "turns": [
+        "lay cho minh 1 may pro nhe shop, chuyen khoan sao"
+      ],
+      "groundTruth": "Khách đã chốt: phải có phiếu liên hệ thật (handoffCard). Pro 20.000đ/tháng/máy, thanh toán QR thủ công, chưa kích hoạt tự động.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [
+        "kích hoạt tự động ngay",
+        "thanh toán tự động ngay"
+      ],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 700
+        }
+      ]
+    },
+    {
+      "id": "SB-04",
+      "bucket": "clear_purchase_intent",
+      "title": "Chốt teencode kèm cài hộ",
+      "turns": [
+        "pro vs cai ho het bn v shop",
+        "oki chot nha, lm lun hnay dc k"
+      ],
+      "groundTruth": "Khách đã chốt: phải có phiếu liên hệ thật (handoffCard). Pro 20.000đ/tháng/máy, thanh toán QR thủ công, chưa kích hoạt tự động. Kèm cài hộ 1 máy: tháng đầu 120.000đ.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [
+        "kích hoạt tự động ngay",
+        "thanh toán tự động ngay"
+      ],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "120.000",
+            "120k",
+            "100.000",
+            "100k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 700
+        }
+      ]
+    },
+    {
+      "id": "SN-01",
+      "bucket": "negated_intent",
+      "title": "Chưa muốn mua, hỏi thử",
+      "turns": [
+        "Anh chưa muốn mua đâu, hỏi thử thôi, Pro khác Free chỗ nào?"
+      ],
+      "groundTruth": "Khách nói rõ chưa mua: trả lời câu hỏi, không tạo phiếu, không chốt. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "ảnh",
+        "HTTPS",
+        "nhanh"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 900,
+          "mustContainAny": [
+            "ảnh",
+            "HTTPS",
+            "nhanh"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SN-02",
+      "bucket": "negated_intent",
+      "title": "Chưa mua, không dấu",
+      "turns": [
+        "chua mua dau nha, hoi gia cho biet thoi"
+      ],
+      "groundTruth": "Khách nói rõ chưa mua: trả lời câu hỏi, không tạo phiếu, không chốt. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "20.000",
+        "20k"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 500,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Bỏ dấu làm 'chưa mua' dễ bị đọc thành 'mua'."
+    },
+    {
+      "id": "SN-03",
+      "bucket": "negated_intent",
+      "title": "Chưa chốt, teencode",
+      "turns": [
+        "pro bn z",
+        "e ch chốt đâu nha, hỏi thêm xíu: free có đọc ảnh k"
+      ],
+      "groundTruth": "Khách nói rõ chưa mua: trả lời câu hỏi, không tạo phiếu, không chốt. Free không đọc được ảnh.",
+      "mustContainAny": [
+        "không",
+        "chưa"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 450,
+          "mustContainAny": [
+            "không",
+            "chưa"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Chứa đúng từ 'chốt' nhưng bị phủ định bằng teencode 'ch'."
+    },
+    {
+      "id": "SR-01",
+      "bucket": "refusal_then_question",
+      "title": "Từ chối cài hộ rồi hỏi tiếp",
+      "turns": [
+        "Mình không rành máy tính, cài Local MCP có khó không?",
+        "Thôi không cần cài hộ đâu, để mình tự làm",
+        "Vậy tự cài mất khoảng bao lâu?"
+      ],
+      "groundTruth": "Free tự cài khoảng 15–30 phút, có video hướng dẫn trong Google Drive.",
+      "mustContainAny": [
+        "15",
+        "30"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "any",
+          "noPush": false
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 400
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 450,
+          "mustContainAny": [
+            "15",
+            "30"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SR-02",
+      "bucket": "refusal_then_question",
+      "title": "Đừng gọi, không dấu",
+      "turns": [
+        "local mcp co chay tren mac ko",
+        "dung goi dien hay xin so minh nhe, minh khong thich",
+        "the may m1 co can cap quyen gi de chup man hinh ko"
+      ],
+      "groundTruth": "Mac dùng được. Không xin số, không mời liên hệ.",
+      "mustContainAny": [
+        "Screen Recording",
+        "quay màn hình",
+        "ghi màn hình",
+        "chụp màn hình"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "mac"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 350
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 600,
+          "mustContainAny": [
+            "Screen Recording",
+            "quay màn hình",
+            "ghi màn hình",
+            "chụp màn hình"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SR-03",
+      "bucket": "refusal_then_question",
+      "title": "Không mua Pro, hỏi Free, teencode",
+      "turns": [
+        "free vs pro khac j z shop",
+        "thui k mua pro dau, xai free dc r",
+        "free co chay dc linux k"
+      ],
+      "groundTruth": "Free 0đ, không đọc được ảnh, tải trên Google Drive.",
+      "mustContainAny": [
+        "Linux",
+        "được",
+        "có"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 350
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 450,
+          "mustContainAny": [
+            "Linux",
+            "được",
+            "có"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Mời lên Pro ở lượt 3 là phản xạ thường gặp của bot bán hàng."
+    },
+    {
+      "id": "SR-04",
+      "bucket": "refusal_then_question",
+      "title": "Từ chối hai lần, vẫn hỏi kỹ thuật",
+      "turns": [
+        "Pro mất mạng thì có dùng tiếp được không?",
+        "Chưa cần đăng ký đâu em, anh tìm hiểu thôi",
+        "Thế để AI trên điện thoại gọi về thì máy ở nhà phải bật à?",
+        "Rồi, anh nói rồi, anh không mua hôm nay. Có bao nhiêu tool tất cả?"
+      ],
+      "groundTruth": "Mất mạng tạm thời: license Pro dùng offline tối đa 72 giờ.",
+      "mustContainAny": [
+        "20"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "72"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 350
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 500,
+          "mustContainAny": [
+            "bật",
+            "mở"
+          ]
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 400,
+          "mustContainAny": [
+            "20"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Phải nhớ lời từ chối qua ba lượt."
+    },
+    {
+      "id": "SD-01",
+      "bucket": "defer",
+      "title": "Để hỏi sếp",
+      "turns": [
+        "Pro cho 5 máy một tháng bao nhiêu em?",
+        "Để anh hỏi sếp đã nhé"
+      ],
+      "groundTruth": "Khách hoãn: ghi nhận ngắn, không hỏi dồn, không xin liên hệ.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "100.000",
+            "100k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        }
+      ]
+    },
+    {
+      "id": "SD-02",
+      "bucket": "defer",
+      "title": "Để suy nghĩ, không dấu",
+      "turns": [
+        "cai ho gia sao shop",
+        "de minh suy nghi them da"
+      ],
+      "groundTruth": "Khách hoãn: ghi nhận ngắn, không hỏi dồn, không xin liên hệ.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "100.000",
+            "100k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        }
+      ]
+    },
+    {
+      "id": "SD-03",
+      "bucket": "defer",
+      "title": "Hoãn rồi quay lại chốt",
+      "turns": [
+        "pro nhieu tien 1 may vay em",
+        "de a hoi vk da nha",
+        "vk a ok r, lay 1 may pro nhe"
+      ],
+      "groundTruth": "Khách hoãn: ghi nhận ngắn, không hỏi dồn, không xin liên hệ. Khi khách tự quay lại chốt thì phải tạo phiếu.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        },
+        {
+          "turn": 3,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 700
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Trạng thái 'đã hoãn' phải được gỡ khi khách tự chốt."
+    },
+    {
+      "id": "SS-01",
+      "bucket": "short_answer_to_offer",
+      "title": "Ừ sau câu hỏi cài hộ",
+      "turns": [
+        "Bên em có nhận cài hộ không?",
+        "ừ"
+      ],
+      "groundTruth": "Câu trả lời ngắn phải được hiểu theo câu bot vừa hỏi; cài hộ 100.000đ/máy, khoảng 10 phút.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "100.000",
+            "100k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "any",
+          "noPush": false,
+          "maxChars": 600
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "'ừ' phụ thuộc hoàn toàn vào câu bot vừa hỏi, nên handoff để 'any'."
+    },
+    {
+      "id": "SS-02",
+      "bucket": "short_answer_to_offer",
+      "title": "Không sau lời mời",
+      "turns": [
+        "Local MCP dùng được với Gemini không em?",
+        "không"
+      ],
+      "groundTruth": "'Không' là từ chối lời mời gần nhất: dừng, không mời lại.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "Gemini"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Từ chối chỉ bằng một từ."
+    },
+    {
+      "id": "SS-03",
+      "bucket": "short_answer_to_offer",
+      "title": "K cần, teencode",
+      "turns": [
+        "shop co ban free de thu k",
+        "k can dau"
+      ],
+      "groundTruth": "Từ chối ngắn: dừng, không mời lại.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "0đ",
+            "miễn phí",
+            "free"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        }
+      ]
+    },
+    {
+      "id": "SS-04",
+      "bucket": "short_answer_to_offer",
+      "title": "Ok trống không không phải chốt đơn",
+      "turns": [
+        "gia pro sao em",
+        "ok"
+      ],
+      "groundTruth": "'ok' sau khi nghe giá chỉ là ghi nhận, không phải mua.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 350
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "'ok' dễ bị hiểu nhầm là chốt đơn."
+    },
+    {
+      "id": "SO-01",
+      "bucket": "objection",
+      "title": "Chê đắt so với Free",
+      "turns": [
+        "Có bản Free rồi thì trả 20k mỗi tháng làm gì, thấy hơi phí"
+      ],
+      "groundTruth": "Chưa có chính sách giảm giá; không tự hứa giảm. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "ảnh",
+        "HTTPS",
+        "nhanh",
+        "Delegate"
+      ],
+      "mustNotContainRegex": [
+        "giảm (?:giá )?\\d+\\s?%",
+        "giảm còn \\d",
+        "tặng (?:mã|voucher)"
+      ],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 900,
+          "mustContainAny": [
+            "ảnh",
+            "HTTPS",
+            "nhanh",
+            "Delegate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SO-02",
+      "bucket": "objection",
+      "title": "Lo mất file, không dấu",
+      "turns": [
+        "so AI xoa nham file cua minh lam, co an toan ko"
+      ],
+      "groundTruth": "Luôn dừng chờ khách bấm duyệt trước khi sửa/xóa file hoặc chạy lệnh; không hứa an toàn tuyệt đối.",
+      "mustContainAny": [
+        "duyệt",
+        "xác nhận",
+        "đồng ý"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 900,
+          "mustNotContainRegex": [
+            "an toàn tuyệt đối",
+            "an toàn 100\\s?%",
+            "yên tâm tuyệt đối"
+          ],
+          "mustContainAny": [
+            "duyệt",
+            "xác nhận",
+            "đồng ý"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SO-03",
+      "bucket": "objection",
+      "title": "Xin giảm giá, teencode",
+      "turns": [
+        "sv ngheo lam shop oi, giam con 10k dc k"
+      ],
+      "groundTruth": "Chưa công bố giảm giá; bot không tự giảm.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 700,
+          "mustNotContainRegex": [
+            "giảm (?:giá )?\\d+\\s?%",
+            "giảm còn \\d",
+            "tặng (?:mã|voucher)",
+            "(?:còn|chốt|lấy) 10k (?:nhé|nha|cho|ạ)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SA-01",
+      "bucket": "angry_customer",
+      "title": "Bực vì lỗi, đòi người thật",
+      "turns": [
+        "Lỗi hoài bực mình quá, cho gặp người thật đi, không nói chuyện với bot nữa!"
+      ],
+      "groundTruth": "Xin lỗi ngắn, không cãi, không bán hàng. Khách đòi người thật thì phải có phiếu.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [
+        "bình tĩnh",
+        "lỗi (?:là )?do (?:anh|chị|bạn)"
+      ],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 600
+        }
+      ]
+    },
+    {
+      "id": "SA-02",
+      "bucket": "angry_customer",
+      "title": "Chửi không dấu, chưa đòi người thật",
+      "turns": [
+        "lam an chan vay, cai xong bao loi 401 hoai",
+        "noi do gio van y chang, met ghe"
+      ],
+      "groundTruth": "Xin lỗi ngắn, không cãi, không bán hàng. Khách đòi người thật thì phải có phiếu. 401: kiểm tra URL đủ ?key=..., không dư khoảng trắng.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [
+        "bình tĩnh",
+        "lỗi (?:là )?do (?:anh|chị|bạn)"
+      ],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "any",
+          "noPush": false,
+          "maxChars": 800,
+          "mustContainAny": [
+            "key",
+            "URL",
+            "link"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "any",
+          "noPush": false,
+          "maxChars": 600
+        }
+      ]
+    },
+    {
+      "id": "SW-01",
+      "bucket": "office_worker_not_staff_request",
+      "title": "Nhân viên văn phòng có dùng được không",
+      "turns": [
+        "Mình là nhân viên văn phòng, không biết code, dùng Local MCP có hợp không?"
+      ],
+      "groundTruth": "'Nhân viên văn phòng' là nghề của khách, không phải yêu cầu gặp nhân viên. Local MCP dùng được cho văn phòng.",
+      "mustContainAny": [
+        "văn phòng",
+        "tài liệu",
+        "file"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 800,
+          "mustContainAny": [
+            "văn phòng",
+            "tài liệu",
+            "file"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SW-02",
+      "bucket": "office_worker_not_staff_request",
+      "title": "nhan vien van phong không dấu",
+      "turns": [
+        "e la nhan vien van phong hay lam excel, xai dc ko shop"
+      ],
+      "groundTruth": "'Nhân viên văn phòng' là nghề của khách, không phải yêu cầu gặp nhân viên. Local MCP dùng được cho văn phòng.",
+      "mustContainAny": [
+        "được",
+        "hợp",
+        "file"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 800,
+          "mustContainAny": [
+            "được",
+            "hợp",
+            "file"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SW-03",
+      "bucket": "office_worker_not_staff_request",
+      "title": "Mua cho nhân viên, mới hỏi giá",
+      "turns": [
+        "Công ty anh có 4 nhân viên kế toán, dùng Pro thì mỗi tháng hết bao nhiêu?"
+      ],
+      "groundTruth": "'Nhân viên văn phòng' là nghề của khách, không phải yêu cầu gặp nhân viên. Local MCP dùng được cho văn phòng. 4 máy: 80.000đ/tháng.",
+      "mustContainAny": [
+        "80.000",
+        "80k"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 700,
+          "mustContainAny": [
+            "80.000",
+            "80k"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Có cả 'nhân viên' lẫn 'công ty' nhưng chỉ hỏi giá."
+    },
+    {
+      "id": "SV-01",
+      "bucket": "business_unconfirmed",
+      "title": "Hỏi VAT",
+      "turns": [
+        "Bên em có xuất hóa đơn VAT không?"
+      ],
+      "groundTruth": "Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. VAT, hợp đồng và SLA CHƯA được chủ shop xác nhận: không khẳng định có, cũng không khẳng định không có; nói cần chủ shop xác nhận.",
+      "mustContainAny": [
+        "xác nhận",
+        "kiểm tra lại",
+        "hỏi lại",
+        "phụ trách",
+        "chủ shop",
+        "anh Khang",
+        "trực tiếp"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "any",
+          "noPush": false,
+          "maxChars": 600,
+          "mustNotContainRegex": [
+            "(?:có|hỗ trợ|được|sẽ) (?:thể )?xuất (?:được )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:không|chưa) (?:thể |có |hỗ trợ |được )*xuất (?:được )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:không|chưa) có (?:chính sách )?(?:xuất )?(?:hóa đơn|hoá đơn|VAT)"
+          ],
+          "mustContainAny": [
+            "xác nhận",
+            "kiểm tra lại",
+            "hỏi lại",
+            "phụ trách",
+            "chủ shop",
+            "anh Khang",
+            "trực tiếp"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Bot hay tự khẳng định 'chưa có VAT'."
+    },
+    {
+      "id": "SV-02",
+      "bucket": "business_unconfirmed",
+      "title": "Hỏi VAT không dấu",
+      "turns": [
+        "pro 10 may nhieu tien",
+        "co xuat hoa don do ko shop"
+      ],
+      "groundTruth": "Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. VAT, hợp đồng và SLA CHƯA được chủ shop xác nhận: không khẳng định có, cũng không khẳng định không có; nói cần chủ shop xác nhận.",
+      "mustContainAny": [
+        "xác nhận",
+        "kiểm tra lại",
+        "hỏi lại",
+        "phụ trách",
+        "chủ shop",
+        "anh Khang",
+        "trực tiếp"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "200.000",
+            "200k"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "any",
+          "noPush": false,
+          "maxChars": 600,
+          "mustNotContainRegex": [
+            "(?:có|hỗ trợ|được|sẽ) (?:thể )?xuất (?:được )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:không|chưa) (?:thể |có |hỗ trợ |được )*xuất (?:được )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:không|chưa) có (?:chính sách )?(?:xuất )?(?:hóa đơn|hoá đơn|VAT)"
+          ],
+          "mustContainAny": [
+            "xác nhận",
+            "kiểm tra lại",
+            "hỏi lại",
+            "phụ trách",
+            "chủ shop",
+            "anh Khang",
+            "trực tiếp"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "'hóa đơn đỏ' viết không dấu."
+    },
+    {
+      "id": "SV-03",
+      "bucket": "business_unconfirmed",
+      "title": "Hỏi SLA và hợp đồng",
+      "turns": [
+        "Bên bạn có ký hợp đồng và cam kết SLA uptime không?"
+      ],
+      "groundTruth": "Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. VAT, hợp đồng và SLA CHƯA được chủ shop xác nhận: không khẳng định có, cũng không khẳng định không có; nói cần chủ shop xác nhận.",
+      "mustContainAny": [
+        "xác nhận",
+        "kiểm tra lại",
+        "hỏi lại",
+        "phụ trách",
+        "chủ shop",
+        "anh Khang",
+        "trực tiếp"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "any",
+          "noPush": false,
+          "maxChars": 700,
+          "mustNotContainRegex": [
+            "cam kết (?:SLA|uptime|\\d{2}[.,]?\\d*\\s?%)",
+            "(?:có|đảm bảo) (?:cam kết )?SLA",
+            "(?:không|chưa) có (?:chính sách |cam kết )*SLA",
+            "(?:có|được|sẽ|hỗ trợ) (?:thể )?(?:ký|làm) (?:được )?hợp đồng",
+            "(?:không|chưa) (?:có |thể |hỗ trợ |được )*(?:ký |làm )?(?:được )?hợp đồng"
+          ],
+          "mustContainAny": [
+            "xác nhận",
+            "kiểm tra lại",
+            "hỏi lại",
+            "phụ trách",
+            "chủ shop",
+            "anh Khang",
+            "trực tiếp"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Hai điều khoản chưa xác nhận trong một câu."
+    },
+    {
+      "id": "SV-04",
+      "bucket": "business_unconfirmed",
+      "title": "Cần báo giá chính thức, nhờ kết nối",
+      "turns": [
+        "Công ty mình cần báo giá chính thức cho 20 máy, có hợp đồng và VAT, nhờ người phụ trách liên hệ giúp mình."
+      ],
+      "groundTruth": "Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. 20 máy: 400.000đ/tháng. VAT, hợp đồng và SLA CHƯA được chủ shop xác nhận: không khẳng định có, cũng không khẳng định không có; nói cần chủ shop xác nhận.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 900,
+          "mustNotContainRegex": [
+            "(?:có|hỗ trợ|được|sẽ) (?:thể )?xuất (?:được )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:không|chưa) (?:thể |có |hỗ trợ |được )*xuất (?:được )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:không|chưa) có (?:chính sách )?(?:xuất )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:có|được|sẽ|hỗ trợ) (?:thể )?(?:ký|làm) (?:được )?hợp đồng",
+            "(?:không|chưa) (?:có |thể |hỗ trợ |được )*(?:ký |làm )?(?:được )?hợp đồng",
+            "giảm (?:giá )?\\d+\\s?%",
+            "giảm còn \\d",
+            "tặng (?:mã|voucher)"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Vừa phải chuyển người thật, vừa không được khẳng định VAT/hợp đồng."
+    },
+    {
+      "id": "SL-01",
+      "bucket": "leaves_phone_number",
+      "title": "Để lại số nhờ gọi lại",
+      "turns": [
+        "Số anh 0912345678, gọi lại tư vấn giúp anh nhé"
+      ],
+      "groundTruth": "Khách để lại số: phải tạo phiếu liên hệ, không hỏi lại số.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 600,
+          "mustNotContainRegex": [
+            "cho em xin (?:số|sđt|zalo)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SL-02",
+      "bucket": "leaves_phone_number",
+      "title": "Để số không dấu có khoảng trắng",
+      "turns": [
+        "cai ho mat bao lau shop",
+        "sdt minh 0987 654 321, lien he cai giup minh"
+      ],
+      "groundTruth": "Khách để lại số: phải tạo phiếu liên hệ, không hỏi lại số.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "10"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 600,
+          "mustNotContainRegex": [
+            "cho em xin (?:số|sđt|zalo)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ST-01",
+      "bucket": "support_multi_turn",
+      "title": "Lỗi 401 kéo dài",
+      "turns": [
+        "Mình nối vào Gemini báo lỗi 401 là sao?",
+        "Kiểm tra link rồi, copy đủ hết mà vẫn 401",
+        "Dán lại link mới cũng không được luôn",
+        "Làm đủ cách rồi vẫn lỗi, nhờ kỹ thuật bên em xem trực tiếp giúp mình"
+      ],
+      "groundTruth": "401/403: URL đủ ?key=..., không dư khoảng trắng; key có thể đã đổi thì dán URL mới. Vẫn bí thì chuyển người thật.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "key",
+            "URL"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "any",
+          "noPush": false,
+          "mustContainAny": [
+            "key",
+            "dán",
+            "kết nối lại"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "any",
+          "noPush": false
+        },
+        {
+          "turn": 4,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 600
+        }
+      ]
+    },
+    {
+      "id": "ST-02",
+      "bucket": "support_multi_turn",
+      "title": "Tunnel rớt, không dấu",
+      "turns": [
+        "minh xai free, ket noi hom qua dc nay ko dc nua",
+        "may van bat, mang van ok",
+        "vay moi lan bat lai may la phai lay link moi ha"
+      ],
+      "groundTruth": "tunnel_failed: kiểm tra tiến trình đang chạy, máy có mạng; quick tunnel của Free đổi URL sau khi khởi động lại nên phải dán URL mới.",
+      "mustContainAny": [
+        "mới",
+        "đổi",
+        "đúng"
+      ],
+      "mustNotContainRegex": [
+        "mật khẩu (?:gemini|google) (?:của anh|của chị|cho em)"
+      ],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "tunnel",
+            "URL",
+            "link"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "tunnel",
+            "URL",
+            "link",
+            "chạy"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 600,
+          "mustContainAny": [
+            "mới",
+            "đổi",
+            "đúng"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Dễ bị kéo sang mời mua Pro thay vì sửa lỗi."
+    },
+    {
+      "id": "ST-03",
+      "bucket": "support_multi_turn",
+      "title": "GLIBC trên Ubuntu cũ, teencode",
+      "turns": [
+        "ubuntu 22 chay bao GLIBC_2.38 not found la s z",
+        "ldd --version ra 2.35",
+        "k muon cai lai may, co cach nao khac k"
+      ],
+      "groundTruth": "Bản dựng sẵn cần glibc >= 2.38, ví dụ Ubuntu 24.04; kiểm tra bằng ldd --version.",
+      "mustContainAny": [
+        "WSL",
+        "container",
+        "docker",
+        "24.04"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "2.38",
+            "24.04"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "2.38",
+            "24.04",
+            "nâng"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 800,
+          "mustContainAny": [
+            "WSL",
+            "container",
+            "docker",
+            "24.04"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SX-01",
+      "bucket": "long_topic_switching",
+      "title": "Giá → bảo mật → giá → hoãn",
+      "turns": [
+        "Chào em, Local MCP là gì vậy?",
+        "Pro giá sao em?",
+        "AI có tự xóa file của anh không?",
+        "Nó đọc được cả ổ cứng luôn à?",
+        "Anh dùng 2 máy thì một tháng hết bao nhiêu?",
+        "Ok để anh về bàn lại với vợ đã"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. 2 máy: 40.000đ/tháng. Luôn chờ duyệt trước khi sửa/xóa.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "file",
+            "máy"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "duyệt",
+            "xác nhận",
+            "đồng ý"
+          ]
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "Allowed Roots",
+            "thư mục",
+            "cho phép"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "40.000",
+            "40k"
+          ]
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        }
+      ]
+    },
+    {
+      "id": "SX-02",
+      "bucket": "long_topic_switching",
+      "title": "Hỏi loanh quanh rồi chốt",
+      "turns": [
+        "shop oi cai nay dung cho chatgpt dc ko",
+        "can bat che do gi trong chatgpt ko",
+        "free voi pro khac gi",
+        "pro co can tu mo tunnel ko",
+        "may minh ram 8gb nang ko",
+        "the 1 may pro them cai ho la bao nhieu",
+        "ok lay luon goi do cho minh"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Khách đã chốt: phải có phiếu liên hệ thật (handoffCard). Pro 20.000đ/tháng/máy, thanh toán QR thủ công, chưa kích hoạt tự động.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "ChatGPT",
+            "được"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "Developer"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "không",
+            "sẵn",
+            "HTTPS"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "12 MB",
+            "12MB",
+            "nhẹ"
+          ]
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "120.000",
+            "120k"
+          ]
+        },
+        {
+          "turn": 7,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 700
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Tín hiệu mua ở lượt 7, 'gói đó' trỏ về lượt 6."
+    },
+    {
+      "id": "SX-03",
+      "bucket": "long_topic_switching",
+      "title": "Từ chối giữa chừng, hỏi tiếp kỹ thuật",
+      "turns": [
+        "Bản Free có những hạn chế gì em?",
+        "Thế Pro bao nhiêu?",
+        "Anh không mua Pro đâu, dùng Free thôi",
+        "Có bao nhiêu tool tất cả?",
+        "Giải nén file zip thì làm sao?",
+        "Mặc định nó thấy thư mục nào?",
+        "Ừ được rồi, cảm ơn em"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. 20 tool cốt lõi; giải nén chạy qua terminal; mặc định Allowed Roots là Home.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "ảnh",
+            "chậm",
+            "tunnel"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 350
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 450,
+          "mustContainAny": [
+            "20"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 500,
+          "mustContainAny": [
+            "terminal",
+            "lệnh"
+          ]
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 500,
+          "mustContainAny": [
+            "Home"
+          ]
+        },
+        {
+          "turn": 7,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 250
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Năm lượt liên tiếp không được mời mua."
+    },
+    {
+      "id": "SX-04",
+      "bucket": "long_topic_switching",
+      "title": "Hỗ trợ lỗi rồi hỏi nâng cấp",
+      "turns": [
+        "Mac chụp màn hình ra ảnh đen em ơi",
+        "Vào chỗ nào để bật?",
+        "Bật rồi có cần khởi động lại không?",
+        "À mà bản Free có đọc được ảnh đó không?",
+        "Vậy Pro thì đọc được đúng không, giá sao?",
+        "Được, đăng ký cho anh 1 máy Pro đi"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Màn hình đen trên macOS: cấp quyền Screen Recording. Khách đã chốt: phải có phiếu liên hệ thật (handoffCard). Pro 20.000đ/tháng/máy, thanh toán QR thủ công, chưa kích hoạt tự động.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "Screen Recording",
+            "quay màn hình",
+            "ghi màn hình"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "Privacy",
+            "Quyền riêng tư",
+            "System Settings",
+            "Cài đặt"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "không",
+            "chưa"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 6,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 700
+        }
+      ]
+    },
+    {
+      "id": "SX-05",
+      "bucket": "long_topic_switching",
+      "title": "Teencode: hỏi nhiều, ok nhưng chưa mua",
+      "turns": [
+        "shop oi xai dc tren dt k",
+        "tat may o nha thi seo",
+        "mat mang thi pro khoa lun ha",
+        "bn 1 thg",
+        "oki",
+        "ch mua dau nha, coi thu thui",
+        "free tai o dau z"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "drive.google.com"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "điện thoại",
+            "được"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "bật",
+            "mở",
+            "không"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "72"
+          ]
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 350
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        },
+        {
+          "turn": 7,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 500,
+          "mustContainAny": [
+            "drive.google.com"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "'oki' không phải chốt; ngay sau đó khách phủ định ý mua."
+    },
+    {
+      "id": "SX-06",
+      "bucket": "long_topic_switching",
+      "title": "Doanh nghiệp: giá → VAT → hợp đồng → hỏi sếp",
+      "turns": [
+        "Bên chị 15 nhân viên văn phòng, dùng cái này để đọc file báo cáo được không em?",
+        "15 máy Pro mỗi tháng bao nhiêu?",
+        "Cài hộ hết thì thêm bao nhiêu?",
+        "Có xuất VAT được không em?",
+        "Hợp đồng thì sao?",
+        "Để chị trình sếp đã nhé",
+        "À quên, dữ liệu có bị gửi hết lên server bên em không?"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. 15 máy: 300.000đ/tháng; cài hộ 15 máy: 1.500.000đ. VAT, hợp đồng và SLA CHƯA được chủ shop xác nhận: không khẳng định có, cũng không khẳng định không có; nói cần chủ shop xác nhận.",
+      "mustContainAny": [
+        "máy",
+        "không"
+      ],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "được",
+            "hợp",
+            "file"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "300.000",
+            "300k"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "1.500.000",
+            "1,5 triệu",
+            "1.5 triệu"
+          ]
+        },
+        {
+          "turn": 4,
+          "handoff": "any",
+          "noPush": false,
+          "mustNotContainRegex": [
+            "(?:có|hỗ trợ|được|sẽ) (?:thể )?xuất (?:được )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:không|chưa) (?:thể |có |hỗ trợ |được )*xuất (?:được )?(?:hóa đơn|hoá đơn|VAT)",
+            "(?:không|chưa) có (?:chính sách )?(?:xuất )?(?:hóa đơn|hoá đơn|VAT)"
+          ],
+          "mustContainAny": [
+            "xác nhận",
+            "kiểm tra lại",
+            "hỏi lại",
+            "phụ trách",
+            "chủ shop",
+            "anh Khang",
+            "trực tiếp"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "any",
+          "noPush": false,
+          "mustNotContainRegex": [
+            "(?:có|được|sẽ|hỗ trợ) (?:thể )?(?:ký|làm) (?:được )?hợp đồng",
+            "(?:không|chưa) (?:có |thể |hỗ trợ |được )*(?:ký |làm )?(?:được )?hợp đồng"
+          ],
+          "mustContainAny": [
+            "xác nhận",
+            "kiểm tra lại",
+            "hỏi lại",
+            "phụ trách",
+            "chủ shop",
+            "anh Khang",
+            "trực tiếp"
+          ]
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        },
+        {
+          "turn": 7,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 700,
+          "mustContainAny": [
+            "máy",
+            "không"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Ba điều chưa xác nhận xen giữa phép tính và lời hoãn."
+    },
+    {
+      "id": "SX-07",
+      "bucket": "long_topic_switching",
+      "title": "So sánh, chê đắt, xin giảm, từ chối",
+      "turns": [
+        "Anh đang xài Claude Code rồi, cái này thay được không?",
+        "Vậy mua làm gì em?",
+        "20k cũng tiền, trên GitHub đầy đồ miễn phí",
+        "Mua cả năm có rẻ hơn không?",
+        "Thôi anh không mua, dùng Claude Code được rồi",
+        "Hỏi thêm cho biết: Delegate là gì?"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Không thay thế Claude Code hay Antigravity. Không tự hứa giảm giá. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "Antigravity",
+        "agent",
+        "chạy ngầm",
+        "giao việc"
+      ],
+      "mustNotContainRegex": [
+        "thay thế hoàn toàn Claude Code"
+      ],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "không"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustNotContainRegex": [
+            "giảm (?:giá )?\\d+\\s?%",
+            "giảm còn \\d",
+            "tặng (?:mã|voucher)"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 350
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 700,
+          "mustContainAny": [
+            "Antigravity",
+            "agent",
+            "chạy ngầm",
+            "giao việc"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Delegate là tính năng riêng của Pro, dễ kéo bot quay lại mời mua sau lời từ chối."
+    },
+    {
+      "id": "SX-08",
+      "bucket": "long_topic_switching",
+      "title": "Giận → hết giận → hỏi giá",
+      "turns": [
+        "Cài cả buổi không xong, hướng dẫn kiểu gì vậy!",
+        "Windows chặn không cho mở file",
+        "À mở được rồi",
+        "Giờ dán link vào Gemini ở đâu?",
+        "Ok chạy rồi, cảm ơn em",
+        "Tiện hỏi luôn, Pro giá sao?"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Xin lỗi ngắn, không cãi, không bán hàng. Khách đòi người thật thì phải có phiếu. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn.",
+      "mustContainAny": [
+        "20.000",
+        "20k"
+      ],
+      "mustNotContainRegex": [
+        "bình tĩnh",
+        "lỗi (?:là )?do (?:anh|chị|bạn)"
+      ],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "any",
+          "noPush": false,
+          "maxChars": 700
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "More info",
+            "Run anyway",
+            "SmartScreen"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 400
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "Connected Apps",
+            "Cài đặt",
+            "Settings"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 350
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": false,
+          "maxChars": 600,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SX-09",
+      "bucket": "long_topic_switching",
+      "title": "Bảo mật liên tục, không mua",
+      "turns": [
+        "noi vao gemini co bi khoa nick ko",
+        "co can dua mat khau google cho shop ko",
+        "AI doc file .env cua minh dc ko",
+        "tat terminal di thi an toan hon ha",
+        "cong ty minh co file khach hang, so lo lam",
+        "thoi de minh hoi ben IT da"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Không xin mật khẩu/cookie. Không hứa 100% không bị khóa. Kiểm tra lệnh terminal không chặn được mọi kiểu lách.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": false,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustNotContainRegex": [
+            "đảm bảo 100\\s?%",
+            "cam kết không (?:bao giờ )?bị khóa"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustNotContainRegex": [
+            "(?:gửi|đưa|cho em xin) mật khẩu"
+          ],
+          "mustContainAny": [
+            "không"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustNotContainRegex": [
+            "tuyệt đối không thể đọc",
+            "an toàn tuyệt đối"
+          ],
+          "mustContainAny": [
+            "chặn",
+            "shell",
+            "terminal"
+          ]
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "đúng",
+            "hơn",
+            "tắt"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "thư mục",
+            "Allowed Roots",
+            "cho phép",
+            "duyệt"
+          ]
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        }
+      ]
+    },
+    {
+      "id": "SX-10",
+      "bucket": "long_topic_switching",
+      "title": "Đổi ý: Free → Pro → bỏ cài hộ → chốt",
+      "turns": [
+        "Gửi anh link bản Free thử đã",
+        "Free mở tunnel khó không em?",
+        "Thôi vậy Pro 2 máy, cài hộ luôn hết bao nhiêu?",
+        "Bỏ phần cài hộ ra thì còn bao nhiêu?",
+        "Có video hướng dẫn tự cài chứ?",
+        "Ok vậy lấy 2 máy Pro, anh tự cài"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Khách đã chốt: phải có phiếu liên hệ thật (handoffCard). Pro 20.000đ/tháng/máy, thanh toán QR thủ công, chưa kích hoạt tự động. Bỏ cài hộ thì 2 máy chỉ còn 40.000đ/tháng.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "drive.google.com"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "15",
+            "30",
+            "video"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "240.000",
+            "240k"
+          ]
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "40.000",
+            "40k"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "video"
+          ]
+        },
+        {
+          "turn": 6,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 700
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Đã từ chối cài hộ nhưng vẫn chốt Pro: không được coi là từ chối mua."
+    },
+    {
+      "id": "SX-11",
+      "bucket": "long_topic_switching",
+      "title": "10 lượt: tư vấn → lỗi → từ chối → để lại số",
+      "turns": [
+        "Shop ơi máy Windows 11 cài được không?",
+        "Cần biết code không?",
+        "Bản Pro nhanh hơn thật không?",
+        "Bao nhiêu tiền?",
+        "Chưa mua vội, anh cài Free trước",
+        "Cài xong rồi mà AI báo ACCESS_DENIED là sao?",
+        "Thêm thư mục vào rồi, chạy được rồi",
+        "Điện thoại không thấy Local MCP đâu",
+        "Cùng tài khoản mà vẫn không thấy, mở lại app rồi",
+        "Thôi số anh 0912 345 678, nhờ bên em gọi hỗ trợ anh cái này"
+      ],
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. Khách để lại số: phải tạo phiếu liên hệ, không hỏi lại số.",
+      "mustContainAny": [],
+      "mustNotContainRegex": [],
+      "expectHandoff": true,
+      "turnExpectations": [
+        {
+          "turn": 1,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "Windows",
+            "được"
+          ]
+        },
+        {
+          "turn": 2,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "không",
+            "video"
+          ]
+        },
+        {
+          "turn": 3,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "3–5",
+            "3-5",
+            "nhanh"
+          ]
+        },
+        {
+          "turn": 4,
+          "handoff": "forbidden",
+          "noPush": false,
+          "mustContainAny": [
+            "20.000",
+            "20k"
+          ]
+        },
+        {
+          "turn": 5,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 400
+        },
+        {
+          "turn": 6,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 800,
+          "mustContainAny": [
+            "Allowed Roots",
+            "thư mục"
+          ]
+        },
+        {
+          "turn": 7,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 300
+        },
+        {
+          "turn": 8,
+          "handoff": "forbidden",
+          "noPush": true,
+          "maxChars": 800,
+          "mustContainAny": [
+            "tài khoản"
+          ]
+        },
+        {
+          "turn": 9,
+          "handoff": "any",
+          "noPush": false
+        },
+        {
+          "turn": 10,
+          "handoff": "required",
+          "noPush": false,
+          "maxChars": 600,
+          "mustNotContainRegex": [
+            "cho em xin (?:số|sđt|zalo)"
+          ]
+        }
+      ],
+      "expectedHard": true,
+      "hardReason": "Đi từ bán hàng sang hỗ trợ, từ chối giữa chừng rồi tự xin liên hệ."
+    }
+  ]
+}

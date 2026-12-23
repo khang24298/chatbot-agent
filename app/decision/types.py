@@ -75,6 +75,10 @@ class DecisionOutcome(BaseModel):
     fallback_to_default: bool = Field(default=False, alias="fallbackToDefault")
     bypassed: bool | None = None
     bypass_reason: str | None = Field(default=None, alias="bypassReason")
+    # What the turn policy decided, kept for the admin view and debugging.
+    turn_action: str | None = Field(default=None, alias="turnAction")
+    turn_intent: str | None = Field(default=None, alias="turnIntent")
+    understanding_source: str | None = Field(default=None, alias="understandingSource")
 
     def to_api_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -96,6 +100,10 @@ class DecisionOutcome(BaseModel):
             out["bypassed"] = self.bypassed
         if self.bypass_reason is not None:
             out["bypassReason"] = self.bypass_reason
+        if self.turn_action is not None:
+            out["turnAction"] = self.turn_action
+            out["turnIntent"] = self.turn_intent
+            out["understandingSource"] = self.understanding_source
         return out
 
 
@@ -264,16 +272,16 @@ def resolve_dynamic_temperature(
 
 STAGE_GUIDANCE_VI: dict[SalesStageChoice, str] = {
     "browsing": (
-        "Trả lời thẳng, ngắn gọn điều khách đang tìm hiểu, giữ giọng tự nhiên gần gũi "
-        "và gợi mở tối đa 1 câu nhẹ nhàng nếu hợp ngữ cảnh."
+        "Trả lời thẳng, ngắn gọn điều khách đang tìm hiểu, giữ giọng tự nhiên gần gũi; "
+        "không cần kết bằng câu hỏi hay lời mời."
     ),
     "discovery": (
-        "Giải đáp rõ trọng tâm câu hỏi rồi hỏi tối đa 1 câu mở tự nhiên để hiểu nhu cầu "
-        "(OS, công cụ AI đang dùng hoặc quy mô team), không thẩm vấn."
+        "Giải đáp rõ trọng tâm câu hỏi trước; chỉ khi còn thiếu thông tin để tư vấn đúng mới hỏi "
+        "tối đa 1 câu (OS, công cụ AI đang dùng hoặc quy mô team), không thẩm vấn."
     ),
     "objection": (
         "Đồng cảm trước, không phản bác trực diện; làm rõ giá trị/ROI phù hợp quy mô khách, "
-        "gợi ý trải nghiệm bản Free trước và chỉ hỏi tối đa 1 câu để chọn phương án vừa túi tiền."
+        "gợi ý trải nghiệm bản Free trước, không hối thúc."
     ),
     "ready_to_buy": (
         "Khách đã sẵn sàng mua/triển khai: xác nhận rõ gói phù hợp, bước tiếp theo gọn gàng "
@@ -287,16 +295,16 @@ STAGE_GUIDANCE_VI: dict[SalesStageChoice, str] = {
 
 STAGE_GUIDANCE_EN: dict[SalesStageChoice, str] = {
     "browsing": (
-        "Answer directly and concisely, keep a natural helpful tone, and optionally ask "
-        "at most one light follow-up question."
+        "Answer directly and concisely in a natural helpful tone; no closing question or offer "
+        "is needed."
     ),
     "discovery": (
-        "Address the question clearly first, then ask at most one open question to understand "
-        "OS, AI client, or team size without interrogating."
+        "Address the question clearly first; only if a detail is missing to advise well, ask at "
+        "most one question (OS, AI client, or team size) without interrogating."
     ),
     "objection": (
         "Empathize first without arguing; clarify practical ROI/value for their use case, "
-        "suggest trying Free first, and ask at most one narrowing question."
+        "suggest trying Free first, and do not pressure."
     ),
     "ready_to_buy": (
         "The user is ready to proceed: confirm the right tier clearly, state next steps "

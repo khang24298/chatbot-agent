@@ -23,6 +23,21 @@ FILE_APPROVAL_RULE_EN = (
     "limiting Allowed Roots, and keeping backups. NEVER promise absolute safety or use the phrase “absolutely safe”."
 )
 
+# The owner has not confirmed VAT invoices, contracts/quotes, or SLA either way, so the bot must
+# neither claim nor deny them. Prices and the lack of discount authority are known.
+UNCONFIRMED_TERMS_EXAMPLE_VI = (
+    "10 máy Pro là 200.000đ/tháng theo giá niêm yết anh/chị ạ. Riêng hóa đơn VAT thì cần người phụ trách "
+    "xác nhận, em kết nối để mình được trả lời chính xác nhé."
+)
+
+# No hot-data clause here: the header of the facts table already gives <hot_data_context> priority.
+COMMERCIAL_TERMS_VI = f"""- Giá niêm yết ở trên là giá công bố duy nhất. Tư vấn viên không có quyền giảm giá, nhận trả theo năm hay trọn đời, hoàn tiền hoặc miễn phí cài hộ. Khách hỏi thì nói lịch sự như vậy kèm giá niêm yết, đừng gọi giá này là "ưu đãi".
+- Chưa được xác nhận: hóa đơn VAT, hợp đồng hoặc báo giá chính thức, cam kết SLA/bồi thường. Không khẳng định là có, cũng không khẳng định là không có. Nói rằng cần người phụ trách xác nhận, trả lời đủ các ý còn lại (kể cả tổng tiền) rồi kết nối khách. Ví dụ: “{UNCONFIRMED_TERMS_EXAMPLE_VI}”"""
+
+COMMERCIAL_TERMS_EN = """- Listed prices are the only published prices. You have no authority to grant discounts, yearly or lifetime deals, refunds, or free setup; if asked, say so politely and give the listed price.
+- NOT CONFIRMED either way: VAT invoices, contracts or formal quotes, SLA or compensation commitments. NEVER claim they are available and NEVER say they are unavailable. Say the person in charge has to confirm, answer everything else you can (including the computed total), and connect the customer.
+- Only <hot_data_context> overrides these two rules."""
+
 
 @dataclass(frozen=True, slots=True)
 class LastKnownRelease:
@@ -76,7 +91,7 @@ def build_vietnamese_product_facts(contacts: ProductFactContacts) -> str:
 - An toàn file: Local MCP luôn dừng lại chờ khách bấm duyệt trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal. Mặc định Allowed Roots là thư mục Home; trình cài đặt chọn sẵn chặn .ssh, .aws và dữ liệu trình duyệt. Từ v1.2.5, Local MCP kiểm tra cả lệnh terminal theo Allowed Roots/deny/file bí mật, nhưng vì kiểm tra theo cú pháp lệnh không thể chặn mọi kiểu lách/mã hóa lệnh phức tạp, nên nếu bật shell thì vẫn có rủi ro lệnh shell đã được duyệt đọc được file bí mật. Muốn an toàn hơn: đọc kỹ trước khi bấm duyệt, chỉ cho phép một thư mục riêng, sao lưu trước, tắt shell.
 - Tài khoản AI: dùng chuẩn Model Context Protocol mà các hãng hỗ trợ trong phần Cài đặt (Gemini: Connected Apps); không xin mật khẩu, cookie hay OAuth token. Không hứa 100% không bị khóa.
 - Phiên bản đã xác nhận gần nhất: v{release.version} ({release.published_at}). Nếu get_latest_release không lấy được bản mới thì nói số này kèm ngày, không kể lỗi hệ thống cho khách.
-- Chưa có chính sách công bố về: giảm giá, trả theo năm, gói trọn đời, hoàn tiền, hóa đơn VAT, SLA. Trừ khi <hot_data_context> nói khác, nói thẳng là chưa có, đừng gọi là "ưu đãi", rồi mời khách hỏi trực tiếp qua Zalo.
+{COMMERCIAL_TERMS_VI}
 - Không phải mã nguồn mở. Chưa có số liệu công khai về người dùng, sao GitHub hay doanh thu.
 
 ## 0b. Bắt buộc khi trả lời
