@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import logging
 import re
 import unicodedata
@@ -17,6 +18,15 @@ from pydantic import ValidationError
 
 from app.agent.handoff_guard import contains_phone_number, resolve_missing_handoff
 from app.agent.product_facts import LastKnownRelease
+from app.agent.profile import (
+    HANDOFF_TOOL,
+    HOT_DATA_TOOL,
+    PROFILE_HISTORY_MESSAGES,
+    AgentProfile,
+    build_profile_system_message,
+    image_only_query,
+    select_profile_tools,
+)
 from app.agent.prompt import (
     OFFICIAL_SUPPORT_EMAIL,
     OFFICIAL_TELEGRAM_HANDLE,
@@ -56,6 +66,7 @@ from app.decision.types import (
     DecisionHistoryMessage,
     DecisionInput,
     DecisionOutcome,
+    SalesStageChoice,
     get_stage_guidance,
     resolve_dynamic_temperature,
     resolve_effective_route_tier,
@@ -110,6 +121,11 @@ MAX_HISTORY_MESSAGES = MAX_HISTORY_TURNS * 2
 DEFAULT_LLM_MAX_TOKENS = 2048
 DEFAULT_LLM_TEMPERATURE = 0.2
 
+_PICTURE_ONLY_SUMMARY: dict[SupportLang, str] = {
+    "vi": "Khách gửi ảnh không kèm lời nhắn.",
+    "en": "The customer sent a picture without text.",
+}
+
 AgentResponseLayer = Literal["l0", "l1", "l3", "budget_degraded"]
 AgentStreamPhase = Literal["searching", "thinking", "streaming"]
 
@@ -143,6 +159,9 @@ class SupportAgentInput:
     defer_post_turn: bool = False
     # Who is chatting. Defaults to a public visitor, who can only read public documents.
     principal: Principal = field(default_factory=public_visitor)
+    # A custom agent. It answers from its own instructions and the documents `principal` may read,
+    # without saved answers, sales stages, golden examples or customer memory.
+    profile: AgentProfile | None = None
 
 
 @dataclass(slots=True)
@@ -313,6 +332,7 @@ def _add_usage(target: LLMUsage, delta: LLMUsage | None) -> None:
 
 def trim_history(
     history: Sequence[ChatHistoryMessage] | None,
+    max_messages: int = MAX_HISTORY_MESSAGES,
 ) -> list[ChatHistoryMessage]:
     if not history:
         return []
@@ -323,7 +343,7 @@ def trim_history(
         and isinstance(msg.content, str)
         and msg.content.strip()
     ]
-    return valid[-MAX_HISTORY_MESSAGES:]
+    return valid[-max_messages:]
 
 
 def format_sources(chunks: Sequence[RetrievedChunk]) -> list[str]:
@@ -757,7 +777,10 @@ async def run_support_agent(
             )
         )
 
-    history = trim_history(agent_input.history)
+    profile = agent_input.profile
+    history = trim_history(
+        agent_input.history, PROFILE_HISTORY_MESSAGES if profile else MAX_HISTORY_MESSAGES
+    )
     images = list(agent_input.images) if agent_input.images else None
     has_images = bool(images)
     is_single_turn = len(history) == 0
@@ -778,7 +801,7 @@ async def run_support_agent(
     # -------------------------------------------------------------------------
     # Layer 0: Exact / FAQ Chip Cache (KV, single-turn text-only)
     # -------------------------------------------------------------------------
-    if is_single_turn and not has_images and not is_bypass_hot_query:
+    if profile is None and is_single_turn and not has_images and not is_bypass_hot_query:
         try:
             l0_hit = await get_exact_cache(
                 deps.kv,
@@ -824,7 +847,7 @@ async def run_support_agent(
     # Load existing Lead Slot Memory (when session_id is available)
     # -------------------------------------------------------------------------
     existing_lead_state: LeadState | None = None
-    if agent_input.session_id:
+    if agent_input.session_id and profile is None:
         with contextlib.suppress(Exception):
             existing_lead_state = await get_lead_state(deps.db, agent_input.session_id)
 
@@ -835,7 +858,7 @@ async def run_support_agent(
     decision_outcome: DecisionOutcome | None = None
     requested_tier: PreferredRouteTier | None = None
     active_mode: Literal["cost-saver", "sales-pro"] = (
-        persona.mode if persona is not None else "cost-saver"
+        persona.mode if persona is not None and profile is None else "cost-saver"
     )
     planned: PlannedTurn | None = None
     decision_history = [DecisionHistoryMessage(role=m.role, content=m.content) for m in history]
@@ -852,7 +875,12 @@ async def run_support_agent(
         )
     )
 
-    if deps.decision_router is not None and query and not agent_input.budget_exceeded:
+    if (
+        deps.decision_router is not None
+        and query
+        and not agent_input.budget_exceeded
+        and profile is None
+    ):
 
         async def _run_decision() -> Any:
             try:
@@ -933,6 +961,7 @@ async def run_support_agent(
     semantic_cache_ok = deps.config.semantic_cache_enabled and voice.customer_address is None
     allow_l1_lookup = (
         semantic_cache_ok
+        and profile is None
         and is_single_turn
         and not has_images
         and not agent_input.budget_exceeded
@@ -1033,17 +1062,18 @@ async def run_support_agent(
     if query_vector is None and rag_result.query_vector is not None:
         query_vector = rag_result.query_vector
 
-    try:
-        hot_data = await resolve_hot_data_for_turn(
-            db=deps.db,
-            query=query,
-            lang=lang,
-            rag_chunks=rag_result.chunks,
-            max_total_chars=deps.config.hot_data_max_total_chars,
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("agent-loop: hot-data resolution failed: %s", exc)
-        hot_data = ResolvedHotDataContext(items=[], catalog=[], total_chars=0)
+    hot_data = ResolvedHotDataContext(items=[], catalog=[], total_chars=0)
+    if profile is None or HOT_DATA_TOOL in profile.tools:
+        try:
+            hot_data = await resolve_hot_data_for_turn(
+                db=deps.db,
+                query=query,
+                lang=lang,
+                rag_chunks=rag_result.chunks,
+                max_total_chars=deps.config.hot_data_max_total_chars,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("agent-loop: hot-data resolution failed: %s", exc)
 
     sources = format_sources(rag_result.chunks)
     for item in hot_data.items:
@@ -1107,6 +1137,8 @@ async def run_support_agent(
     # -------------------------------------------------------------------------
     if query:
         effective_query = query
+    elif profile is not None:
+        effective_query = image_only_query(lang)
     elif lang == "vi":
         effective_query = (
             "Người dùng gửi ảnh chụp màn hình không kèm văn bản. Hãy xem kỹ ảnh, "
@@ -1120,7 +1152,7 @@ async def run_support_agent(
             "if needed, and reply concisely and accurately."
         )
 
-    use_persona_prompt = persona is not None and persona.mode == "sales-pro"
+    use_persona_prompt = profile is None and persona is not None and persona.mode == "sales-pro"
     sales_guidance = (
         get_stage_guidance(decision_outcome.sales_stage, lang)
         if (use_persona_prompt and decision_outcome is not None)
@@ -1130,7 +1162,7 @@ async def run_support_agent(
     # Query Golden QA only when golden_qa_count > 0 (0 vector queries when empty),
     # reusing already-computed query_vector.
     golden_examples = []
-    if query:
+    if query and profile is None:
         try:
             golden_examples = await search_golden_qa(
                 deps.db,
@@ -1147,18 +1179,25 @@ async def run_support_agent(
             golden_examples = []
 
     plan = planned.plan if planned is not None and use_persona_prompt else None
-    tools = [
-        tool
-        for tool in V1_TOOL_DEFINITIONS
-        if plan is None or plan.card_policy != "blocked" or tool.name != "build_handoff_card"
-    ]
-
-    messages: list[LLMMessage] = [
-        (
+    if profile is not None:
+        tools = select_profile_tools(
+            profile, query, history, has_hot_data=bool(hot_data.items or hot_data.catalog)
+        )
+        system_message = build_profile_system_message(profile)
+    else:
+        tools = [
+            tool
+            for tool in V1_TOOL_DEFINITIONS
+            if plan is None or plan.card_policy != "blocked" or tool.name != "build_handoff_card"
+        ]
+        system_message = (
             build_static_system_message(persona, lang)
             if use_persona_prompt
             else build_static_system_message()
-        ),
+        )
+
+    messages: list[LLMMessage] = [
+        system_message,
         *[LLMMessage(role=msg.role, content=sanitize_history_text(msg.content)) for msg in history],
         LLMMessage(
             role="user",
@@ -1187,11 +1226,12 @@ async def run_support_agent(
         )
 
     max_steps = max(1, deps.config.max_agent_steps)
-    cache_key = (
-        resolve_cache_key(kb_version, persona.version, lang)
-        if (use_persona_prompt and persona is not None)
-        else resolve_cache_key(kb_version)
-    )
+    if profile is not None:
+        cache_key = resolve_cache_key(kb_version, f"{profile.agent_id}-{profile.version}", lang)
+    elif use_persona_prompt and persona is not None:
+        cache_key = resolve_cache_key(kb_version, persona.version, lang)
+    else:
+        cache_key = resolve_cache_key(kb_version)
     usage = empty_usage()
     if planned is not None:
         _add_usage(usage, planned.usage)
@@ -1285,6 +1325,8 @@ async def run_support_agent(
         for tool_call in response.tool_calls:
             tools_used.append(tool_call.name)
             try:
+                if profile is not None and tool_call.name not in {tool.name for tool in tools}:
+                    raise PermissionError(f"{tool_call.name} is not available to this agent")
                 outcome = await asyncio.wait_for(
                     _execute_single_tool_call(
                         tool_call, deps, persona=persona, principal=agent_input.principal
@@ -1352,20 +1394,28 @@ async def run_support_agent(
 
     # Auto-build handoff card if model omitted build_handoff_card when promised/ready/phone left.
     # Runs before `can_cache` so responses carrying a handoff card are never cached.
-    if handoff_card is None and not has_error and query:
+    if (
+        handoff_card is None
+        and not has_error
+        and (query if profile is None else HANDOFF_TOOL in profile.tools)
+    ):
+        if profile is not None and profile.handoff_rule == "after_attempts":
+            stage: SalesStageChoice | None = "support_escalation"
+        else:
+            stage = decision_outcome.sales_stage if decision_outcome is not None else None
         missing_intent = resolve_missing_handoff(
             query=query,
             answer=final_answer,
             lang=lang,
             sales_pro=use_persona_prompt,
-            sales_stage=decision_outcome.sales_stage if decision_outcome is not None else None,
+            sales_stage=stage,
             plan=plan,
         )
         if missing_intent is not None:
             card, _ = await execute_build_handoff_card(
                 BuildHandoffCardArgs(
                     intent=missing_intent,
-                    summary=query[:600],
+                    summary=query[:600] or _PICTURE_ONLY_SUMMARY[lang],
                     lang=lang,
                 ),
                 db=deps.db,
@@ -1439,7 +1489,8 @@ async def run_support_agent(
         cost_output_per_1m=cost_output_per_1m,
     )
     can_cache = (
-        is_single_turn
+        profile is None
+        and is_single_turn
         and not has_images
         and not has_error
         and not fallback_used
@@ -1455,7 +1506,7 @@ async def run_support_agent(
     )
 
     lead_memory_hook: Callable[[], Awaitable[LeadState | None]] | None = None
-    if agent_input.session_id:
+    if agent_input.session_id and profile is None:
         sid = agent_input.session_id
         stage_for_mem = decision_outcome.sales_stage if decision_outcome is not None else None
         ts_for_mem = now_fn()
@@ -1589,18 +1640,7 @@ async def run_support_agent_stream(
     def _push(ev: AgentStreamEvent) -> None:
         queue.put_nowait(ev)
 
-    stream_input = SupportAgentInput(
-        query=agent_input.query,
-        lang=agent_input.lang,
-        session_id=agent_input.session_id,
-        history=agent_input.history,
-        images=agent_input.images,
-        budget_exceeded=agent_input.budget_exceeded,
-        admin_base_url=agent_input.admin_base_url,
-        on_stream_event=_push,
-        defer_post_turn=agent_input.defer_post_turn,
-        principal=agent_input.principal,
-    )
+    stream_input = dataclasses.replace(agent_input, on_stream_event=_push)
 
     async def _runner() -> None:
         nonlocal run_error

@@ -1,4 +1,4 @@
-"""Self-contained 5-tab Admin Console HTML served at GET /admin (Self-Hosted Docker/SQLite)."""
+"""Self-contained 6-tab Admin Console HTML served at GET /admin (Self-Hosted Docker/SQLite)."""
 
 from __future__ import annotations
 
@@ -187,6 +187,10 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   .perm-hidden { display: none !important; }
   .token-box { border: 1px solid #fcd34d; background: var(--warn-bg); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
   .token-box code { word-break: break-all; }
+  select.inline, input.inline { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: var(--ink); max-width: 240px; }
+  .inset { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 10px; background: #f8fafc; }
+  .check-list { display: grid; gap: 6px; max-height: 240px; overflow: auto; }
+  .group-title { font-size: 12px; font-weight: 600; color: #334155; margin: 12px 0 6px; }
 </style>
 </head>
 <body>
@@ -204,6 +208,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   <button class="active" data-tab="models" data-perm="models:read router:read">Model Fallback</button>
   <button data-tab="kb" data-perm="kb:read">Knowledge Base Docs</button>
   <button data-tab="conversations" data-perm="conversations:read">Conversations <span id="flaggedBadge" class="badge err" style="display:none">0</span></button>
+  <button data-tab="bots" data-perm="bots:read channels:read">Bots &amp; Channels</button>
   <button data-tab="persona" data-perm="persona:read golden:read">Persona &amp; Sales</button>
   <button data-tab="access" data-perm="access:manage audit:read">Access</button>
 </nav>
@@ -358,6 +363,21 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           <button class="btn sm" id="reloadKbBtn">Reload</button>
         </div>
       </div>
+      <div class="row" style="margin-top:10px">
+        <label class="check">Kho tài liệu <select id="kbBaseFilter" class="inline"></select></label>
+        <button class="btn sm" id="newBaseBtn" data-perm="kb:write">+ Kho mới</button>
+        <button class="btn sm" id="renameBaseBtn" data-perm="kb:write">Đổi tên</button>
+        <button class="btn sm danger" id="deleteBaseBtn" data-perm="kb:write">Xóa kho</button>
+        <button class="btn sm" id="openCopyDocsBtn" data-perm="kb:write">Chép tài liệu từ kho khác</button>
+      </div>
+      <div id="copyDocsBox" class="inset" style="display:none">
+        <div class="muted" style="margin-bottom:6px">Tạo bản sao riêng trong kho này. Sửa bản sao không ảnh hưởng bản gốc.</div>
+        <div id="copyDocsList" class="check-list"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm primary" id="copyDocsBtn">Chép tài liệu đã chọn</button>
+          <button class="btn sm" id="closeCopyDocsBtn">Đóng</button>
+        </div>
+      </div>
     </div>
 
     <div class="split">
@@ -395,14 +415,11 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
             </select>
           </label>
           <label class="field">
-            Quyền đọc
-            <select id="docAccess">
-              <option value="public">Công khai</option>
-              <option value="internal">Chỉ nội bộ</option>
-            </select>
+            Kho tài liệu
+            <select id="docAccess"></select>
           </label>
         </div>
-        <div class="muted" style="margin-bottom:6px">"Chỉ nội bộ": chatbot công khai không đọc tài liệu này. Hiện chưa có kênh chat nội bộ, nên tài liệu được lưu nhưng chưa dùng để trả lời.</div>
+        <div class="muted" style="margin-bottom:6px">Bot mặc định chỉ đọc "Kho chung". Kho khác chỉ bot được gán kho đó mới đọc (tab Bots &amp; Channels). "Chỉ nội bộ" thì không bot nào đọc.</div>
         <div id="docReconstructedNote" class="muted" style="margin-bottom:6px;display:none">
           Loaded from existing chunks (legacy seed doc). Saving will store the clean raw Markdown.
         </div>
@@ -609,6 +626,8 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           <button class="btn sm" data-conv-filter="all">All</button>
           <button class="btn sm" data-conv-filter="open">Open</button>
           <button class="btn sm" data-conv-filter="resolved">Resolved</button>
+          <select id="convChannel" class="inline" aria-label="Kênh"></select>
+          <input id="convSearch" class="inline" type="search" placeholder="Tìm tên khách" aria-label="Tìm tên khách" autocomplete="off" />
         </div>
         <div class="row">
           <span id="notifyStatusBadge" class="badge muted"></span>
@@ -623,6 +642,87 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       </div>
       <div class="card" id="convDetailPane">
         <div class="muted">Select a conversation on the left to inspect transcript and resolve flagged issues.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: BOTS & CHANNELS -->
+  <section id="tab-bots" class="panel">
+    <div class="card" data-perm="channels:read">
+      <div class="row between" style="margin-bottom:10px">
+        <div>
+          <strong>Kênh chat</strong>
+          <div class="muted">Mỗi kênh do một bot trả lời. "Bot mặc định" là bot trong tab Persona &amp; Sales.</div>
+        </div>
+        <div class="row">
+          <button class="btn sm primary" id="newChannelBtn" data-perm="channels:write">+ Thêm kênh</button>
+          <button class="btn sm" id="reloadBotsBtn">Reload</button>
+        </div>
+      </div>
+      <div id="channelsWrap" style="overflow:auto"></div>
+      <div id="channelForm" class="inset" style="display:none">
+        <strong id="channelFormTitle"></strong>
+        <div id="channelHelp" class="muted" style="margin:4px 0 10px"></div>
+        <div class="grid grid-2">
+          <label class="field" id="channelTypeField">Loại kênh <select id="channelType"></select></label>
+          <label class="field">Tên hiển thị <input id="channelName" maxlength="80" autocomplete="off" /></label>
+          <label class="field">Bot trả lời <select id="channelAgent"></select></label>
+        </div>
+        <div id="channelCredentials" class="grid grid-2" style="margin-top:10px"></div>
+        <label class="field" style="margin-top:10px">
+          Lời báo ở tin đầu tiên
+          <textarea id="channelDisclosure" rows="2" maxlength="1000" placeholder="Để trống: dùng câu có sẵn, báo khách đây là AI và tin nhắn được lưu."></textarea>
+        </label>
+        <div class="row" style="margin-top:10px">
+          <label class="check"><input type="checkbox" id="channelEnabled" checked /> Đang bật</label>
+          <button class="btn sm primary" id="saveChannelBtn">Lưu kênh</button>
+          <button class="btn sm" id="closeChannelBtn">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="split" data-perm="bots:read">
+      <div class="card" style="padding:12px">
+        <div class="row between" style="margin-bottom:10px">
+          <strong>Bot riêng</strong>
+          <button class="btn sm primary" id="newAgentBtn" data-perm="bots:write">+ Bot mới</button>
+        </div>
+        <div id="agentList"></div>
+      </div>
+      <div class="card">
+        <div id="agentEmpty" class="muted">Chọn một bot, hoặc tạo bot mới để gán cho kênh. Bot riêng có hướng dẫn, công cụ và kho tài liệu của mình.</div>
+        <div id="agentForm" style="display:none">
+          <div class="grid grid-2" style="margin-bottom:10px">
+            <label class="field">Tên bot <input id="agentName" maxlength="80" autocomplete="off" /></label>
+            <label class="field" id="agentTemplateField">Mẫu có sẵn <select id="agentTemplate"></select></label>
+          </div>
+          <label class="field">
+            Hướng dẫn cho bot
+            <textarea id="agentInstructions" rows="14" maxlength="20000" placeholder="Bot là ai, giúp khách việc gì, xưng hô thế nào, khi nào chuyển cho người phụ trách..."></textarea>
+          </label>
+          <div class="muted" style="margin-top:4px">Hệ thống tự thêm quy tắc chỉ trả lời theo tài liệu và cách viết của từng kênh.</div>
+
+          <div class="group-title">Kho tài liệu bot được đọc</div>
+          <div id="agentBases" class="check-list"></div>
+          <div class="row" style="margin-top:8px" data-perm="kb:write">
+            <input id="agentNewBase" class="inline" maxlength="80" placeholder="Tên kho mới" autocomplete="off" />
+            <button class="btn sm" id="agentNewBaseBtn">Tạo và chọn kho này</button>
+          </div>
+
+          <div class="group-title">Công cụ</div>
+          <div id="agentTools" class="check-list"></div>
+          <label class="field" style="margin-top:12px;max-width:420px">
+            Khi nào được chuyển cho người phụ trách
+            <select id="agentHandoff">
+              <option value="always">Khi bot thấy cần</option>
+              <option value="after_attempts">Sau 3 lượt hỗ trợ, hoặc khi khách yêu cầu</option>
+            </select>
+          </label>
+          <div class="row between" style="margin-top:14px">
+            <button class="btn primary" id="saveAgentBtn" data-perm="bots:write">Lưu bot</button>
+            <button class="btn danger" id="deleteAgentBtn" data-perm="bots:write">Xóa bot</button>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -829,7 +929,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     <div class="card" data-perm="access:manage">
       <div style="margin-bottom:10px">
         <strong>Admin Keys</strong>
-        <div class="muted">owner: toàn quyền · editor: tài liệu, hot-data, persona, Golden QA, decision router · agent: hội thoại · auditor: nhật ký, số liệu (chỉ xem)</div>
+        <div class="muted">owner: toàn quyền · editor: tài liệu, bot riêng, hot-data, persona, Golden QA, decision router · agent: hội thoại · auditor: nhật ký, số liệu (chỉ xem)</div>
       </div>
       <div class="grid grid-3" style="margin-bottom:12px;align-items:end">
         <label class="field">
@@ -1300,15 +1400,48 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   // ---------------------------------------------------------------------------
   // Tab 2: Knowledge Base Docs
   // ---------------------------------------------------------------------------
+  let kbBases = [];
+  const baseName = (id) => (kbBases.find((b) => b.id === id) || { name: id }).name;
+  const options = (items, selected) => items.map(([value, label]) =>
+    '<option value="' + esc(value) + '"' + (value === selected ? " selected" : "") + ">" + esc(label) + "</option>").join("");
+
+  // The base a document is in may be gone (a Drive file came back), so it is always offered.
+  function fillDocAccess(selected) {
+    const items = kbBases.map((b) => [b.id, b.name]);
+    if (!kbBases.some((b) => b.id === selected)) items.push([selected, selected]);
+    $("docAccess").innerHTML = options(items, selected);
+  }
+  const newDocBase = () => $("kbBaseFilter").value || "public";
+
+  async function loadKbBases() {
+    kbBases = (await api("/api/admin/kb/bases")).bases || [];
+    const filter = $("kbBaseFilter").value;
+    $("kbBaseFilter").innerHTML = options(
+      [["", "Tất cả"], ...kbBases.map((b) => [b.id, b.name + " (" + b.docCount + ")"])], filter);
+    fillDocAccess($("docAccess").value || newDocBase());
+    updateBaseButtons();
+    renderAgentBases();
+  }
+
+  function updateBaseButtons() {
+    const base = kbBases.find((b) => b.id === $("kbBaseFilter").value);
+    $("renameBaseBtn").disabled = !base;
+    $("deleteBaseBtn").disabled = !base || base.builtin;
+    $("openCopyDocsBtn").disabled = !base;
+    if (!base) $("copyDocsBox").style.display = "none";
+  }
+
   function renderKbList() {
     const list = $("kbList");
-    if (!kbDocs.length) {
-      list.innerHTML = '<div class="muted">No KB documents found.</div>';
+    const filter = $("kbBaseFilter").value;
+    const docs = filter ? kbDocs.filter((d) => d.accessPolicy === filter) : kbDocs;
+    if (!docs.length) {
+      list.innerHTML = '<div class="muted">' + (filter ? "Kho này chưa có tài liệu." : "No KB documents found.") + "</div>";
       return;
     }
-    list.innerHTML = kbDocs.map((d) => `
+    list.innerHTML = docs.map((d) => `
       <div class="list-item ${d.sourceId === selectedDocId ? "selected" : ""}" data-doc-id="${esc(d.sourceId)}">
-        <div class="row between"><strong>${esc(d.name)}</strong><div class="row" style="gap:4px">${d.accessPolicy === "internal" ? '<span class="badge warn">Chỉ nội bộ</span>' : ""}<span class="badge muted">${esc(d.chunkCount)} chunks</span></div></div>
+        <div class="row between"><strong>${esc(d.name)}</strong><div class="row" style="gap:4px">${d.accessPolicy === "public" ? "" : '<span class="badge warn">' + esc(baseName(d.accessPolicy)) + "</span>"}<span class="badge muted">${esc(d.chunkCount)} chunks</span></div></div>
         <div class="muted">${esc(d.sourceId)} · ${esc(d.lang)} · ${esc(d.category)} · ${esc(d.provider)}</div>
       </div>`).join("");
 
@@ -1318,7 +1451,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   }
 
   async function loadKbDocs() {
-    const data = await api("/api/admin/kb/docs");
+    const [data] = await Promise.all([api("/api/admin/kb/docs"), loadKbBases()]);
     kbDocs = data.docs || [];
     $("kbMetaSummary").textContent = "kbVersion=" + (data.kbVersion || "-") + " · " + kbDocs.length + " docs";
     renderKbList();
@@ -1333,7 +1466,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       $("docName").value = doc.name;
       $("docLang").value = doc.lang;
       $("docCategory").value = doc.category;
-      $("docAccess").value = doc.accessPolicy || "public";
+      fillDocAccess(doc.accessPolicy || "public");
       $("docContent").value = doc.content;
       $("docReconstructedNote").style.display = doc.reconstructed ? "block" : "none";
       $("docStats").textContent = doc.content.length + " chars · " + doc.chunkCount + " chunks";
@@ -1348,7 +1481,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("docName").value = "";
     $("docLang").value = "bilingual";
     $("docCategory").value = "general";
-    $("docAccess").value = "public";
+    fillDocAccess(newDocBase());
     $("docContent").value = "";
     $("docReconstructedNote").style.display = "none";
     $("docStats").textContent = "New document";
@@ -1424,6 +1557,70 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     } catch (err) { toast(err.message, true); }
   });
   $("reloadKbBtn").addEventListener("click", () => loadKbDocs().catch((e) => toast(e.message, true)));
+
+  $("kbBaseFilter").addEventListener("change", () => {
+    $("copyDocsBox").style.display = "none";
+    updateBaseButtons();
+    renderKbList();
+    if (!selectedDocId) fillDocAccess(newDocBase());
+  });
+  $("newBaseBtn").addEventListener("click", async () => {
+    const name = (prompt("Tên kho tài liệu mới") || "").trim();
+    if (!name) return;
+    try {
+      const res = await api("/api/admin/kb/bases", { method: "POST", body: JSON.stringify({ name }) });
+      await loadKbBases();
+      $("kbBaseFilter").value = res.id;
+      $("kbBaseFilter").dispatchEvent(new Event("change"));
+      toast('Đã tạo kho "' + name + '".');
+    } catch (err) { toast(err.message, true); }
+  });
+  $("renameBaseBtn").addEventListener("click", async () => {
+    const base = kbBases.find((b) => b.id === $("kbBaseFilter").value);
+    const name = base && (prompt("Tên kho tài liệu", base.name) || "").trim();
+    if (!name || name === base.name) return;
+    try {
+      await api("/api/admin/kb/bases/" + encodeURIComponent(base.id), {
+        method: "PUT", body: JSON.stringify({ name, description: base.description }),
+      });
+      await loadKbDocs();
+    } catch (err) { toast(err.message, true); }
+  });
+  $("deleteBaseBtn").addEventListener("click", async () => {
+    const base = kbBases.find((b) => b.id === $("kbBaseFilter").value);
+    if (!base || !confirm('Xóa kho "' + base.name + '"?')) return;
+    try {
+      await api("/api/admin/kb/bases/" + encodeURIComponent(base.id), { method: "DELETE" });
+      $("kbBaseFilter").value = "";
+      await loadKbDocs();
+      toast("Đã xóa kho.");
+    } catch (err) { toast(err.message, true); }
+  });
+  $("openCopyDocsBtn").addEventListener("click", () => {
+    const target = $("kbBaseFilter").value;
+    const docs = kbDocs.filter((d) => d.accessPolicy !== target);
+    $("copyDocsList").innerHTML = docs.length
+      ? docs.map((d) => '<label class="check"><input type="checkbox" value="' + esc(d.sourceId) + '" /> ' + esc(d.name) +
+          ' <span class="muted">' + esc(baseName(d.accessPolicy)) + "</span></label>").join("")
+      : '<div class="muted">Các kho khác chưa có tài liệu.</div>';
+    $("copyDocsBox").style.display = "block";
+  });
+  $("closeCopyDocsBtn").addEventListener("click", () => { $("copyDocsBox").style.display = "none"; });
+  $("copyDocsBtn").addEventListener("click", async () => {
+    const sourceIds = checkedValues("copyDocsList");
+    if (!sourceIds.length) return toast("Chưa chọn tài liệu nào.", true);
+    $("copyDocsBtn").disabled = true;
+    try {
+      const res = await api("/api/admin/kb/bases/" + encodeURIComponent($("kbBaseFilter").value) + "/copy", {
+        method: "POST", body: JSON.stringify({ sourceIds }),
+      });
+      $("copyDocsBox").style.display = "none";
+      await loadKbDocs();
+      toast("Đã chép " + res.copied.length + " tài liệu." +
+        (res.skipped.length ? " Bỏ qua " + res.skipped.length + " tài liệu đã chép trước đó." : ""));
+    } catch (err) { toast(err.message, true); }
+    finally { $("copyDocsBtn").disabled = false; }
+  });
 
   // ---------------------------------------------------------------------------
   // Tab 2B: Hot-Data (Non-Vector Live Context)
@@ -1725,8 +1922,28 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     });
   });
 
+  let convConnections = [];
+  const connectionName = (id) => (convConnections.find((k) => k.id === id) || { name: id }).name;
+  const channelBadge = (c) => '<span class="badge muted">' + esc(connectionName(c.connectionId)) + "</span>";
+
+  $("convChannel").addEventListener("change", () => loadConversations().catch((e) => toast(e.message, true)));
+  $("convSearch").addEventListener("input", (e) => {
+    clearTimeout(e.target._t);
+    e.target._t = setTimeout(() => loadConversations().catch((err) => toast(err.message, true)), 300);
+  });
+
+  let convRequest = 0;
   async function loadConversations() {
-    const data = await api("/api/admin/conversations?status=" + encodeURIComponent(convFilter) + "&limit=50");
+    const request = ++convRequest;
+    const data = await api("/api/admin/conversations?" + new URLSearchParams({
+      status: convFilter, limit: 50, connection: $("convChannel").value, q: $("convSearch").value.trim(),
+    }));
+    // A slower, older search must not replace the newest one.
+    if (request !== convRequest) return;
+    convConnections = data.connections || [];
+    $("convChannel").innerHTML = options(
+      [["", "Tất cả kênh"], ...convConnections.map((k) => [k.id, k.name + " (" + k.total + ")"])],
+      $("convChannel").value);
     const badge = $("flaggedBadge");
     if (data.flaggedCount > 0) {
       badge.textContent = String(data.flaggedCount);
@@ -1745,15 +1962,18 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     const list = $("convList");
     const items = data.conversations || [];
     if (!items.length) {
-      list.innerHTML = '<div class="muted">No conversations matching filter "' + esc(convFilter) + '".</div>';
+      const other = $("convChannel").value || $("convSearch").value.trim();
+      list.innerHTML = '<div class="muted">No conversations matching filter "' + esc(convFilter) + '"' +
+        (other ? " trong kênh hoặc tên đang tìm" : "") + ".</div>";
       return;
     }
 
     list.innerHTML = items.map((c) => `
       <div class="list-item ${c.flagged ? "flagged" : ""} ${c.sessionId === selectedSessionId ? "selected" : ""}" data-sid="${esc(c.sessionId)}">
         <div class="row between">
-          <strong>${esc(c.sessionId.slice(0, 10))}</strong>
+          <strong>${esc(c.customerName || c.sessionId.slice(0, 10))}</strong>
           <div class="row" style="gap:4px">
+            ${channelBadge(c)}
             ${c.salesStage ? '<span class="badge warn">' + esc(c.salesStage) + "</span>" : ""}
             <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED 👎" : c.status)}</span>
           </div>
@@ -1783,7 +2003,10 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       pane.innerHTML = `
         <div class="row between" style="margin-bottom:10px">
           <div>
-            <strong>Session <code>${esc(c.sessionId)}</code></strong>
+            ${c.customerName ? "<strong>" + esc(c.customerName) + "</strong>" : ""}
+            ${channelBadge(c)}
+            ${c.agentId ? '<span class="badge muted">Bot: ' + esc(c.agentName || c.agentId) + "</span>" : ""}
+            <div class="muted">Session <code>${esc(c.sessionId)}</code></div>
             ${c.salesStage ? '<span class="badge warn">' + esc(c.salesStage) + "</span>" : ""}
             <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED" : c.status)}</span>
             ${c.flagReason ? '<div class="muted" style="color:#dc2626;margin-top:4px">Flag reason: ' + esc(c.flagReason) + "</div>" : ""}
@@ -1810,7 +2033,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
                 ${m.tierUsed ? '<span class="badge muted">tier: ' + esc(m.tierUsed) + "</span>" : ""}
                 ${costStr ? '<span class="badge muted">' + esc(costStr) + "</span>" : ""}
                 ${m.rating ? '<span class="badge ' + (m.rating === "down" ? "err" : "ok") + '">Rated: ' + (m.rating === "down" ? "👎" : "👍") + "</span>" : ""}
-                ${m.role === "assistant" && can("golden:write") ? '<button class="btn sm teach-bot-btn" data-msg-id="' + esc(m.id) + '" data-q="' + esc(prevUser ? prevUser.content : "") + '" data-a="' + esc(m.content) + '" data-lang="' + esc(c.lang || "vi") + '">Dạy Bot / Lưu câu mẫu</button>' : ""}
+                ${m.role === "assistant" && !c.agentId && can("golden:write") ? '<button class="btn sm teach-bot-btn" data-msg-id="' + esc(m.id) + '" data-q="' + esc(prevUser ? prevUser.content : "") + '" data-a="' + esc(m.content) + '" data-lang="' + esc(c.lang || "vi") + '">Dạy Bot / Lưu câu mẫu</button>' : ""}
               </div>
               <div class="msg-content">${esc(m.content)}</div>
               ${m.feedbackNote ? '<div class="muted" style="color:#b91c1c;margin-top:6px"><strong>User note:</strong> ' + esc(m.feedbackNote) + "</div>" : ""}
@@ -1931,6 +2154,269 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   }
 
   $("reloadConvBtn").addEventListener("click", () => loadConversations().catch((e) => toast(e.message, true)));
+
+  // ---------------------------------------------------------------------------
+  // Tab: Bots & Channels
+  // ---------------------------------------------------------------------------
+  const TOOL_LABELS = {
+    build_handoff_card: "Chuyển khách cho người phụ trách (kèm thông tin liên hệ)",
+    get_hot_data: "Đọc dữ liệu sống (Hot-Data)",
+    get_latest_release: "Tra phiên bản Local MCP mới nhất",
+    diagnose_setup: "Chẩn đoán lỗi cài đặt Local MCP",
+  };
+  let channels = [];
+  let channelAdapters = [];
+  let agents = [];
+  let agentTemplates = [];
+  let agentToolNames = [];
+  let editingChannel = null;
+  // null: no form open; "" is a new bot.
+  let editingAgentId = null;
+  let agentBaseIds = new Set();
+
+  const checkedValues = (id) => [...$(id).querySelectorAll("input:checked")].map((el) => el.value);
+  const agentOptions = (selected) => options([["", "Bot mặc định"], ...agents.map((a) => [a.id, a.name])], selected || "");
+  const adapterOf = (type) => channelAdapters.find((a) => a.type === type);
+
+  async function loadBots() {
+    const [botData, channelData] = await Promise.all([api("/api/admin/agents"), api("/api/admin/channels")]);
+    agents = botData.agents;
+    agentTemplates = botData.templates;
+    agentToolNames = botData.tools;
+    channels = channelData.connections;
+    channelAdapters = channelData.adapters;
+    renderChannels();
+    renderAgentList();
+  }
+
+  function channelStatus(c) {
+    if (c.id === "website") return '<span class="badge ok">Luôn bật</span>';
+    const adapter = adapterOf(c.adapter);
+    if (!c.available) return '<span class="badge err">Thiếu adapter</span>';
+    if (!c.enabled) return '<span class="badge muted">Đang tắt</span>';
+    const badges = [];
+    if (c.pausedUntil && new Date(c.pausedUntil) > new Date()) badges.push('<span class="badge err">Hết hạn mức tin nhắn</span>');
+    if (adapter.canConnect && !c.webhookConnectedAt) badges.push('<span class="badge warn">Chưa kết nối webhook</span>');
+    if (c.lastError) badges.push('<span class="badge err">Lỗi gửi tin</span><div class="muted">' + esc(c.lastError) + " · " + fmtTime(c.lastErrorAt) + "</div>");
+    return badges.join(" ") || '<span class="badge ok">Hoạt động</span>';
+  }
+
+  function renderChannels() {
+    const editable = can("channels:write");
+    $("channelsWrap").innerHTML = '<table class="gqa-table"><thead><tr><th>Kênh</th><th>Bot trả lời</th><th>Trạng thái</th><th>Tin gần nhất</th><th></th></tr></thead><tbody>' +
+      channels.map((c) => {
+        const adapter = adapterOf(c.adapter);
+        const actions = !editable || c.id === "website" ? "" :
+          '<div class="row" style="gap:6px">' +
+          (adapter && adapter.canConnect ? '<button class="btn sm" data-connect="' + esc(c.id) + '">Kết nối webhook</button>' : "") +
+          '<button class="btn sm" data-edit="' + esc(c.id) + '">Sửa</button>' +
+          '<button class="btn sm danger" data-delete="' + esc(c.id) + '">Xóa</button></div>';
+        return "<tr><td><strong>" + esc(c.name) + "</strong>" +
+          (c.webhookPath
+            ? '<div class="muted">' + esc(adapter ? adapter.label : c.adapter) + " · Webhook: <code>" + esc(c.webhookPath) + "</code></div>"
+            : '<div class="muted">Khung chat trên website</div>') + "</td>" +
+          '<td><select class="inline" data-agent-for="' + esc(c.id) + '" aria-label="Bot trả lời ' + esc(c.name) + '"' + (editable ? "" : " disabled") + ">" + agentOptions(c.agentId) + "</select></td>" +
+          "<td>" + channelStatus(c) + "</td>" +
+          "<td>" + fmtTime(c.lastMessageAt) + "</td><td>" + actions + "</td></tr>";
+      }).join("") + "</tbody></table>";
+
+    const wrap = $("channelsWrap");
+    const byId = (id) => channels.find((c) => c.id === id);
+    wrap.querySelectorAll("[data-agent-for]").forEach((el) => el.addEventListener("change", async () => {
+      const c = byId(el.dataset.agentFor);
+      try {
+        await api("/api/admin/channels/" + encodeURIComponent(c.id), {
+          method: "PUT",
+          body: JSON.stringify({ name: c.name, agentId: el.value || null, enabled: c.enabled, disclosure: c.disclosure }),
+        });
+        toast("Đã đổi bot trả lời trên " + c.name + ".");
+      } catch (err) { toast(err.message, true); }
+      await loadBots().catch((e) => toast(e.message, true));
+    }));
+    wrap.querySelectorAll("[data-edit]").forEach((el) => el.addEventListener("click", () => openChannelForm(byId(el.dataset.edit))));
+    wrap.querySelectorAll("[data-connect]").forEach((el) => el.addEventListener("click", () => connectChannel(byId(el.dataset.connect))));
+    wrap.querySelectorAll("[data-delete]").forEach((el) => el.addEventListener("click", async () => {
+      const c = byId(el.dataset.delete);
+      if (!confirm('Xóa kênh "' + c.name + '"? Token bị xóa và bot ngừng trả lời. Hội thoại cũ được giữ lại.')) return;
+      try {
+        await api("/api/admin/channels/" + encodeURIComponent(c.id), { method: "DELETE" });
+        if (editingChannel && editingChannel.id === c.id) closeChannelForm();
+        toast("Đã xóa kênh.");
+        await loadBots();
+      } catch (err) { toast(err.message, true); }
+    }));
+  }
+
+  async function connectChannel(c) {
+    const known = (c.publicUrl || "").startsWith("https://") ? c.publicUrl : location.origin;
+    const publicUrl = prompt("Địa chỉ public (https) của máy chủ này. Kênh sẽ gửi tin nhắn tới đây.", known);
+    if (!publicUrl) return;
+    try {
+      await api("/api/admin/channels/" + encodeURIComponent(c.id) + "/connect", {
+        method: "POST", body: JSON.stringify({ publicUrl }),
+      });
+      toast("Đã kết nối. Nhắn thử cho bot để kiểm tra.");
+    } catch (err) { toast(err.message, true); }
+    await loadBots().catch((e) => toast(e.message, true));
+  }
+
+  function renderChannelAdapter(type, saved) {
+    const adapter = adapterOf(type);
+    $("channelHelp").textContent = adapter ? adapter.setupHelp : "";
+    $("channelCredentials").innerHTML = (adapter ? adapter.credentialFields : []).map((f) =>
+      '<label class="field">' + esc(f.label) + (f.required ? "" : " (không bắt buộc)") +
+      '<input type="password" autocomplete="new-password" data-credential="' + esc(f.name) + '" placeholder="' +
+      esc(saved && saved[f.name] ? "Đã lưu " + saved[f.name] + ", để trống nếu không đổi" : f.help) + '" /></label>').join("");
+  }
+
+  function openChannelForm(channel) {
+    editingChannel = channel;
+    $("channelFormTitle").textContent = channel ? "Sửa kênh " + channel.name : "Thêm kênh";
+    $("channelTypeField").style.display = channel ? "none" : "";
+    $("channelType").innerHTML = options(channelAdapters.map((a) => [a.type, a.label]), channel ? channel.adapter : "");
+    $("channelName").value = channel ? channel.name : (channelAdapters[0] || { label: "" }).label;
+    $("channelAgent").innerHTML = agentOptions(channel && channel.agentId);
+    $("channelDisclosure").value = channel ? channel.disclosure : "";
+    $("channelEnabled").checked = channel ? channel.enabled : true;
+    renderChannelAdapter(channel ? channel.adapter : $("channelType").value, channel && channel.credentials);
+    $("channelForm").style.display = "block";
+  }
+  function closeChannelForm() {
+    editingChannel = null;
+    $("channelCredentials").innerHTML = "";
+    $("channelForm").style.display = "none";
+  }
+  $("channelType").addEventListener("change", (e) => {
+    const labels = channelAdapters.map((a) => a.label);
+    if (labels.includes($("channelName").value)) $("channelName").value = adapterOf(e.target.value).label;
+    renderChannelAdapter(e.target.value);
+  });
+  $("newChannelBtn").addEventListener("click", () => openChannelForm(null));
+  $("closeChannelBtn").addEventListener("click", closeChannelForm);
+  $("reloadBotsBtn").addEventListener("click", () => loadBots().catch((e) => toast(e.message, true)));
+  $("saveChannelBtn").addEventListener("click", async () => {
+    const credentials = {};
+    $("channelCredentials").querySelectorAll("[data-credential]").forEach((el) => {
+      if (el.value.trim()) credentials[el.dataset.credential] = el.value.trim();
+    });
+    const body = {
+      name: $("channelName").value.trim(),
+      agentId: $("channelAgent").value || null,
+      enabled: $("channelEnabled").checked,
+      disclosure: $("channelDisclosure").value.trim(),
+      credentials,
+    };
+    try {
+      const existing = editingChannel;
+      if (existing) {
+        await api("/api/admin/channels/" + encodeURIComponent(existing.id), { method: "PUT", body: JSON.stringify(body) });
+      } else {
+        await api("/api/admin/channels", { method: "POST", body: JSON.stringify({ ...body, adapter: $("channelType").value }) });
+      }
+      closeChannelForm();
+      await loadBots();
+      toast(existing ? "Đã lưu kênh." : 'Đã thêm kênh. Bấm "Kết nối webhook" để nhận tin nhắn.');
+    } catch (err) { toast(err.message, true); }
+  });
+
+  function renderAgentList() {
+    $("agentList").innerHTML = agents.map((a) => {
+      const used = channels.filter((c) => c.agentId === a.id).map((c) => c.name);
+      return '<div class="list-item ' + (a.id === editingAgentId ? "selected" : "") + '" data-agent-id="' + esc(a.id) + '">' +
+        "<strong>" + esc(a.name) + "</strong>" +
+        '<div class="muted">' + (used.length ? "Đang trả lời: " + esc(used.join(", ")) : "Chưa gán kênh nào") + "</div></div>";
+    }).join("") || '<div class="muted">Chưa có bot riêng nào.</div>';
+    $("agentList").querySelectorAll("[data-agent-id]").forEach((el) =>
+      el.addEventListener("click", () => openAgentForm(agents.find((a) => a.id === el.dataset.agentId))));
+  }
+
+  function renderAgentBases() {
+    if (editingAgentId === null) return;
+    $("agentBases").innerHTML = kbBases.filter((b) => b.assignable).map((b) =>
+      '<label class="check"><input type="checkbox" value="' + esc(b.id) + '"' + (agentBaseIds.has(b.id) ? " checked" : "") + " /> " +
+      esc(b.name) + ' <span class="muted">' + b.docCount + " tài liệu</span>" +
+      ' <button type="button" class="btn sm" data-open-base="' + esc(b.id) + '">Mở kho</button></label>').join("");
+    $("agentBases").querySelectorAll("[data-open-base]").forEach((el) => el.addEventListener("click", (e) => {
+      e.preventDefault();
+      document.querySelector('nav.tabs button[data-tab="kb"]').click();
+      switchKbSubTab("rag");
+      $("kbBaseFilter").value = el.dataset.openBase;
+      $("kbBaseFilter").dispatchEvent(new Event("change"));
+    }));
+  }
+  $("agentBases").addEventListener("change", () => { agentBaseIds = new Set(checkedValues("agentBases")); });
+
+  function fillAgent(a) {
+    $("agentName").value = a.name;
+    $("agentInstructions").value = a.instructions;
+    $("agentHandoff").value = a.handoffRule;
+    agentBaseIds = new Set(a.knowledgeBaseIds);
+    $("agentTools").innerHTML = agentToolNames.map((name) =>
+      '<label class="check"><input type="checkbox" value="' + esc(name) + '"' + (a.tools.includes(name) ? " checked" : "") + " /> " +
+      esc(TOOL_LABELS[name] || name) + "</label>").join("");
+    renderAgentBases();
+  }
+
+  const BLANK_AGENT = { name: "", instructions: "", handoffRule: "always", knowledgeBaseIds: [], tools: ["build_handoff_card"] };
+  function openAgentForm(agent) {
+    editingAgentId = agent ? agent.id : "";
+    $("agentTemplateField").style.display = agent ? "none" : "";
+    $("agentTemplate").innerHTML = options([["", "Tự viết"], ...agentTemplates.map((t) => [t.id, t.label])], "");
+    $("deleteAgentBtn").style.display = agent ? "" : "none";
+    fillAgent(agent || BLANK_AGENT);
+    $("agentEmpty").style.display = "none";
+    $("agentForm").style.display = "block";
+    renderAgentList();
+  }
+  function closeAgentForm() {
+    editingAgentId = null;
+    $("agentForm").style.display = "none";
+    $("agentEmpty").style.display = "block";
+  }
+  $("newAgentBtn").addEventListener("click", () => openAgentForm(null));
+  $("agentTemplate").addEventListener("change", (e) => {
+    fillAgent(agentTemplates.find((t) => t.id === e.target.value) || BLANK_AGENT);
+  });
+  $("agentNewBaseBtn").addEventListener("click", async () => {
+    const name = $("agentNewBase").value.trim();
+    if (!name) return toast("Nhập tên kho mới.", true);
+    try {
+      const res = await api("/api/admin/kb/bases", { method: "POST", body: JSON.stringify({ name }) });
+      agentBaseIds.add(res.id);
+      $("agentNewBase").value = "";
+      await loadKbBases();
+      toast('Đã tạo kho "' + name + '". Lưu bot, rồi bấm "Mở kho" để thêm tài liệu.');
+    } catch (err) { toast(err.message, true); }
+  });
+  $("saveAgentBtn").addEventListener("click", async () => {
+    const existing = new Set(kbBases.map((b) => b.id));
+    try {
+      const res = await api("/api/admin/agents" + (editingAgentId ? "/" + encodeURIComponent(editingAgentId) : ""), {
+        method: editingAgentId ? "PUT" : "POST",
+        body: JSON.stringify({
+          name: $("agentName").value.trim(),
+          instructions: $("agentInstructions").value.trim(),
+          tools: checkedValues("agentTools"),
+          handoffRule: $("agentHandoff").value,
+          // A template may name a base that was never loaded here.
+          knowledgeBaseIds: [...agentBaseIds].filter((id) => existing.has(id)),
+        }),
+      });
+      await loadBots();
+      openAgentForm(agents.find((a) => a.id === res.agent.id));
+      toast("Đã lưu bot.");
+    } catch (err) { toast(err.message, true); }
+  });
+  $("deleteAgentBtn").addEventListener("click", async () => {
+    const agent = agents.find((a) => a.id === editingAgentId);
+    if (!agent || !confirm('Xóa bot "' + agent.name + '"? Kho tài liệu và hội thoại được giữ lại.')) return;
+    try {
+      await api("/api/admin/agents/" + encodeURIComponent(agent.id), { method: "DELETE" });
+      closeAgentForm();
+      await loadBots();
+      toast("Đã xóa bot.");
+    } catch (err) { toast(err.message, true); }
+  });
 
   // ---------------------------------------------------------------------------
   // Tab 4: Persona & Sales Studio + Golden Q&A Manager + Decision Router
@@ -2320,9 +2806,12 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   // Drop whatever a previous, more privileged key had on screen.
   function clearPrivilegedViews() {
     hideNewToken();
-    ["accessKeysWrap", "auditWrap", "convList", "vaultKeysWrap", "kbList", "gqaTableWrap"].forEach((id) => { $(id).innerHTML = ""; });
+    ["accessKeysWrap", "auditWrap", "convList", "vaultKeysWrap", "kbList", "gqaTableWrap", "channelsWrap", "agentList", "convChannel"].forEach((id) => { $(id).innerHTML = ""; });
     $("convDetailPane").innerHTML = '<div class="muted">Select a conversation on the left to inspect transcript and resolve flagged issues.</div>';
     $("flaggedBadge").style.display = "none";
+    closeChannelForm();
+    closeAgentForm();
+    $("agentInstructions").value = "";
     $("docContent").value = "";
     selectedDocId = null;
     selectedSessionId = null;
@@ -2345,6 +2834,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
         ["router:read", loadDecisionConfig],
         ["kb:read", loadKbDocs],
         ["conversations:read", loadConversations],
+        ["bots:read", loadBots],
         ["persona:read", loadPersona],
         ["golden:read", loadGoldenQa],
         ["access:manage", loadAccessKeys],

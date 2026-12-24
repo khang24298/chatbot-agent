@@ -1,6 +1,6 @@
 # Workspace State — local-mcp-support-agent-docker
 
-- **Updated:** 2026-12-23 (Gemini via stdio macOS Local MCP)
+- **Updated:** 2026-12-24
 - **Status:** `COMPLETED — PARITY SYNCED THROUGH 896fa17`
 - **Active Goal:** Maintain 100% API, Admin UI, Widget, KB, and test parity with `local-mcp-support-agent` (zero Cloudflare dependency).
 - **Active Plan:** `BM-104` (`docs/SALES-QUALITY-DOCKER-PLAN.md`, APPROVED) & `BM-105` (`docs/SALES-QUALITY-PROMPTS.md`, ACTIVE)
@@ -10,6 +10,7 @@
 - **D-02:** Python 3.12 (`uv`) + FastAPI + Uvicorn + SQLite (WAL + FTS5 + NumPy vector store + TTL KV) + APScheduler; 1-container default via Docker Compose, optional Redis profile.
 - **D-03:** 100% test parity: mirror all Vitest files from `local-mcp-support-agent/test/` into `tests/test_*.py` and verify live Docker container.
 - **D-04:** Pre-bake local ONNX embedding (`fastembed`, default `intfloat/multilingual-e5-small`) into Docker image for $0 offline embeddings; keep `openai-compatible` & `gemini` as optional overrides.
+- **D-06:** A channel is one file in `app/channels/adapters/`. The agent loop, worker and admin page never name a channel.
 - **D-05:** Copy prebuilt `dist/widget.js` into `static/widget.js` (zero Node.js in Docker image).
 
 ## Progress
@@ -27,6 +28,8 @@
 - [x] **Sales behaviour + safety pass (2026-12-23, uncommitted):** turn understanding (small model, rules as fallback) and a code-owned policy that picks one action per turn (`app/decision/understanding.py`, `policy.py`, `turn_plan.py`); VAT/contract/SLA are now "unconfirmed, owner must confirm"; verifier (`VERIFIER_MODE=log`), server-side history, `TRUSTED_PROXIES`, atomic rate limit, `db.transaction()`, semantic cache off by default, new suite `evals/sales-behavior/`. Fixes F1-F5, F7, F8 of `docs/CHATBOT-CORE-DESIGN.md`; F6 (real token streaming) is still open. Not yet run against a real model.
 
 - [x] **Voice + access control (2026-12-23, uncommitted):** per-turn voice cues and reply clean-up (`app/agent/voice.py`); `Principal` is required by `hybrid_search`; documents are `public`/`internal` (migration `0006`); admin keys with roles `owner`/`editor`/`agent`/`auditor` and an audit log (`app/identity/admin.py`, `authorize_admin`). SSO, groups and an internal chat channel are not built. Not yet run against a real model.
+
+- [x] **Channels + custom agents (2026-12-24):** ported the Zalo Bot channel and support mode of `af33c9f`/`12adf0f` as adapters (`app/channels/`), custom agents (`app/custom_agents/`, `SupportAgentInput.profile`) and knowledge bases (= document policies, migration `0007`), with the "Bots & Channels" tab. Developer guide: `docs/CHANNELS.md`. Tried with a real model (NVIDIA, text only); not yet with a real Zalo bot. Not ported: v1.2.6 product facts (`626b9d7`).
 
 ## Blockers
 - None.

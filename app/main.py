@@ -13,16 +13,20 @@ import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 
+from app.channels.registry import ChannelRegistry, discover_adapters
+from app.channels.worker import ChannelWorker
 from app.config import AppConfig, load_config
 from app.hot_data.store import sync_due_hot_data_sources
 from app.llm.types import EmbeddingAdapter
 from app.rag.gdrive_sync import sync_google_drive_kb
 from app.routes import AgentDepsFactory, AppRuntime
 from app.routes.admin_access import router as admin_access_router
+from app.routes.admin_bots import router as admin_bots_router
 from app.routes.admin_conversations import router as admin_conversations_router
 from app.routes.admin_core import router as admin_core_router
 from app.routes.admin_kb import router as admin_kb_router
 from app.routes.admin_sales import router as admin_sales_router
+from app.routes.channels import router as channels_router
 from app.routes.hot_data import router as hot_data_router
 from app.routes.public import router as public_router
 from app.security.middleware import AdminAuditMiddleware, StrictCORSMiddleware
@@ -101,6 +105,7 @@ def create_app(
     now: Callable[[], datetime] | None = None,
     enable_scheduler: bool = True,
     static_dir: Path | None = None,
+    channel_registry: ChannelRegistry | None = None,
 ) -> FastAPI:
     cfg = config or load_config()
     owns_db = db is None
@@ -166,6 +171,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.runtime = runtime
+    app.state.channel_worker = ChannelWorker(runtime, channel_registry or discover_adapters())
 
     app.add_middleware(AdminAuditMiddleware)
     app.add_middleware(StrictCORSMiddleware, allowed_origins=cfg.allowed_origins)
@@ -177,6 +183,8 @@ def create_app(
     app.include_router(admin_conversations_router)
     app.include_router(admin_sales_router)
     app.include_router(hot_data_router)
+    app.include_router(admin_bots_router)
+    app.include_router(channels_router)
 
     return app
 

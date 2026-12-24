@@ -88,7 +88,7 @@ class NotifyDeliveryResult:
 
 @dataclass(slots=True)
 class AdminMessage:
-    event: Literal["conversation.flagged", "lead.created"]
+    event: Literal["conversation.flagged", "lead.created", "channel.quota_exceeded"]
     subject: str
     html: str
     text: str
@@ -186,7 +186,7 @@ def build_lead_plain_text(alert: LeadAlert) -> str:
             f"Thời gian: {alert.timestamp}",
             "",
             "--- Khách nhắn ---",
-            alert.user_message[:1500],
+            alert.user_message[:4000],
             "",
             "--- Tóm tắt trên phiếu ---",
             alert.summary[:600],
@@ -370,6 +370,40 @@ async def send_lead_alert(
             html=f'<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap">{_esc(text)}</pre>',
             text=text,
             payload=alert.to_api_dict(),
+        ),
+        http_client=http_client,
+    )
+
+
+async def send_channel_quota_alert(
+    config: AppConfig,
+    *,
+    connection_name: str,
+    admin_url: str,
+    timestamp: str,
+    http_client: httpx.AsyncClient | None = None,
+) -> NotifyDeliveryResult:
+    subject = f"[Local MCP Support] {connection_name} đã hết hạn mức tin nhắn"
+    text = "\n".join(
+        [
+            subject,
+            f"Thời gian: {timestamp}",
+            "",
+            "Kênh chat không cho bot gửi thêm tin, nên khách nhắn vào sẽ không nhận được trả lời.",
+            "Tin của khách vẫn được lưu và gắn cờ trong trang quản trị. Vài giờ một lần bot thử",
+            "gửi lại, khi gửi được thì tự hoạt động bình thường.",
+            "",
+            f"Mở trang quản trị: {admin_url}",
+        ]
+    )
+    return await deliver_to_admin(
+        config,
+        AdminMessage(
+            event="channel.quota_exceeded",
+            subject=subject[:180],
+            html=f'<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap">{_esc(text)}</pre>',
+            text=text,
+            payload={"connection": connection_name, "adminUrl": admin_url, "timestamp": timestamp},
         ),
         http_client=http_client,
     )

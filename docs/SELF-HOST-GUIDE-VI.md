@@ -143,20 +143,47 @@ Mặc định hệ thống chạy ở chế độ **`cost-saver`** để tương
 | Vai trò | Được làm |
 |---|---|
 | `owner` | Tất cả, gồm cấu hình model, kho API key, tạo/thu hồi key admin, xem nhật ký |
-| `editor` | Tài liệu, đồng bộ Drive, Hot-Data, persona, Golden QA, decision router; chỉ xem cấu hình model. Không xem hội thoại |
+| `editor` | Tài liệu, bot riêng (xem kênh, không sửa kênh), đồng bộ Drive, Hot-Data, persona, Golden QA, decision router; chỉ xem cấu hình model. Không xem hội thoại |
 | `agent` | Xem và cập nhật hội thoại (có số điện thoại khách); chỉ đọc Golden QA |
 | `auditor` | Chỉ xem: nhật ký, số liệu, quota. Không xem hội thoại |
 
 Nhật ký ghi lại mọi thao tác ghi (kể cả bị từ chối do thiếu quyền) và mỗi lần mở chi tiết một hội thoại, lưu 180 ngày. Nhật ký không chứa key hay nội dung tin nhắn. Nên phát key riêng cho từng người, vì mọi thao tác bằng `ADMIN_API_KEY` đều hiện chung một tên.
 
-**Tài liệu nội bộ.** Mỗi tài liệu chọn **Công khai** hoặc **Chỉ nội bộ** (API: `accessPolicy` là `public` / `internal`).
+**Kho tài liệu.** Mỗi tài liệu nằm trong một kho (API: `accessPolicy` là mã của kho). Có sẵn **Kho chung** (`public`) và **Chỉ nội bộ** (`internal`); bạn tạo thêm kho trong tab **Knowledge Base Docs**.
 
-- Widget công khai **không bao giờ** đọc tài liệu nội bộ.
-- Hiện **chưa có kênh chat nội bộ**, nên tài liệu nội bộ chỉ được lưu lại, chưa được dùng để trả lời.
-- Tài liệu mới mặc định là **Công khai**, kể cả file mới từ Google Drive hoặc thư mục `kb/`. Đừng bỏ file nhạy cảm vào thư mục Drive đang đồng bộ: nó công khai cho đến khi bạn đổi quyền.
+- Bot mặc định chỉ đọc **Kho chung**. Kho khác chỉ bot được gán kho đó mới đọc (mục 2.8).
+- Kho **Chỉ nội bộ** không bot nào đọc: tài liệu chỉ được lưu lại.
+- Tài liệu mới mặc định vào **Kho chung**, kể cả file mới từ Google Drive hoặc nằm ngay trong thư mục `kb/`. File trong `kb/<tên>/` vào kho `<tên>`. Đừng bỏ file nhạy cảm vào thư mục Drive đang đồng bộ: nó công khai cho đến khi bạn đổi quyền.
 - Đồng bộ lại, reindex hay nạp lại giữ nguyên quyền đã chọn.
 - Golden QA và Hot-Data luôn công khai, đừng đưa thông tin nội bộ vào đó.
 - Đổi một tài liệu sang nội bộ không xoá được những câu bot đã trả lời trước đó trong các hội thoại cũ.
+
+---
+
+### 2.8. Bot riêng & kênh chat (Zalo)
+
+Tab **Bots & Channels** quản lý bot nào trả lời trên kênh nào.
+
+**Tạo bot riêng**
+
+1. Bấm **+ Bot mới**, chọn mẫu **Hỗ trợ kỹ thuật Local MCP** hoặc tự viết hướng dẫn.
+2. Chọn kho tài liệu bot được đọc. Có thể tạo kho mới ngay tại đó, rồi bấm **Mở kho** để thêm tài liệu hoặc chép từ kho khác (bản chép độc lập với bản gốc).
+3. Chọn công cụ và khi nào được chuyển cho người phụ trách, rồi lưu.
+
+Mẫu hỗ trợ kỹ thuật dùng kho `support`, được tạo khi chạy `scripts/ingest_kb.py`. Bot riêng không dùng Golden QA, persona và bộ nhớ khách hàng của bot mặc định.
+
+**Kết nối Zalo Bot**
+
+1. Trong Zalo, mở **Zalo Bot Manager**, tạo bot và sao chép token.
+2. Bấm **+ Thêm kênh**, dán token, chọn bot trả lời, rồi lưu. Token được mã hóa bằng `SECRETS_ENCRYPTION_KEY` và không hiện lại.
+3. Bấm **Kết nối webhook** và nhập địa chỉ public. Phải là `https://`, vì Zalo gọi vào `/api/channels/...` trên địa chỉ đó.
+4. Nhắn thử cho bot.
+
+Muốn đổi bot trả lời trên website, chọn bot ở dòng **Website**.
+
+**Xem hội thoại.** Tab **Conversations** có bộ lọc kênh, ô tìm tên khách (không cần gõ dấu), và hiện tên khách do kênh cung cấp. Tin mới sẽ mở lại hội thoại đã xử lý. Tin bot chưa trả lời được thì được gắn cờ.
+
+**Lưu ý:** chưa trả lời khách trực tiếp từ `/admin` được, và hội thoại cũ không tự xóa. Đổi `SECRETS_ENCRYPTION_KEY` thì phải nhập lại token của từng kênh. Viết adapter cho kênh khác: xem [CHANNELS.md](CHANNELS.md).
 
 ---
 
@@ -179,6 +206,8 @@ Khi nâng cấp một hệ thống Docker đã có sẵn `/data/support-agent.db
    curl -X POST http://127.0.0.1:8000/api/admin/kb/reindex \
      -H "Authorization: Bearer $ADMIN_API_KEY"
    ```
+
+Migration `0007` (kênh chat, bot riêng, kho tài liệu) cũng tự chạy khi khởi động. Hội thoại cũ được ghi là kênh **Website**, tài liệu cũ giữ nguyên kho. Chạy lại `ingest_kb.py` (Cách A) nếu muốn có kho `support` cho bot hỗ trợ kỹ thuật.
 
 ---
 

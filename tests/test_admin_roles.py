@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
@@ -67,6 +68,20 @@ EXPECTED: dict[tuple[str, str], set[str]] = {
     ("DELETE", "/api/admin/hot-data/{source_id}"): EDITING,
     ("POST", "/api/admin/hot-data/{source_id}/sync"): EDITING,
     ("POST", "/api/admin/hot-data/{source_id}/upload"): EDITING,
+    ("GET", "/api/admin/channels"): EDITING,
+    ("POST", "/api/admin/channels"): OWNER,
+    ("PUT", "/api/admin/channels/{connection_id}"): OWNER,
+    ("DELETE", "/api/admin/channels/{connection_id}"): OWNER,
+    ("POST", "/api/admin/channels/{connection_id}/connect"): OWNER,
+    ("GET", "/api/admin/agents"): EDITING,
+    ("POST", "/api/admin/agents"): EDITING,
+    ("PUT", "/api/admin/agents/{agent_id}"): EDITING,
+    ("DELETE", "/api/admin/agents/{agent_id}"): EDITING,
+    ("GET", "/api/admin/kb/bases"): EDITING,
+    ("POST", "/api/admin/kb/bases"): EDITING,
+    ("PUT", "/api/admin/kb/bases/{base_id}"): EDITING,
+    ("DELETE", "/api/admin/kb/bases/{base_id}"): EDITING,
+    ("POST", "/api/admin/kb/bases/{base_id}/copy"): EDITING,
 }
 
 
@@ -96,9 +111,7 @@ async def _new_key(client: AsyncClient, role: str) -> tuple[dict[str, str], str]
 
 
 def _url(path: str) -> str:
-    for param in ("key_id", "name", "source_id", "session_id", "qa_id"):
-        path = path.replace("{" + param + "}", "missing")
-    return path
+    return re.sub(r"\{\w+\}", "missing", path)
 
 
 def test_every_admin_route_is_in_the_table(db: Database) -> None:

@@ -7,11 +7,17 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CF_REPO = ROOT.parent / "local-mcp-support-agent"
+
+
+# There all documents share one folder. Here the folder decides who can read them, and the website
+# must not read the support documents.
+_SUPPORT_DOC_RE = re.compile(r"^1\d-support-")
 
 
 def sync_assets(cf_repo: Path) -> None:
@@ -36,7 +42,9 @@ def sync_assets(cf_repo: Path) -> None:
         copied = 0
         for item in sorted(src_kb.iterdir()):
             if item.is_file() and item.suffix.lower() in (".md", ".markdown", ".txt"):
-                shutil.copy2(item, dst_kb / item.name)
+                folder = dst_kb / "support" if _SUPPORT_DOC_RE.match(item.name) else dst_kb
+                folder.mkdir(exist_ok=True)
+                shutil.copy2(item, folder / item.name)
                 copied += 1
         print(f"Copied {copied} KB document(s) from {src_kb} -> {dst_kb}")
     else:

@@ -219,12 +219,12 @@ async def test_omitted_policy_is_kept_and_new_documents_are_public(store: _Store
     assert policies == {"pub": "public", "salary": "internal"}
 
 
-def test_payload_accepts_only_known_policies() -> None:
+def test_payload_accepts_only_knowledge_base_ids() -> None:
     body = {"name": "a", "content": "b"}
     assert UpsertKbDocInput.model_validate(body).access_policy is None
     parsed = UpsertKbDocInput.model_validate({**body, "accessPolicy": "internal"})
     assert parsed.access_policy == "internal"
-    for bad in ("Internal", "secret", ""):
+    for bad in ("Internal", "../x", ""):
         with pytest.raises(ValueError):
             UpsertKbDocInput.model_validate({**body, "accessPolicy": bad})
 
