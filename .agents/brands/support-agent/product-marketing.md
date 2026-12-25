@@ -160,7 +160,7 @@ Có hai loại, đừng trộn.
 
 **Where each one is enforced:**
 1. `app/agent/verifier.py`; các mục "chưa xác nhận" trong `app/agent/product_facts.py`.
-2. Danh sách 60 câu trên `landing/`; `evals/visme-sales-eval-60/RESULTS-DOCKER.md`.
+2. `evals/visme-sales-eval-60/RESULTS-DOCKER.md`. Landing hiện không còn danh sách 60 câu.
 3. SQLite trong `/data`, cấu hình trong `docker-compose.yml`.
 4. `app/channels/worker.py`, câu báo ở tin đầu tiên.
 

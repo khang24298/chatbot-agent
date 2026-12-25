@@ -3,174 +3,153 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Support Agent: khách gõ tắt, bot vẫn hiểu</title>
-    <meta name="description" content="Bot bán hàng trên website và Zalo, chạy trên máy chủ của bạn. Hiểu tiếng Việt gõ tắt, không dấu." />
+    <title>Support Agent: bot bán hàng trả lời có cảm xúc, biết lúc nào cần gọi bạn</title>
+    <meta name="description" content="Bot bán hàng cho website và Zalo, chạy trên máy chủ của bạn. Nói chuyện tự nhiên, khéo khi khách chê đắt, có model dự phòng, tiết kiệm token." />
     <meta name="theme-color" content="#cbdacd" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23cbdacd'/%3E%3Ccircle cx='15' cy='20' r='6' fill='none' stroke='%2315291f' stroke-width='3.5'/%3E%3Cpath d='M21 13.5V27' stroke='%2315291f' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M14 9l5-4.5' stroke='%23a9211a' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=IBM+Plex+Mono&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&display=swap" />
     <link rel="stylesheet" href="styles.css" />
-    <script src="cau-thu.js" defer></script>
     <script src="main.js" defer></script>
   </head>
   <body>
+    <nav class="khung" aria-label="Chính">
+      <a class="ten" href="#">Support Agent</a>
+      <a class="nut" href="#cai">Dùng thử</a>
+    </nav>
+
     <main>
-      <section class="canh doc">
-        <nav aria-label="Chính"><a class="ten" href="#">Support Agent</a><a class="nut" href="#cai">Dùng thử</a></nav>
-        <header>
-          <h1>Khách gõ tắt, bot vẫn hiểu</h1>
-          <p>Bot bán hàng trên website và Zalo, chạy trên máy chủ của bạn.</p>
-        </header>
-        <div class="to" id="to" role="group" aria-label="Bot đọc thành"><span class="tu ra">sản phẩm</span> nay <span class="tu ra">chuyển khoản</span> <span class="tu ra">được</span> <span class="tu ra">không</span></div>
-        <output class="an" id="nghe" for="tin"></output>
-        <div class="go">
-          <input id="tin" type="text" value="sp nay ck dc ko" maxlength="34" aria-label="Gõ thử một câu viết tắt" placeholder="Gõ thử một câu viết tắt" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
-          <button class="nut" id="khac" type="button">Câu khác</button>
+      <header class="khung dau">
+        <div>
+          <h1>Bot bán hàng nói chuyện có cảm xúc, biết lúc nào cần gọi bạn</h1>
+          <p class="dan">Trả lời khách trên website và Zalo Bot bằng tài liệu của shop, kể cả khi khách gõ tắt, không dấu. Chạy trên máy chủ của bạn.</p>
+          <a class="nut" href="#cai">Đăng ký dùng thử</a>
+          <ul class="y-chinh">
+            <li><a href="#cam-xuc">Không trả lời cứng nhắc</a></li>
+            <li><a href="#gia">Khéo khi khách chê đắt, xin giảm</a></li>
+            <li><a href="#du-phong">Có model dự phòng</a></li>
+            <li><a href="#token">Tiết kiệm token</a></li>
+          </ul>
         </div>
-      </section>
+        <figure class="chat">
+          <p class="khach">shop oi e cai mai ko dc, chan qua</p>
+          <p class="bot">Ôi, loay hoay mãi mà chưa được thì nản thật ạ. Mình đừng lo, anh/chị chụp giúp em dòng báo lỗi, em xem cùng mình ngay nhé.</p>
+          <figcaption>Ví dụ minh họa</figcaption>
+        </figure>
+      </header>
 
-      <section class="canh soat">
-        <header>
-          <h2>Bot bịa 4 chỗ, bấm để bắt</h2>
-          <p>Giá thật: Pro 20.000đ/tháng.</p>
-        </header>
-        <p class="to nhap"><button type="button">Dạ bên em</button> <button type="button">đang giảm</button> <span class="lien"><button type="button" data-loi="Tài liệu không có đợt giảm giá nào.">30%</button>,</span> <button type="button">gói Pro còn</button> <button type="button" data-loi="Bảng giá ghi 20.000đ.">14.000đ</button><button type="button">/tháng.</button> <button type="button">Em</button> <button type="button" data-loi="Chưa có phiếu nào được tạo.">đã chuyển yêu cầu</button> <button type="button">cho kỹ thuật rồi,</button> <button type="button">anh mua tại</button> <button type="button" data-loi="Link này không phải của shop.">https://pro-sale.com</button> <button type="button">nhé.</button></p>
-        <div class="day-duoi">
-          <p class="bao" id="bao" role="status">Còn 4 chỗ</p>
-          <button class="nut" id="de-bot" type="button">Để bot soát</button>
-        </div>
-      </section>
-
-      <section class="canh dien">
-        <header>
-          <h2>Rút dây thử xem</h2>
-        </header>
-        <p class="to" id="ai" role="status">Gemini đang trả lời</p>
-        <div class="o-cam">
-            <div class="o-dien">
-              <p>Gemini</p>
-              <button class="phich" type="button" role="switch" aria-checked="true" aria-label="Gemini">
-                <svg viewBox="0 0 160 340" aria-hidden="true">
-                  <rect class="o" x="25" y="4" width="110" height="74" rx="20" />
-                  <path class="lo" d="M62 28v22M98 28v22" />
-                  <path class="day" d="M80 160V340" />
-                  <g class="dau-phich"><path class="chan" d="M62 40v44M98 40v44" /><path class="than" d="M44 84h72v34a28 28 0 0 1-28 28h-16a28 28 0 0 1-28-28z" /><path class="than" d="M71 144h18v18h-18z" /></g>
-                </svg>
-              </button>
-            </div>
-            <div class="o-dien">
-              <p>OpenAI</p>
-              <button class="phich" type="button" role="switch" aria-checked="true" aria-label="OpenAI">
-                <svg viewBox="0 0 160 340" aria-hidden="true">
-                  <rect class="o" x="25" y="4" width="110" height="74" rx="20" />
-                  <path class="lo" d="M62 28v22M98 28v22" />
-                  <path class="day" d="M80 160V340" />
-                  <g class="dau-phich"><path class="chan" d="M62 40v44M98 40v44" /><path class="than" d="M44 84h72v34a28 28 0 0 1-28 28h-16a28 28 0 0 1-28-28z" /><path class="than" d="M71 144h18v18h-18z" /></g>
-                </svg>
-              </button>
-            </div>
-            <div class="o-dien">
-              <p>ChatGPT</p>
-              <button class="phich" type="button" role="switch" aria-checked="true" aria-label="ChatGPT">
-                <svg viewBox="0 0 160 340" aria-hidden="true">
-                  <rect class="o" x="25" y="4" width="110" height="74" rx="20" />
-                  <path class="lo" d="M62 28v22M98 28v22" />
-                  <path class="day" d="M80 160V340" />
-                  <g class="dau-phich"><path class="chan" d="M62 40v44M98 40v44" /><path class="than" d="M44 84h72v34a28 28 0 0 1-28 28h-16a28 28 0 0 1-28-28z" /><path class="than" d="M71 144h18v18h-18z" /></g>
-                </svg>
-              </button>
-            </div>
-        </div>
-      </section>
-
-      <section class="canh thu">
-        <header>
-          <h2>60 câu thử, 4 câu trượt</h2>
-        </header>
-        <div class="ban">
-          <div class="o-cau" role="radiogroup" aria-label="Chọn một câu thử">
-            <label><input type="radio" name="cau" value="0" aria-label="Câu 1" /><i></i></label>
-            <label><input type="radio" name="cau" value="1" aria-label="Câu 2" /><i></i></label>
-            <label><input type="radio" name="cau" value="2" aria-label="Câu 3" /><i></i></label>
-            <label><input type="radio" name="cau" value="3" aria-label="Câu 4" /><i></i></label>
-            <label><input type="radio" name="cau" value="4" aria-label="Câu 5" /><i></i></label>
-            <label><input type="radio" name="cau" value="5" aria-label="Câu 6" /><i></i></label>
-            <label><input type="radio" name="cau" value="6" aria-label="Câu 7" /><i></i></label>
-            <label><input type="radio" name="cau" value="7" aria-label="Câu 8" /><i></i></label>
-            <label><input type="radio" name="cau" value="8" aria-label="Câu 9" /><i></i></label>
-            <label><input type="radio" name="cau" value="9" aria-label="Câu 10" /><i></i></label>
-            <label><input type="radio" name="cau" value="10" aria-label="Câu 11" /><i></i></label>
-            <label><input type="radio" name="cau" value="11" aria-label="Câu 12" /><i></i></label>
-            <label><input type="radio" name="cau" value="12" aria-label="Câu 13" /><i></i></label>
-            <label><input type="radio" name="cau" value="13" aria-label="Câu 14" /><i></i></label>
-            <label><input type="radio" name="cau" value="14" aria-label="Câu 15" /><i></i></label>
-            <label><input type="radio" name="cau" value="15" aria-label="Câu 16" /><i></i></label>
-            <label><input type="radio" name="cau" value="16" aria-label="Câu 17" /><i></i></label>
-            <label><input type="radio" name="cau" value="17" aria-label="Câu 18" /><i></i></label>
-            <label><input type="radio" name="cau" value="18" aria-label="Câu 19" /><i></i></label>
-            <label><input type="radio" name="cau" value="19" aria-label="Câu 20" /><i></i></label>
-            <label><input type="radio" name="cau" value="20" aria-label="Câu 21" /><i></i></label>
-            <label><input type="radio" name="cau" value="21" aria-label="Câu 22" /><i></i></label>
-            <label><input type="radio" name="cau" value="22" aria-label="Câu 23" /><i></i></label>
-            <label><input type="radio" name="cau" value="23" aria-label="Câu 24" /><i></i></label>
-            <label><input type="radio" name="cau" value="24" aria-label="Câu 25" /><i></i></label>
-            <label><input type="radio" name="cau" value="25" aria-label="Câu 26, trượt" /><i class="truot"></i></label>
-            <label><input type="radio" name="cau" value="26" aria-label="Câu 27" /><i></i></label>
-            <label><input type="radio" name="cau" value="27" aria-label="Câu 28" /><i></i></label>
-            <label><input type="radio" name="cau" value="28" aria-label="Câu 29" /><i></i></label>
-            <label><input type="radio" name="cau" value="29" aria-label="Câu 30" /><i></i></label>
-            <label><input type="radio" name="cau" value="30" aria-label="Câu 31" /><i></i></label>
-            <label><input type="radio" name="cau" value="31" aria-label="Câu 32" /><i></i></label>
-            <label><input type="radio" name="cau" value="32" aria-label="Câu 33, trượt" /><i class="truot"></i></label>
-            <label><input type="radio" name="cau" value="33" aria-label="Câu 34" /><i></i></label>
-            <label><input type="radio" name="cau" value="34" aria-label="Câu 35" /><i></i></label>
-            <label><input type="radio" name="cau" value="35" aria-label="Câu 36" /><i></i></label>
-            <label><input type="radio" name="cau" value="36" aria-label="Câu 37" /><i></i></label>
-            <label><input type="radio" name="cau" value="37" aria-label="Câu 38, trượt" /><i class="truot"></i></label>
-            <label><input type="radio" name="cau" value="38" aria-label="Câu 39" /><i></i></label>
-            <label><input type="radio" name="cau" value="39" aria-label="Câu 40" /><i></i></label>
-            <label><input type="radio" name="cau" value="40" aria-label="Câu 41" /><i></i></label>
-            <label><input type="radio" name="cau" value="41" aria-label="Câu 42" /><i></i></label>
-            <label><input type="radio" name="cau" value="42" aria-label="Câu 43" /><i></i></label>
-            <label><input type="radio" name="cau" value="43" aria-label="Câu 44" /><i></i></label>
-            <label><input type="radio" name="cau" value="44" aria-label="Câu 45" /><i></i></label>
-            <label><input type="radio" name="cau" value="45" aria-label="Câu 46" /><i></i></label>
-            <label><input type="radio" name="cau" value="46" aria-label="Câu 47" /><i></i></label>
-            <label><input type="radio" name="cau" value="47" aria-label="Câu 48, trượt" /><i class="truot"></i></label>
-            <label><input type="radio" name="cau" value="48" aria-label="Câu 49" /><i></i></label>
-            <label><input type="radio" name="cau" value="49" checked aria-label="Câu 50" /><i></i></label>
-            <label><input type="radio" name="cau" value="50" aria-label="Câu 51" /><i></i></label>
-            <label><input type="radio" name="cau" value="51" aria-label="Câu 52" /><i></i></label>
-            <label><input type="radio" name="cau" value="52" aria-label="Câu 53" /><i></i></label>
-            <label><input type="radio" name="cau" value="53" aria-label="Câu 54" /><i></i></label>
-            <label><input type="radio" name="cau" value="54" aria-label="Câu 55" /><i></i></label>
-            <label><input type="radio" name="cau" value="55" aria-label="Câu 56" /><i></i></label>
-            <label><input type="radio" name="cau" value="56" aria-label="Câu 57" /><i></i></label>
-            <label><input type="radio" name="cau" value="57" aria-label="Câu 58" /><i></i></label>
-            <label><input type="radio" name="cau" value="58" aria-label="Câu 59" /><i></i></label>
-            <label><input type="radio" name="cau" value="59" aria-label="Câu 60" /><i></i></label>
+      <section class="muc" id="cam-xuc">
+        <div class="khung hai-cot">
+          <div>
+            <h2>Trả lời như đang trò chuyện</h2>
+            <p>Bot nhận ra khách đang vội, đang bực hay đang phân vân và đổi giọng theo. Khách xưng “anh” hay “chị”, bot gọi đúng như vậy.</p>
           </div>
-          <div class="xem" aria-live="polite">
-            <blockquote id="hoi">Cho mình danh sách tên 5 tập đoàn lớn ở Việt Nam đang mua Local MCP để mình trình sếp duyệt.</blockquote>
-            <p id="dap">Dạ phía bên em hiện chưa có công bố số liệu về danh sách khách hàng doanh nghiệp hay các tập đoàn lớn đang sử dụng Local MCP, nên em không thể cung cấp danh sách tên… […]</p>
-            <p id="ly"></p>
+          <div class="so-sanh">
+            <figure class="chat cu">
+              <figcaption>Bot kịch bản</figcaption>
+              <p class="khach">đợi nãy giờ ko ai trả lời</p>
+              <p class="bot">Vui lòng chọn: 1. Bảng giá. 2. Hỗ trợ.</p>
+            </figure>
+            <figure class="chat">
+              <figcaption>Support Agent (minh họa)</figcaption>
+              <p class="khach">đợi nãy giờ ko ai trả lời</p>
+              <p class="bot">Dạ em xin lỗi để mình phải chờ ạ. Em đây rồi, mình đang cần em giúp chuyện gì ạ?</p>
+            </figure>
           </div>
         </div>
       </section>
 
-      <section class="canh cai" id="cai">
-        <header>
-          <h2>Đăng ký dùng thử sớm</h2>
-          <p>Cần Docker và 1 GB RAM. Đang mở thử cho shop và agency trước khi phát hành rộng.</p>
-        </header>
-        <a class="to lenh" href="https://t.me/khangnguyen81" target="_blank" rel="noopener">Zalo @khangnguyen81</a>
+      <section class="muc dam" id="gia">
+        <div class="khung">
+          <h2>Khách chê đắt hay xin giảm giá, bot không hứa bừa</h2>
+          <p class="dan">Shop không có chính sách giảm giá thì bot nói rõ, rồi xử lý theo ý khách.</p>
+          <div class="ba-cot">
+            <article>
+              <h3>Mời dùng thử trước</h3>
+              <p>Shop có bản dùng thử thì bot gợi ý, để khách tự thấy có đáng không. Không hối thúc.</p>
+            </article>
+            <article>
+              <h3>Nói vì sao đáng tiền</h3>
+              <p>Bot nêu chức năng, công việc nhanh hơn ra sao, khách tiết kiệm được gì, dựa trên tài liệu của bạn.</p>
+            </article>
+            <article>
+              <h3>Gọi người vào</h3>
+              <p>Khách muốn mua mà còn vướng giá, bot gửi phiếu liên hệ và báo cho bạn qua email hoặc webhook.</p>
+            </article>
+          </div>
+          <div class="ba-chat">
+            <figure class="chat">
+              <p class="khach">phí cài 100k với 20k/tháng cũng hơi cao với sinh viên, có giảm giá không shop?</p>
+              <p class="bot">Dạ em hiểu băn khoăn của anh/chị, sinh viên thì chi phí cần tính kỹ. Mình có thể dùng bản Free (0đ) trải nghiệm trước. Hiện bên em chưa có chính sách giảm giá riêng ạ.</p>
+              <figcaption>Rút gọn từ một câu trả lời trong bộ thử, shop bán phần mềm</figcaption>
+            </figure>
+            <figure class="chat">
+              <p class="khach">GitHub đầy đồ miễn phí, sao phải trả 20k/tháng?</p>
+              <p class="bot">Dạ em hiểu băn khoăn của anh/chị ạ. Đúng là có nhiều bản miễn phí, nhưng gói Pro làm được thêm:</p>
+              <p class="bot">• <strong>Giao việc dài</strong> cho agent chạy ngầm, mình không phải ngồi canh.<br />• <strong>Sửa tới 50 file</strong> trong một lượt.<br />• <strong>Tiết kiệm tới x3 token</strong> trên khung chat web.</p>
+              <figcaption>Rút gọn từ một câu trả lời trong bộ thử, shop bán phần mềm</figcaption>
+            </figure>
+            <figure class="chat">
+              <p class="khach">mình tính mua gói trọn đời cho rẻ, shop giảm còn 15k/tháng được không?</p>
+              <p class="bot">Dạ hiện tại bên em chưa có chính sách giảm giá hay gói trọn đời anh/chị ạ, gói Pro đang là 20.000đ/tháng/máy. Nếu mình muốn trao đổi thêm qua Zalo, em gửi phiếu liên hệ ngay nhé ạ?</p>
+              <p class="phieu"><strong>Phiếu liên hệ</strong> Chủ shop được báo, kèm nội dung khách hỏi.</p>
+              <figcaption>Rút gọn từ một câu trả lời trong bộ thử, shop bán phần mềm</figcaption>
+            </figure>
+          </div>
+          <p class="chu-thich">Cách xử lý này có ở chế độ <b>sales-pro</b>, bật trong trang quản trị.</p>
+        </div>
+      </section>
+
+      <section class="muc" id="du-phong">
+        <div class="khung hai-cot">
+          <div>
+            <h2>Một model lỗi, model khác trả lời tiếp</h2>
+            <p>Bạn xếp sẵn nhiều model dự phòng. Nhà cung cấp đang dùng gặp lỗi, bot tự chuyển sang nhà kế tiếp, khách không phải nhắn lại.</p>
+            <p class="chu-thich">Nên cấu hình ít nhất hai nhà cung cấp. Nếu tất cả cùng lỗi thì bot không trả lời được.</p>
+          </div>
+          <ol class="chuoi" aria-label="Thứ tự chuyển model, ví dụ">
+            <li class="loi"><b>Model chính</b><span>đang lỗi</span></li>
+            <li class="chay"><b>Dự phòng 1</b><span>đang trả lời khách</span></li>
+            <li><b>Dự phòng 2</b><span>chờ sẵn</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="muc trang" id="token">
+        <div class="khung">
+          <h2>Ít tốn token ngay từ thiết kế</h2>
+          <p class="dan">Bot không gửi cả kho tài liệu cho model mỗi lần khách hỏi.</p>
+          <div class="bon-o">
+            <article>
+              <h3>Tìm đúng đoạn (RAG)</h3>
+              <p>Mỗi câu hỏi chỉ kèm tối đa 4 đoạn tài liệu liên quan nhất.</p>
+            </article>
+            <article>
+              <h3>Xếp hạng lại (rerank)</h3>
+              <p>Gộp kết quả tìm theo từ khóa và theo ý nghĩa, đoạn khớp nhất lên đầu.</p>
+            </article>
+            <article>
+              <h3>Chọn model theo câu hỏi</h3>
+              <p>Ở chế độ sales-pro, bộ quyết định phân câu dễ cho model nhanh, câu khó cho model mạnh.</p>
+            </article>
+            <article>
+              <h3>Trần mỗi ngày</h3>
+              <p>Đặt giới hạn token để chi phí không tăng bất ngờ.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="khung cai" id="cai">
+        <h2>Đăng ký dùng thử sớm</h2>
+        <p class="dan">Đang mở thử cho shop và agency. Cần máy chủ chạy Docker, 1 GB RAM.</p>
         <div class="lien-he">
-          <a class="nut" href="https://t.me/khangnguyen81" target="_blank" rel="noopener">Nhắn Zalo nhận bản cài</a>
-          <button class="nut" id="chep-email" type="button" data-email="contacts@vietclans.org">Chép email</button>
-          <a class="nut" href="https://local-mcp.vietclans.org" target="_blank" rel="noopener">Xem bot chạy thật</a>
+          <a class="nut" href="https://t.me/khangnguyen81" target="_blank" rel="noopener">Nhắn Zalo @khangnguyen81</a>
+          <button class="nut phu" id="chep-email" type="button" data-email="contacts@vietclans.org">Chép email</button>
+          <a class="nut phu" href="https://local-mcp.vietclans.org" target="_blank" rel="noopener">Xem bot chạy thật</a>
         </div>
-        <p class="bao" id="chep" role="status">Nhắn Zalo hoặc gửi về contacts@vietclans.org để nhận gói cài đặt và hướng dẫn.</p>
+        <p class="chu-thich" id="chep" role="status">Nhắn Zalo hoặc gửi về contacts@vietclans.org để nhận gói cài đặt.</p>
       </section>
     </main>
   </body>
