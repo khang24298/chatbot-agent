@@ -1,0 +1,14 @@
+{
+  "name": "support-widget",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "build": "node build.mjs",
+    "check": "tsc && node build.mjs --check"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

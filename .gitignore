@@ -20,7 +20,11 @@ data/
 *.db-wal
 .cache/
 
+# Widget build tools
+node_modules/
+
 # OS / IDE
+*.swp
 .DS_Store
 Thumbs.db
 .vscode/

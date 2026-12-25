@@ -1,7 +1,10 @@
-"""Copy prebuilt widget.js and KB Markdown files from the Cloudflare reference repo (read-only).
+"""Copy KB Markdown files from the Cloudflare reference repo (read-only).
+
+This overwrites kb/ with that repo's text: look at the diff before committing. The widget is not
+copied, its source is in widget/.
 
 Usage:
-    uv run python scripts/sync_assets_from_cf.py [--cf-repo /path/to/local-mcp-support-agent]
+    uv run python scripts/sync_assets_from_cf.py [--cf-repo /path/to/support-agent]
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CF_REPO = ROOT.parent / "local-mcp-support-agent"
+DEFAULT_CF_REPO = ROOT.parent / "support-agent"
 
 
 # There all documents share one folder. Here the folder decides who can read them, and the website
@@ -24,17 +27,6 @@ def sync_assets(cf_repo: Path) -> None:
     if not cf_repo.is_dir():
         raise SystemExit(f"Reference repo not found: {cf_repo}")
 
-    # 1. Copy prebuilt widget.js
-    src_widget = cf_repo / "dist" / "widget.js"
-    dst_widget = ROOT / "static" / "widget.js"
-    dst_widget.parent.mkdir(parents=True, exist_ok=True)
-    if src_widget.is_file():
-        shutil.copy2(src_widget, dst_widget)
-        print(f"Copied widget: {src_widget} -> {dst_widget} ({dst_widget.stat().st_size} bytes)")
-    else:
-        print(f"Warning: {src_widget} not found (skipping widget copy)")
-
-    # 2. Copy kb/*.md
     src_kb = cf_repo / "kb"
     dst_kb = ROOT / "kb"
     dst_kb.mkdir(parents=True, exist_ok=True)
@@ -52,9 +44,7 @@ def sync_assets(cf_repo: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Sync static/widget.js and kb/*.md from CF reference repo."
-    )
+    parser = argparse.ArgumentParser(description="Sync kb/*.md from CF reference repo.")
     parser.add_argument("--cf-repo", type=Path, default=DEFAULT_CF_REPO)
     args = parser.parse_args()
     sync_assets(args.cf_repo)
