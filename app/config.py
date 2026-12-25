@@ -45,7 +45,6 @@ DEFAULT_HOT_DATA_FETCH_TIMEOUT_MS = 5000
 DEFAULT_CRON_INTERVAL_MINUTES = 15
 DEFAULT_DATABASE_PATH = "/data/support-agent.db"
 DEFAULT_FASTEMBED_CACHE_DIR = "/app/.cache/fastembed"
-DEFAULT_ADMIN_NOTIFY_EMAIL = "contacts@vietclans.org"
 DEFAULT_NOTIFY_FROM_EMAIL = "Local MCP Support <support-bot@vietclans.org>"
 DEFAULT_UPDATE_MANIFEST_URL = "https://local-mcp.vietclans.org/api/updates/manifest.json"
 DEFAULT_ALLOWED_ORIGINS: tuple[str, ...] = (
@@ -247,7 +246,8 @@ class AppConfig(BaseModel):
     llm_fallback_models_json: str | None = None
 
     # Notifications
-    admin_notify_email: str = DEFAULT_ADMIN_NOTIFY_EMAIL
+    # No default: alerts hold customers' messages, so only the owner may say who gets them.
+    admin_notify_email: str | None = None
     admin_notify_on_rating: AdminNotifyOnRating = "down"
     resend_api_key: str | None = None
     notify_from_email: str = DEFAULT_NOTIFY_FROM_EMAIL
@@ -402,7 +402,7 @@ def parse_config(env: Mapping[str, str | None] | None = None) -> AppConfig:
             "FALLBACK_API_KEY_5": _clean_str(get("FALLBACK_API_KEY_5")),
         },
         llm_fallback_models_json=_clean_str(get("LLM_FALLBACK_MODELS")),
-        admin_notify_email=_clean_str(get("ADMIN_NOTIFY_EMAIL")) or DEFAULT_ADMIN_NOTIFY_EMAIL,
+        admin_notify_email=_clean_str(get("ADMIN_NOTIFY_EMAIL")),
         admin_notify_on_rating=admin_notify_on_rating,
         resend_api_key=_clean_str(get("RESEND_API_KEY")),
         notify_from_email=_clean_str(get("NOTIFY_FROM_EMAIL")) or DEFAULT_NOTIFY_FROM_EMAIL,

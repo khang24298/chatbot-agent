@@ -214,6 +214,10 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
 </nav>
 
 <main>
+  <div id="notifyBanner" class="token-box" role="status" style="display:none">
+    <strong>Bạn chưa nhận được cảnh báo.</strong> Khi khách cần gặp người hoặc chê câu trả lời, hệ thống chưa có chỗ để báo.
+    <span id="notifyMissing"></span>, rồi khởi động lại.
+  </div>
   <!-- TAB 1: MODEL FALLBACK -->
   <section id="tab-models" class="panel active">
     <div class="card" id="decisionRouterCard" data-perm="router:read">
@@ -2095,10 +2099,14 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     }
     const notifyBadge = $("notifyStatusBadge");
     if (data.emailNotification) {
-      notifyBadge.textContent = data.emailNotification.configured
-        ? "Email alerts: " + data.emailNotification.recipient + " (" + data.emailNotification.channel + ")"
-        : "Email alerts unconfigured (" + data.emailNotification.recipient + ")";
-      notifyBadge.className = "badge " + (data.emailNotification.configured ? "ok" : "warn");
+      const notify = data.emailNotification;
+      notifyBadge.textContent = !notify.configured ? "Chưa gửi được cảnh báo"
+        : "Cảnh báo gửi tới: " + (notify.channel === "webhook" ? "webhook" : notify.recipient + " (" + notify.channel + ")");
+      notifyBadge.className = "badge " + (notify.configured ? "ok" : "warn");
+      $("notifyBanner").style.display = notify.configured ? "none" : "";
+      $("notifyMissing").textContent = notify.missing === "recipient"
+        ? "Điền email của bạn vào ADMIN_NOTIFY_EMAIL trong file .env"
+        : "Trong file .env, điền ADMIN_NOTIFY_EMAIL cùng RESEND_API_KEY hoặc SMTP_HOST, hoặc chỉ điền NOTIFY_WEBHOOK_URL";
     }
 
     const list = $("convList");
@@ -2117,7 +2125,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           <div class="row" style="gap:4px">
             ${channelBadge(c)}
             ${c.salesStage ? '<span class="badge warn">' + esc(c.salesStage) + "</span>" : ""}
-            <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED 👎" : c.status)}</span>
+            <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? (c.lastRating === "down" ? "FLAGGED 👎" : "FLAGGED") : c.status)}</span>
           </div>
         </div>
         <div style="margin:4px 0;font-size:13px">${esc((c.lastUserMessage || "").slice(0, 90))}</div>

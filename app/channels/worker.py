@@ -59,8 +59,8 @@ from app.conversations.store import (
     record_unanswered_message,
 )
 from app.conversations.turns import (
+    keep_unanswered,
     notify_lead_for_turn,
-    notify_unanswered_phone,
     record_agent_turn,
 )
 from app.llm.types import ImageAttachment, SupportLang
@@ -528,14 +528,6 @@ class ChannelWorker:
                 reason=f"{what} ({outcome.error})",
                 now=rt.now_dt(),
             )
-        elif result.finish_reason == "error":
-            # The customer got the agent's "please contact us" text instead of an answer.
-            await flag_conversation(
-                rt.db,
-                session_id=turn.session_id,
-                reason="Bot không trả lời được vì model gặp lỗi",
-                now=rt.now_dt(),
-            )
         await notify_lead_for_turn(
             rt,
             result,
@@ -719,7 +711,6 @@ class ChannelWorker:
         item: InboxItem,
         connection: Connection,
         logged: str,
-        flag_reason: str | None = None,
     ) -> None:
         await record_unanswered_message(
             self.rt.db,
@@ -728,23 +719,22 @@ class ChannelWorker:
             lang=item.message.lang,
             content=logged,
             origin=self._origin(item, connection),
-            flag_reason=flag_reason,
             now=self.rt.now_dt(),
         )
 
     async def _keep_unanswered(
         self, item: InboxItem, connection: Connection, reason: str, *, flag: bool = True
     ) -> None:
-        """Keep a message the customer got no answer to, and report a phone number in it."""
-        logged = _message_text(item.message)
-        await self._record_unanswered(item, connection, logged, reason if flag else None)
-        await notify_unanswered_phone(
+        await keep_unanswered(
             self.rt,
             session_id=session_id_for(connection.id, item.message.chat_id),
             origin=self._origin(item, connection),
-            user_text=logged,
+            lang=item.message.lang,
+            user_message_id=self._user_message_id(item),
+            user_text=_message_text(item.message),
             reason=reason,
             base_url=connection.public_url or "",
+            flag=flag,
         )
 
     async def _keep_interrupted(self, item: InboxItem) -> None:

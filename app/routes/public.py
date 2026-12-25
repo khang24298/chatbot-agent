@@ -35,7 +35,7 @@ from app.conversations.store import (
     purge_caches_on_negative_feedback,
     record_message_feedback,
 )
-from app.conversations.turns import notify_lead_for_turn, record_agent_turn
+from app.conversations.turns import keep_unanswered, notify_lead_for_turn, record_agent_turn
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import (
     FlaggedConversationAlert,
@@ -366,6 +366,18 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
             image_count=len(images) if images else 0,
         )
 
+    async def _keep_unanswered() -> None:
+        await keep_unanswered(
+            rt,
+            session_id=session.sid,
+            origin=origin,
+            lang=lang,
+            user_message_id=user_msg_id,
+            user_text=message_text or "[Khách gửi kèm ảnh]",
+            reason="Bot gặp lỗi, chưa trả lời được tin này.",
+            base_url=admin_base_url,
+        )
+
     def _build_chat_payload(result: SupportAgentResult) -> dict[str, Any]:
         return {
             "sessionId": session.sid,
@@ -449,6 +461,8 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
 
             if result is not None:
                 await _send_lead_alert(result)
+            else:
+                await _keep_unanswered()
 
         async def _sse_generator() -> AsyncIterator[str]:
             while (frame := await frames.get()) is not None:
@@ -468,7 +482,11 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
             },
         )
 
-    result = await run_support_agent(agent_input, deps)
+    try:
+        result = await run_support_agent(agent_input, deps)
+    except Exception:
+        await _keep_unanswered()
+        raise
 
     await _record_turn(result)
     background_tasks.add_task(_send_lead_alert, result)
@@ -503,6 +521,7 @@ async def post_chat_feedback(request: Request) -> JSONResponse:
         message_id=parsed.message_id,
         rating=parsed.rating,
         note=parsed.note,
+        notify_on_rating=rt.config.admin_notify_on_rating,
         now=rt.now_dt(),
     )
     if res.not_found:

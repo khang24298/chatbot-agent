@@ -82,13 +82,15 @@ class LeadAlert:
 class NotifyDeliveryResult:
     sent: bool
     channel: Literal["resend", "smtp", "webhook", "none"]
-    recipient: str
+    recipient: str | None
     error: str | None = None
 
 
 @dataclass(slots=True)
 class AdminMessage:
-    event: Literal["conversation.flagged", "lead.created", "channel.quota_exceeded"]
+    event: Literal[
+        "conversation.flagged", "conversation.rated", "lead.created", "channel.quota_exceeded"
+    ]
     subject: str
     html: str
     text: str
@@ -99,19 +101,25 @@ def _esc(text: str) -> str:
     return html.escape(text, quote=True)
 
 
+def _delivery_channel(config: AppConfig) -> Literal["resend", "smtp", "webhook", "none"]:
+    if config.admin_notify_email and config.resend_api_key:
+        return "resend"
+    if config.admin_notify_email and config.smtp_host:
+        return "smtp"
+    return "webhook" if config.notify_webhook_url else "none"
+
+
 def get_email_notification_status(config: AppConfig) -> dict[str, Any]:
-    if config.resend_api_key:
-        channel = "resend"
-    elif config.smtp_host:
-        channel = "smtp"
-    elif config.notify_webhook_url:
-        channel = "webhook"
-    else:
-        channel = "none"
+    channel = _delivery_channel(config)
+    missing = None
+    if channel == "none":
+        missing = "recipient" if config.resend_api_key or config.smtp_host else "channel"
     return {
         "configured": channel != "none",
         "channel": channel,
         "recipient": config.admin_notify_email,
+        # What the owner has to set before any alert can be sent.
+        "missing": missing,
     }
 
 
@@ -130,10 +138,13 @@ def build_alert_email_html(alert: FlaggedConversationAlert) -> str:
         if alert.note
         else ""
     )
+    good = alert.rating == "up"
+    title = "Khách đánh giá tốt (👍)" if good else "Hội thoại bị flag (👎)"
     return (
         '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:640px;'
         'color:#0f172a;line-height:1.5">\n'
-        '  <h2 style="margin:0 0 12px;color:#dc2626">[Local MCP Support] Hội thoại bị flag (👎)</h2>\n'
+        f'  <h2 style="margin:0 0 12px;color:{"#16a34a" if good else "#dc2626"}">'
+        f"[Local MCP Support] {title}</h2>\n"
         '  <p style="margin:0 0 12px;color:#475569;font-size:13px">\n'
         f"    Session: <code>{_esc(alert.session_id)}</code> · Lang: <strong>{_esc(alert.lang)}</strong> ·\n"
         f"    Model: <code>{_esc(alert.provider or 'unknown')}/{_esc(alert.model or 'unknown')}</code> ·\n"
@@ -145,7 +156,7 @@ def build_alert_email_html(alert: FlaggedConversationAlert) -> str:
         f'    <div style="white-space:pre-wrap">{_esc(alert.user_question[:1500])}</div>\n'
         "  </div>\n"
         '  <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0">\n'
-        f'    <div style="font-size:12px;font-weight:600;color:#64748b;margin-bottom:4px">CÂU TRẢ LỜI BỊ RATE ({alert.rating.upper()})</div>\n'
+        f'    <div style="font-size:12px;font-weight:600;color:#64748b;margin-bottom:4px">CÂU TRẢ LỜI ĐƯỢC ĐÁNH GIÁ ({alert.rating.upper()})</div>\n'
         f'    <div style="white-space:pre-wrap">{_esc(alert.assistant_answer[:2000])}</div>\n'
         "  </div>\n"
         f"  {link_html}\n"
@@ -155,7 +166,8 @@ def build_alert_email_html(alert: FlaggedConversationAlert) -> str:
 
 def build_alert_plain_text(alert: FlaggedConversationAlert) -> str:
     lines = [
-        f"[Local MCP Support] Flagged Conversation ({alert.rating.upper()})",
+        f"[Local MCP Support] {'Good Rating' if alert.rating == 'up' else 'Flagged Conversation'}"
+        f" ({alert.rating.upper()})",
         f"Session: {alert.session_id}",
         f"Lang: {alert.lang} | Model: {alert.provider or 'unknown'}/{alert.model or 'unknown'}",
         f"Time: {alert.timestamp}",
@@ -228,8 +240,9 @@ async def deliver_to_admin(
 ) -> NotifyDeliveryResult:
     """Shared admin delivery channel (Resend -> SMTP -> Webhook) for flagged & lead alerts."""
     recipient = config.admin_notify_email
+    channel = _delivery_channel(config)
 
-    if config.resend_api_key:
+    if channel == "resend":
         own_client = http_client is None
         client = http_client or httpx.AsyncClient(timeout=10.0)
         try:
@@ -266,7 +279,8 @@ async def deliver_to_admin(
             if own_client:
                 await client.aclose()
 
-    if config.smtp_host:
+    if channel == "smtp":
+        assert recipient is not None
         try:
             await asyncio.to_thread(
                 _send_smtp_sync,
@@ -285,7 +299,8 @@ async def deliver_to_admin(
                 error=str(exc),
             )
 
-    if config.notify_webhook_url:
+    if channel == "webhook":
+        assert config.notify_webhook_url is not None
         own_client = http_client is None
         client = http_client or httpx.AsyncClient(timeout=10.0)
         try:
@@ -322,16 +337,17 @@ async def deliver_to_admin(
             if own_client:
                 await client.aclose()
 
-    logger.warning(
-        "notify: %s for %s not delivered, neither RESEND_API_KEY, SMTP_HOST, nor NOTIFY_WEBHOOK_URL is configured.",
-        message.event,
-        recipient,
+    error = (
+        "ADMIN_NOTIFY_EMAIL is not set."
+        if config.resend_api_key or config.smtp_host
+        else "Email delivery not configured (set RESEND_API_KEY, SMTP_HOST, or NOTIFY_WEBHOOK_URL)."
     )
+    logger.warning("notify: %s not delivered: %s", message.event, error)
     return NotifyDeliveryResult(
         sent=False,
         channel="none",
         recipient=recipient,
-        error="Email delivery not configured (set RESEND_API_KEY, SMTP_HOST, or NOTIFY_WEBHOOK_URL).",
+        error=error,
     )
 
 
@@ -344,8 +360,11 @@ async def send_flagged_conversation_alert(
     return await deliver_to_admin(
         config,
         AdminMessage(
-            event="conversation.flagged",
-            subject=f"[Local MCP Support] Flagged conversation ({alert.session_id[:8]})",
+            event="conversation.rated" if alert.rating == "up" else "conversation.flagged",
+            subject=(
+                f"[Local MCP Support] {'Good rating' if alert.rating == 'up' else 'Flagged conversation'}"
+                f" ({alert.session_id[:8]})"
+            ),
             html=build_alert_email_html(alert),
             text=build_alert_plain_text(alert),
             payload=alert.to_api_dict(),

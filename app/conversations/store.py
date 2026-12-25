@@ -354,6 +354,7 @@ async def record_message_feedback(
     notify_on_rating: Literal["down", "all"] = "down",
     now: datetime | None = None,
 ) -> FeedbackOutcome:
+    """Only a bad rating flags the conversation; `notify_on_rating` "all" also reports good ones."""
     async with db.transaction():
         msg = await db.fetchone(
             """SELECT id, session_id, role, content, provider, model, rating, rated_at, created_at
@@ -367,7 +368,7 @@ async def record_message_feedback(
             return FeedbackOutcome(ok=False, forbidden=True)
 
         iso = iso_utc(now if now is not None else datetime.now(UTC))
-        was_already_down = msg.get("rating") == "down"
+        rated_the_same = msg.get("rating") == rating
 
         await db.execute(
             """UPDATE conversation_messages
@@ -376,7 +377,7 @@ async def record_message_feedback(
             (rating, note, iso, message_id),
         )
 
-        should_flag = rating == "down" or notify_on_rating == "all"
+        should_flag = rating == "down"
         conv = await db.fetchone(
             """SELECT session_id, lang, last_user_message, notified_at
                FROM conversations
@@ -385,15 +386,7 @@ async def record_message_feedback(
         )
 
         if should_flag:
-            reason = (
-                note.strip()
-                if note and note.strip()
-                else (
-                    "User rated response negatively (thumbs down)"
-                    if rating == "down"
-                    else "User rated response"
-                )
-            )
+            reason = (note or "").strip() or "User rated response negatively (thumbs down)"
             await db.execute(
                 """UPDATE conversations
                    SET flagged = 1,
@@ -420,11 +413,11 @@ async def record_message_feedback(
             (session_id, msg["created_at"]),
         )
 
-    already_notified = was_already_down and not note
+    already_notified = rated_the_same and not note
     return FeedbackOutcome(
         ok=True,
         flagged=should_flag,
-        should_notify=should_flag and not already_notified,
+        should_notify=(should_flag or notify_on_rating == "all") and not already_notified,
         already_notified=already_notified,
         session_id=session_id,
         lang=str(conv["lang"]) if conv and conv.get("lang") else "vi",

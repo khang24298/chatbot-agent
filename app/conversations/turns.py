@@ -9,7 +9,14 @@ from urllib.parse import quote
 from app.agent.handoff_guard import contains_phone_number
 from app.agent.loop import SupportAgentResult
 from app.conversations.lead_memory import update_lead_state_for_turn
-from app.conversations.store import ConversationOrigin, iso_utc, record_conversation_turn
+from app.conversations.store import (
+    ConversationOrigin,
+    flag_conversation,
+    iso_utc,
+    record_conversation_turn,
+    record_unanswered_message,
+)
+from app.llm.types import SupportLang
 from app.notify.email import LeadAlert, notify_lead_once
 from app.routes import AppRuntime
 
@@ -55,6 +62,17 @@ async def record_agent_turn(
         origin=origin,
         now=rt.now_dt(),
     )
+    if result.finish_reason == "error":
+        # The customer got the agent's "please contact us" text instead of an answer.
+        try:
+            await flag_conversation(
+                rt.db,
+                session_id=session_id,
+                reason="Bot không trả lời được vì model gặp lỗi",
+                now=rt.now_dt(),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("chat: failed to flag a failed answer: %s", exc)
     if origin.agent_id is not None:
         return
     try:
@@ -157,4 +175,37 @@ async def notify_unanswered_phone(
         user_text=user_text,
         base_url=base_url,
         force=False,
+    )
+
+
+async def keep_unanswered(
+    rt: AppRuntime,
+    *,
+    session_id: str,
+    origin: ConversationOrigin,
+    lang: SupportLang,
+    user_message_id: str,
+    user_text: str,
+    reason: str,
+    base_url: str,
+    flag: bool = True,
+) -> None:
+    """Keep a message the customer got no answer to, and report a phone number in it."""
+    await record_unanswered_message(
+        rt.db,
+        session_id=session_id,
+        message_id=user_message_id,
+        lang=lang,
+        content=user_text,
+        origin=origin,
+        flag_reason=reason if flag else None,
+        now=rt.now_dt(),
+    )
+    await notify_unanswered_phone(
+        rt,
+        session_id=session_id,
+        origin=origin,
+        user_text=user_text,
+        reason=reason,
+        base_url=base_url,
     )
