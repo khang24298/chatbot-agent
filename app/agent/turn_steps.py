@@ -42,6 +42,7 @@ async def plan_customer_turn(
     complete: CompleteFn | None,
     model: str,
     config: AppConfig,
+    own_contacts: Sequence[str] = (),
 ) -> PlannedTurn:
     """Understand the message (small model, or rules), then let code pick one action."""
     result = await understand_turn(
@@ -54,7 +55,11 @@ async def plan_customer_turn(
         memory=memory,
     )
     return PlannedTurn(
-        plan=plan_turn(result.understanding, state, left_phone=contains_phone_number(query)),
+        plan=plan_turn(
+            result.understanding,
+            state,
+            left_phone=contains_phone_number(query, own_contacts),
+        ),
         usage=result.usage,
         llm_calls=1 if result.llm_called else 0,
     )

@@ -289,6 +289,7 @@ def _dedupe_push(target: Sequence[str], items: Sequence[str]) -> list[str]:
 def extract_lead_signals(
     user_text: str,
     assistant_text: str = "",
+    own_contacts: Sequence[str] = (),
 ) -> LeadExtractionResult:
     """Deterministic, zero-LLM-cost extractor for customer slots across Vietnamese & English."""
     text = unicodedata.normalize("NFC", f"{user_text}").strip()
@@ -322,8 +323,9 @@ def extract_lead_signals(
             result.products_discussed.append(label)
 
     # Customers often paste the shop's own contacts back to ask whether they are right.
-    emails = [e for e in _EMAIL_RE.findall(text) if e.lower() != OFFICIAL_SUPPORT_EMAIL.lower()]
-    phones = [p for p in _PHONE_RE.findall(text) if not is_official_phone(p)]
+    own_lower = {c.lower() for c in (OFFICIAL_SUPPORT_EMAIL, *own_contacts)}
+    emails = [e for e in _EMAIL_RE.findall(text) if e.lower() not in own_lower]
+    phones = [p for p in _PHONE_RE.findall(text) if not is_official_phone(p, own_contacts)]
     if emails:
         result.contact_hint = emails[0]
     elif phones:
@@ -463,11 +465,12 @@ async def update_lead_state_for_turn(
     existing_state: LeadState | None = _UNSET,
     now: datetime | None = None,
     policy_state: PolicyState | None = None,
+    own_contacts: Sequence[str] = (),
 ) -> LeadState | None:
     if not session_id:
         return None
     prev = await get_lead_state(db, session_id) if existing_state is _UNSET else existing_state
-    extracted = extract_lead_signals(user_text, assistant_text)
+    extracted = extract_lead_signals(user_text, assistant_text, own_contacts)
     next_state = merge_lead_state(prev, extracted, sales_stage, now, policy_state)
     has_news = sales_stage is not None or policy_state is not None
     if not has_news and not has_meaningful_lead_state(next_state):

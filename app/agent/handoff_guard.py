@@ -6,6 +6,7 @@ Parity with local-mcp-support-agent/src/agent/handoff-guard.ts.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Sequence
 
 from app.agent.prompt import OFFICIAL_ZALO_PHONE
 from app.decision.turn_plan import TurnPlan
@@ -70,14 +71,17 @@ _SETUP_SERVICE_RE = re.compile(
 )
 
 
-def is_official_phone(phone: str) -> bool:
-    """Match the shop's own number in any spacing, with or without the +84 prefix."""
-    return re.sub(r"\D", "", phone)[-9:] == OFFICIAL_ZALO_PHONE[-9:]
+def is_official_phone(phone: str, own_contacts: Iterable[str] = ()) -> bool:
+    """Match the shop's own numbers in any spacing, with or without the +84 prefix."""
+    last_digits = re.sub(r"\D", "", phone)[-9:]
+    return any(
+        re.sub(r"\D", "", own)[-9:] == last_digits for own in (OFFICIAL_ZALO_PHONE, *own_contacts)
+    )
 
 
-def contains_phone_number(text: str) -> bool:
-    """Return True if text contains a customer phone number (excluding shop's official Zalo)."""
-    return any(not is_official_phone(m.group(0)) for m in _PHONE_VI.finditer(text))
+def contains_phone_number(text: str, own_contacts: Sequence[str] = ()) -> bool:
+    """Return True if text contains a customer phone number (not one of the shop's own)."""
+    return any(not is_official_phone(m.group(0), own_contacts) for m in _PHONE_VI.finditer(text))
 
 
 def _is_offer_vi(sentence: str, match: re.Match[str]) -> bool:
@@ -109,6 +113,7 @@ def resolve_missing_handoff(
     sales_pro: bool,
     sales_stage: SalesStageChoice | None = None,
     plan: TurnPlan | None = None,
+    own_contacts: Sequence[str] = (),
 ) -> HandoffIntent | None:
     """Decide whether to auto-build a handoff card when the model omitted `build_handoff_card`.
 
@@ -118,7 +123,7 @@ def resolve_missing_handoff(
     if plan is not None and plan.card_policy == "required":
         return plan.handoff_intent or "general_contact"
     ready_to_buy = plan is None and sales_pro and sales_stage == "ready_to_buy"
-    left_phone = contains_phone_number(query)
+    left_phone = contains_phone_number(query, own_contacts)
     if not ready_to_buy and not left_phone and not promises_handoff(answer, lang):
         return None
     if plan is not None and plan.handoff_intent is not None:

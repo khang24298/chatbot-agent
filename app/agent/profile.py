@@ -90,7 +90,12 @@ _NEEDS_PERSON_RE = re.compile(
 )
 
 
-def may_hand_off(profile: AgentProfile, query: str, history: Sequence[_HasRole]) -> bool:
+def may_hand_off(
+    profile: AgentProfile,
+    query: str,
+    history: Sequence[_HasRole],
+    own_contacts: Sequence[str] = (),
+) -> bool:
     """Small models pass customers on in the first reply whatever the prompt says, so the tool is
     only offered when it makes sense."""
     if HANDOFF_TOOL not in profile.tools:
@@ -101,7 +106,7 @@ def may_hand_off(profile: AgentProfile, query: str, history: Sequence[_HasRole])
     return (
         replies >= _REPLIES_BEFORE_HANDOFF
         or _NEEDS_PERSON_RE.search(query) is not None
-        or contains_phone_number(query)
+        or contains_phone_number(query, own_contacts)
     )
 
 
@@ -112,9 +117,10 @@ def select_profile_tools(
     *,
     has_hot_data: bool,
     web_search: bool = False,
+    own_contacts: Sequence[str] = (),
 ) -> list[ToolDefinition]:
     offered = set(profile.tools) | {"search_kb"}
-    if not may_hand_off(profile, query, history):
+    if not may_hand_off(profile, query, history, own_contacts):
         offered.discard(HANDOFF_TOOL)
     if not has_hot_data:
         offered.discard(HOT_DATA_TOOL)

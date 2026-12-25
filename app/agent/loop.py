@@ -819,6 +819,7 @@ async def run_support_agent(
         persona: AgentPersonaConfig | None = agent_input.persona or await get_agent_persona(deps.db)
     except Exception:  # noqa: BLE001
         persona = None
+    own_contacts = official_contacts(persona).all()
     web_search_key = (
         await resolve_web_search_key(deps.db, deps.config)
         if profile is None or WEB_SEARCH_TOOL_NAME in profile.tools
@@ -971,6 +972,7 @@ async def run_support_agent(
                     complete=_small_model(deps),
                     model=deps.primary_model,
                     config=deps.config,
+                    own_contacts=own_contacts,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("agent-loop: turn planning failed: %s", exc)
@@ -1233,6 +1235,7 @@ async def run_support_agent(
             history,
             has_hot_data=bool(hot_data.items or hot_data.catalog),
             web_search=web_search,
+            own_contacts=own_contacts,
         )
         system_message = build_profile_system_message(
             profile, web_search=web_search, channel_notes=agent_input.channel_notes
@@ -1283,14 +1286,17 @@ async def run_support_agent(
         )
 
     max_steps = max(1, deps.config.max_agent_steps)
+    channel_version = (
+        channel_notes_version(agent_input.channel_notes) if agent_input.channel_notes else None
+    )
     if profile is not None:
-        cache_key = resolve_cache_key(kb_version, f"{profile.agent_id}-{profile.version}", lang)
+        cache_key = resolve_cache_key(
+            kb_version, f"{profile.agent_id}-{profile.version}", lang, channel_version
+        )
     elif use_persona_prompt and persona is not None:
-        cache_key = resolve_cache_key(kb_version, persona.version, lang)
+        cache_key = resolve_cache_key(kb_version, persona.version, lang, channel_version)
     else:
-        cache_key = resolve_cache_key(kb_version)
-    if agent_input.channel_notes:
-        cache_key += f":c{channel_notes_version(agent_input.channel_notes)}"
+        cache_key = resolve_cache_key(kb_version, channel_version=channel_version)
     usage = empty_usage()
     if planned is not None:
         _add_usage(usage, planned.usage)
@@ -1492,6 +1498,7 @@ async def run_support_agent(
             sales_pro=use_persona_prompt,
             sales_stage=stage,
             plan=plan,
+            own_contacts=own_contacts,
         )
         if missing_intent is not None:
             card, _ = await execute_build_handoff_card(
@@ -1537,7 +1544,7 @@ async def run_support_agent(
                     *tool_evidence,
                 ],
                 user_texts=[query, *[m.content for m in history if m.role == "user"]],
-                allowed_contacts=official_contacts(persona).all(),
+                allowed_contacts=own_contacts,
                 handoff_card_created=handoff_card is not None,
             ),
             mode=deps.config.verifier_mode,
@@ -1604,6 +1611,7 @@ async def run_support_agent(
                 existing_state=existing_lead_state,
                 now=ts_for_mem,
                 policy_state=plan.next_state if plan is not None else None,
+                own_contacts=own_contacts,
             )
 
         lead_memory_hook = _update_lead_memory
@@ -1640,7 +1648,7 @@ async def run_support_agent(
                         timestamp=now_fn().astimezone(UTC).isoformat().replace("+00:00", "Z"),
                     ),
                     http_client=deps.http_client,
-                    force=contains_phone_number(query),
+                    force=contains_phone_number(query, own_contacts),
                 )
             )
 

@@ -114,7 +114,8 @@ class TestFailuresOnTheWebsite:
 
         monkeypatch.setattr(public, "run_support_agent", crash)
         monkeypatch.setattr(public, "run_support_agent_stream", crash)
-        request = h.client.post(path, headers=await _token(h), json={"message": QUESTION})
+        auth = await _token(h)
+        request = h.client.post(path, headers=auth, json={"message": QUESTION})
         if "stream" in path:
             assert "event: error" in (await request).text
             while tasks := h.app.state.runtime._bg_tasks:
@@ -126,3 +127,10 @@ class TestFailuresOnTheWebsite:
         assert conversation["lastUserMessage"] == QUESTION
         [alert] = h.alerts
         assert "0912345678" in alert
+
+        # The next question still gives the model strict turns.
+        monkeypatch.undo()
+        await h.client.post("/api/chat", headers=auth, json={"message": "Alo?"})
+        roles = [m.role for m in h.llm.requests[-1].messages if m.role != "system"]
+        assert QUESTION in h.llm.prompt()
+        assert all(a != b for a, b in zip(roles, roles[1:], strict=False))

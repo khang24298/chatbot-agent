@@ -62,6 +62,7 @@ from app.conversations.turns import (
     keep_unanswered,
     notify_lead_for_turn,
     record_agent_turn,
+    to_chat_history,
 )
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import send_channel_quota_alert
@@ -137,7 +138,6 @@ _NOTICES: dict[SupportLang, _Notices] = {
 PHOTO_NOTE = "[Khách gửi kèm ảnh]"
 UNSEEN_PHOTO_NOTE = "[Khách gửi kèm ảnh, bot không mở được ảnh]"
 UNREADABLE_NOTE = "[Khách gửi nội dung bot không đọc được]"
-_UNANSWERED_NOTE = "(Tin nhắn trên chưa được trả lời.)"
 
 MAX_CONCURRENT_CHATS = 5
 # As much as the conversation log keeps.
@@ -189,6 +189,10 @@ class _Turn:
     @property
     def message(self) -> InboundMessage:
         return self.item.message
+
+    @property
+    def own_contacts(self) -> list[str]:
+        return official_contacts(self.bot.persona).all()
 
     @property
     def notices(self) -> _Notices:
@@ -443,7 +447,10 @@ class ChannelWorker:
         rt, message, connection = self.rt, turn.message, turn.connection
         if rt.now_dt() < _parse_iso(connection.paused_until):
             await self._keep_unanswered(
-                turn.item, connection, "Kênh hết hạn mức tin nhắn, bot chưa trả lời khách."
+                turn.item,
+                connection,
+                "Kênh hết hạn mức tin nhắn, bot chưa trả lời khách.",
+                own_contacts=turn.own_contacts,
             )
             return
 
@@ -512,6 +519,7 @@ class ChannelWorker:
                 assistant_message_id=str(uuid.uuid4()),
                 user_text=logged,
                 image_count=len(images),
+                own_contacts=turn.own_contacts,
             )
         else:
             # An answer the customer never saw must not show up in the log or in later context.
@@ -535,6 +543,7 @@ class ChannelWorker:
             origin=turn.origin,
             user_text=logged,
             base_url=connection.public_url or "",
+            own_contacts=turn.own_contacts,
         )
 
     async def _exceeded_limit(self, turn: _Turn) -> str | None:
@@ -569,6 +578,7 @@ class ChannelWorker:
             turn.connection,
             "Khách nhắn quá giới hạn, bot không trả lời tin này.",
             flag=False,
+            own_contacts=turn.own_contacts,
         )
 
     async def _load_images(self, turn: _Turn) -> list[ImageAttachment]:
@@ -589,16 +599,7 @@ class ChannelWorker:
             since=self.rt.now_dt() - HISTORY_WINDOW,
             agent_id=turn.connection.agent_id,
         )
-        # Unanswered messages leave customer turns in a row, but some models want strict turns.
-        history: list[ChatHistoryMessage] = []
-        for row in rows:
-            if history and history[-1].role == row.role:
-                history[-1].content += f"\n{row.content}"
-            else:
-                history.append(ChatHistoryMessage(role=row.role, content=row.content))
-        if history and history[-1].role == "user":
-            history.append(ChatHistoryMessage(role="assistant", content=_UNANSWERED_NOTE))
-        return history
+        return to_chat_history(rows)
 
     async def _send_notice(self, turn: _Turn, text: str, logged: str) -> None:
         """A fixed reply to something the agent cannot read."""
@@ -624,7 +625,10 @@ class ChannelWorker:
         """The agent failed too often: a short reply is better than silence."""
         await self._send(turn, build_fallback_answer(turn.message.lang, turn.bot.persona))
         await self._keep_unanswered(
-            turn.item, turn.connection, "Bot gặp lỗi, chưa trả lời được tin này."
+            turn.item,
+            turn.connection,
+            "Bot gặp lỗi, chưa trả lời được tin này.",
+            own_contacts=turn.own_contacts,
         )
 
     # -- Sending ---------------------------------------------------------------------------
@@ -723,7 +727,13 @@ class ChannelWorker:
         )
 
     async def _keep_unanswered(
-        self, item: InboxItem, connection: Connection, reason: str, *, flag: bool = True
+        self,
+        item: InboxItem,
+        connection: Connection,
+        reason: str,
+        *,
+        flag: bool = True,
+        own_contacts: Sequence[str] = (),
     ) -> None:
         await keep_unanswered(
             self.rt,
@@ -735,6 +745,7 @@ class ChannelWorker:
             reason=reason,
             base_url=connection.public_url or "",
             flag=flag,
+            own_contacts=own_contacts,
         )
 
     async def _keep_interrupted(self, item: InboxItem) -> None:

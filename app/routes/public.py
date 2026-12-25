@@ -15,9 +15,9 @@ from fastapi import APIRouter, BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
+from app.agent.contacts import official_contacts
 from app.agent.loop import (
     MAX_HISTORY_MESSAGES,
-    ChatHistoryMessage,
     SupportAgentInput,
     SupportAgentResult,
     run_support_agent,
@@ -35,7 +35,12 @@ from app.conversations.store import (
     purge_caches_on_negative_feedback,
     record_message_feedback,
 )
-from app.conversations.turns import keep_unanswered, notify_lead_for_turn, record_agent_turn
+from app.conversations.turns import (
+    keep_unanswered,
+    notify_lead_for_turn,
+    record_agent_turn,
+    to_chat_history,
+)
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import (
     FlaggedConversationAlert,
@@ -307,15 +312,15 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
     lang: SupportLang = parsed.lang or session.lang
     website, bot = await _website_bot(rt, session.sid)
     origin = ConversationOrigin(agent_id=website.agent_id)
-    history = [
-        ChatHistoryMessage(role=m.role, content=m.content)
-        for m in await get_recent_history(
+    own_contacts = official_contacts(bot.persona).all()
+    history = to_chat_history(
+        await get_recent_history(
             rt.db,
             session.sid,
             PROFILE_HISTORY_MESSAGES if bot.profile else MAX_HISTORY_MESSAGES,
             agent_id=website.agent_id,
         )
-    ]
+    )
 
     budget = await check_daily_token_budget(
         db=rt.db,
@@ -348,6 +353,7 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
             origin=origin,
             user_text=message_text,
             base_url=admin_base_url,
+            own_contacts=own_contacts,
         )
 
     user_msg_id = str(uuid.uuid4())
@@ -364,6 +370,7 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
             assistant_message_id=assistant_msg_id,
             user_text=message_text,
             image_count=len(images) if images else 0,
+            own_contacts=own_contacts,
         )
 
     async def _keep_unanswered() -> None:
@@ -376,6 +383,7 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
             user_text=message_text or "[Khách gửi kèm ảnh]",
             reason="Bot gặp lỗi, chưa trả lời được tin này.",
             base_url=admin_base_url,
+            own_contacts=own_contacts,
         )
 
     def _build_chat_payload(result: SupportAgentResult) -> dict[str, Any]:

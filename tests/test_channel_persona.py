@@ -9,7 +9,9 @@ from typing import Any
 
 import pytest
 
+from app.agent.contacts import OfficialContacts
 from app.agent.loop import SupportAgentInput, build_fallback_answer, run_support_agent
+from app.llm.factory import resolve_cache_key
 from app.llm.types import ToolCall
 from app.persona.channel_override import read_override
 from app.storage.db import DEFAULT_MIGRATIONS_DIR, Database
@@ -122,6 +124,15 @@ class TestAnswers:
         await _website(h)
         assert len(h.llm.requests) == asked + 1
 
+    async def test_the_provider_cache_key_stays_short(self, h: Harness) -> None:
+        agent = await h.admin("POST", "agents", {"name": "A", "instructions": "B"}, 201)
+        await h.connect("Pigeon B", ring="R-2", agentId=agent["agent"]["id"])
+        await _set(h, h.connection_id, userPronoun="bạn")
+        await h.say("m1", QUESTION)
+        keys = {resolve_cache_key("a" * 12, f"agent-{'b' * 21}", "vi", c) for c in ("1", "2")}
+        assert len(keys) == 2
+        assert max(len(k) for k in (*keys, h.llm.requests[-1].cache_key or "")) <= 64
+
     async def test_a_bad_rating_removes_the_saved_answer(self, h: Harness) -> None:
         await _set(h, "website", userPronoun="bạn")
         auth = await _token(h)
@@ -185,6 +196,29 @@ class TestFixedTexts:
         await h.say("m1", "Gọi lại cho mình số 0912345678, mình cần gặp người thật")
         reply = h.pigeon.sent[-1][1]
         assert "https://t.me/shop_a" in reply and "qua Zalo" not in reply
+
+    async def test_its_own_number_is_not_taken_for_the_customers(self, h: Harness) -> None:
+        await _set(h, h.connection_id, zaloPhone=OWN_ZALO, supportEmail="cskh@shop.vn")
+        await h.say("m1", "Cho hỏi 0911 222 333 với cskh@shop.vn có phải của shop không?")
+        assert h.alerts == []
+        [conversation] = await h.conversations(connection=h.connection_id)
+        assert "contactHint" not in str(conversation["leadState"])
+        await h.say("m2", "Số mình là 0912345678")
+        [alert] = h.alerts
+        assert "0912345678" in alert
+
+    @pytest.mark.parametrize(
+        ("zalo", "telegram"),
+        [
+            ("0911 222 333", "@shop_a"),
+            ("+84 911 222 333", "https://t.me/shop_a"),
+            ("0911.222.333", "t.me/shop_a"),
+        ],
+    )
+    def test_links_work_however_the_contact_is_written(self, zalo: str, telegram: str) -> None:
+        contacts = OfficialContacts(zalo, telegram, "a@shop.vn")
+        assert contacts.url("zalo") == f"https://zalo.me/{OWN_ZALO}"
+        assert contacts.url("telegram") == "https://t.me/shop_a"
 
     async def test_the_checker_knows_the_contact_of_the_channel(self, db: Database) -> None:
         h = Harness(db, config={"VERIFIER_MODE": "enforce"})

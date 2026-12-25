@@ -1127,6 +1127,13 @@ function mount(): void {
                 }
                 liveMsg.text += payload.text;
                 renderMessages();
+              } else if (currentEvent === "error") {
+                // Final: the server kept the message for a person, sending it again would double it.
+                receivedDone = true;
+                const reason =
+                  typeof payload.message === "string" ? payload.message : COPY[lang].errorGeneric;
+                liveMsg.text = receivedDelta ? `${liveMsg.text}\n\n${reason}` : reason;
+                liveMsg.handoff = defaultHandoffCard(lang, text || COPY[lang].imgOnlyLabel);
               } else if (currentEvent === "done") {
                 receivedDone = true;
                 applyJsonPayload(payload as Parameters<typeof applyJsonPayload>[0], liveMsg);

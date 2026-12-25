@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 import httpx
@@ -32,14 +33,24 @@ class LLMClientBundle:
     escalation_model: str
 
 
+# Longer keys may be refused by OpenAI.
+MAX_CACHE_KEY_CHARS = 64
+
+
 def resolve_cache_key(
     kb_version: str,
     persona_version: str | None = None,
     lang: SupportLang | None = None,
+    channel_version: str | None = None,
 ) -> str:
-    if not persona_version and not lang:
-        return f"local-mcp-support:{kb_version}"
-    return f"local-mcp-support:{kb_version}:{persona_version or 'default'}:{lang or 'multi'}"
+    key = f"local-mcp-support:{kb_version}"
+    if persona_version or lang:
+        key += f":{persona_version or 'default'}:{lang or 'multi'}"
+    if channel_version:
+        key += f":c{channel_version}"
+    if len(key) > MAX_CACHE_KEY_CHARS:
+        key = f"local-mcp-support:{hashlib.sha256(key.encode()).hexdigest()[:32]}"
+    return key
 
 
 def resolve_models(

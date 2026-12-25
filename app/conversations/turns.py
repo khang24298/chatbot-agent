@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from urllib.parse import quote
 
 from app.agent.handoff_guard import contains_phone_number
-from app.agent.loop import SupportAgentResult
+from app.agent.loop import ChatHistoryMessage, SupportAgentResult
 from app.conversations.lead_memory import update_lead_state_for_turn
 from app.conversations.store import (
     ConversationOrigin,
+    StoredMessage,
     flag_conversation,
     iso_utc,
     record_conversation_turn,
@@ -23,6 +25,22 @@ from app.routes import AppRuntime
 logger = logging.getLogger(__name__)
 
 
+_UNANSWERED_NOTE = "(Tin nhắn trên chưa được trả lời.)"
+
+
+def to_chat_history(rows: Sequence[StoredMessage]) -> list[ChatHistoryMessage]:
+    """Unanswered messages leave customer turns in a row, but some models want strict turns."""
+    history: list[ChatHistoryMessage] = []
+    for row in rows:
+        if history and history[-1].role == row.role:
+            history[-1].content += f"\n{row.content}"
+        else:
+            history.append(ChatHistoryMessage(role=row.role, content=row.content))
+    if history and history[-1].role == "user":
+        history.append(ChatHistoryMessage(role="assistant", content=_UNANSWERED_NOTE))
+    return history
+
+
 async def record_agent_turn(
     rt: AppRuntime,
     result: SupportAgentResult,
@@ -33,8 +51,12 @@ async def record_agent_turn(
     assistant_message_id: str,
     user_text: str,
     image_count: int,
+    own_contacts: Sequence[str] = (),
 ) -> None:
-    """Log the turn and update what the default bot remembers of the customer. Never raises."""
+    """Log the turn and update what the default bot remembers of the customer. Never raises.
+
+    `own_contacts`, here and below: the shop's, which are not the customer's when they quote them.
+    """
     sales_stage = result.decision.sales_stage if result.decision is not None else None
     await record_conversation_turn(
         rt.db,
@@ -84,6 +106,7 @@ async def record_agent_turn(
             sales_stage=sales_stage,
             now=rt.now_dt(),
             policy_state=result.turn_plan.next_state if result.turn_plan else None,
+            own_contacts=own_contacts,
         )
     except Exception as exc:  # noqa: BLE001
         # Must cost neither the customer the reply nor the owner the lead alert.
@@ -132,6 +155,7 @@ async def notify_lead_for_turn(
     origin: ConversationOrigin,
     user_text: str,
     base_url: str,
+    own_contacts: Sequence[str] = (),
 ) -> None:
     """Tell the owner when the bot passed a customer on. Never raises."""
     card = result.handoff_card
@@ -146,7 +170,7 @@ async def notify_lead_for_turn(
         summary=card.summary,
         user_text=user_text,
         base_url=base_url,
-        force=contains_phone_number(user_text),
+        force=contains_phone_number(user_text, own_contacts),
     )
 
 
@@ -158,12 +182,13 @@ async def notify_unanswered_phone(
     user_text: str,
     reason: str,
     base_url: str,
+    own_contacts: Sequence[str] = (),
 ) -> None:
     """A customer left a phone number in a message the bot did not answer.
 
     At most one alert an hour per chat: a customer over the limit may write a lot. Never raises.
     """
-    if not contains_phone_number(user_text):
+    if not contains_phone_number(user_text, own_contacts):
         return
     await _send_lead_alert(
         rt,
@@ -189,6 +214,7 @@ async def keep_unanswered(
     reason: str,
     base_url: str,
     flag: bool = True,
+    own_contacts: Sequence[str] = (),
 ) -> None:
     """Keep a message the customer got no answer to, and report a phone number in it."""
     await record_unanswered_message(
@@ -208,4 +234,5 @@ async def keep_unanswered(
         user_text=user_text,
         reason=reason,
         base_url=base_url,
+        own_contacts=own_contacts,
     )

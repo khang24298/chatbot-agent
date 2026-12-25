@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -49,9 +50,11 @@ class OfficialContacts:
 
     def url(self, channel: ContactChannel) -> str:
         if channel == "zalo":
-            return f"https://zalo.me/{self.zalo}"
+            digits = re.sub(r"\D", "", self.zalo)
+            return f"https://zalo.me/{re.sub(r'^84(?=[0-9]{9}$)', '0', digits)}"
         if channel == "telegram":
-            return f"https://t.me/{self.telegram.lstrip('@')}"
+            handle = re.sub(r"^(?:https?://)?(?:t|telegram)\.me/", "", self.telegram.strip())
+            return f"https://t.me/{handle.lstrip('@')}"
         return f"mailto:{self.email}"
 
     def both(self, lang: SupportLang) -> str:

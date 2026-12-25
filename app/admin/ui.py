@@ -713,7 +713,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <div id="voiceForm" class="inset" style="display:none">
         <strong id="voiceTitle"></strong>
         <div class="muted" style="margin:4px 0 10px">Ô để trống thì kênh dùng đúng như bot. Chỉ điền chỗ kênh này cần khác. Tài liệu, giá và quy tắc luôn theo bot.</div>
-        <div id="voiceFields" class="grid grid-2"></div>
+        <div id="voiceFields" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"></div>
         <div class="row" style="margin-top:12px">
           <button class="btn sm primary" id="saveVoiceBtn" data-perm="persona:write">Lưu giọng điệu</button>
           <button class="btn sm" id="clearVoiceBtn" data-perm="persona:write">Bỏ hết, dùng như bot</button>
@@ -2487,14 +2487,14 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     { name: "userPronoun", label: "Gọi khách là", max: 32 },
     { name: "warmthLevel", label: "Độ thân mật", choices: WARMTH, number: true },
     { name: "useEmoji", label: "Emoji", choices: EMOJI },
-    { name: "maxParagraphLines", label: "Số dòng tối đa mỗi đoạn (1-10)", number: true },
-    { name: "primaryContact", label: "Ưu tiên mời khách liên hệ qua", choices: CONTACT, none: "Zalo cho khách Việt, Telegram cho khách nước ngoài" },
+    { name: "maxParagraphLines", label: "Số dòng tối đa mỗi đoạn", number: true },
+    { name: "primaryContact", label: "Mời khách liên hệ qua", choices: CONTACT, none: "Zalo cho khách Việt, Telegram cho khách nước ngoài" },
     { name: "zaloPhone", label: "Số Zalo", max: 40 },
     { name: "telegramHandle", label: "Telegram", max: 64 },
     { name: "supportEmail", label: "Email hỗ trợ", max: 120 },
     { name: "hotline", label: "Hotline", max: 40, none: "Chưa có" },
     { name: "closingStyle", label: "Cách chốt", max: 600, rows: 3 },
-    { name: "extraBannedPhrases", label: "Cụm từ cấm thêm (mỗi dòng một cụm)", rows: 3, lines: true, none: "Chỉ dùng danh sách cấm của bot" },
+    { name: "extraBannedPhrases", label: "Cụm từ cấm thêm", rows: 3, lines: true, none: "Mỗi dòng một cụm. Danh sách cấm của bot vẫn áp dụng." },
     { name: "notes", label: "Ghi chú cách viết cho kênh này", max: 1000, rows: 3, none: "Ví dụ: trả lời thật ngắn, tối đa 3 câu." },
   ];
   let voiceChannel = null;
@@ -2511,7 +2511,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     const badge = box.querySelector(".badge");
     badge.textContent = own ? "Riêng" : "Theo bot";
     badge.className = "badge " + (own ? "ok" : "muted");
-    box.querySelector("[data-voice-reset]").style.visibility = own && can("persona:write") ? "visible" : "hidden";
+    box.querySelector("[data-voice-reset]").style.display = own && can("persona:write") ? "" : "none";
   }
 
   async function openVoiceForm(channel) {
@@ -2529,11 +2529,11 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       const attrs = ' id="voice-' + f.name + '" data-voice-field="' + f.name + '"' + locked;
       const limit = f.max ? ' maxlength="' + f.max + '"' : "";
       const input = f.choices
-        ? "<select" + attrs + ">" + options([["", "Theo bot: " + inherited], ...f.choices], value) + "</select>"
+        ? "<select" + attrs + ">" + options([["", chosen ? "Theo bot: " + inherited : inherited], ...f.choices], value) + "</select>"
         : f.rows
           ? "<textarea" + attrs + limit + ' rows="' + f.rows + '" placeholder="' + esc(inherited) + '">' + esc(value) + "</textarea>"
           : "<input" + attrs + limit + (f.number ? ' type="number" min="1" max="10"' : "") + ' autocomplete="off" placeholder="' + esc(inherited) + '" value="' + esc(value) + '" />';
-      return '<div data-voice-box><div class="row between" style="margin-bottom:4px"><span class="row" style="gap:6px"><label for="voice-' + f.name + '" style="font-size:12px;font-weight:600">' + esc(f.label) +
+      return '<div data-voice-box><div class="row between" style="margin-bottom:4px;min-height:30px"><span class="row" style="gap:6px"><label for="voice-' + f.name + '" style="font-size:12px;font-weight:600">' + esc(f.label) +
         '</label><span class="badge"></span></span><button type="button" class="btn sm" data-voice-reset="' + f.name + '">Về mặc định</button></div><label class="field">' + input + "</label></div>";
     }).join("");
     $("voiceFields").querySelectorAll("[data-voice-field]").forEach((el) => {
