@@ -9,18 +9,23 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-# Product owner confirmed 2026-12-22: Local MCP always pauses for user approval before
-# the AI edits/deletes files or runs terminal commands.
+# Checked in the Local MCP code (src/tools/registry.rs) on 2026-12-25: Local MCP only attaches risk
+# labels to its tools. The AI app decides whether to ask the user before an action runs.
+# The VI rule is also a persona guardrail, so it must stay within 500 characters.
 FILE_APPROVAL_RULE_VI = (
-    "Local MCP luôn dừng lại chờ khách bấm duyệt trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal. "
-    "Khi khách lo mất file, nói thẳng là có hỏi duyệt, nhắc khách đọc kỹ trước khi bấm, chỉ cho phép thư mục "
-    "cần dùng và sao lưu file quan trọng. Không hứa an toàn tuyệt đối, cũng không dùng cách nói “để an toàn tuyệt đối”."
+    "Việc hỏi duyệt trước khi sửa, xóa file hoặc chạy lệnh terminal do ứng dụng AI quyết định, tùy cài đặt của "
+    "ứng dụng; Local MCP không có bước hỏi duyệt riêng. Xóa file và chạy lệnh thường được hỏi, còn tạo và sửa file "
+    "thường chạy luôn. Khi khách lo mất file, nói thẳng như vậy, nhắc khách chỉ cho phép thư mục cần dùng, sao lưu "
+    "file quan trọng và tắt chạy lệnh nếu không cần. Không nói Local MCP luôn hỏi duyệt. Không hứa hay dùng cách nói "
+    "“an toàn tuyệt đối”."
 )
 
 FILE_APPROVAL_RULE_EN = (
-    "Local MCP always pauses for the user's approval before the AI edits or deletes a file or runs a terminal command. "
-    "When a user worries about losing files, say so directly, then advise reading each request before approving, "
-    "limiting Allowed Roots, and keeping backups. NEVER promise absolute safety or use the phrase “absolutely safe”."
+    "The AI app, not Local MCP, decides whether to ask for approval before editing or deleting a file or running a "
+    "terminal command, depending on its settings; Local MCP has no approval step of its own. Deletes and commands "
+    "usually prompt, while creating and editing files usually runs without asking. When a user worries about losing "
+    "files, say so directly, then advise limiting Allowed Roots, keeping backups, and turning off the shell if they "
+    "don't need it. NEVER say Local MCP always asks. NEVER promise absolute safety or use the phrase “absolutely safe”."
 )
 
 # The owner has not confirmed VAT invoices, contracts/quotes, or SLA either way, so the bot must
@@ -88,7 +93,7 @@ def build_vietnamese_product_facts(contacts: ProductFactContacts) -> str:
 - Chạy trên Windows, macOS, Linux (bản dựng sẵn cần glibc >= 2.38, ví dụ Ubuntu 24.04) và WSL. Chụp màn hình trên macOS cần quyền Screen Recording.
 - Nối được: Gemini (Web và App), ChatGPT (Developer Mode), Claude (Web, Desktop, Mobile), Perplexity, Cursor, VS Code Copilot, Windsurf, Antigravity. Dán MCP URL một lần, tự đồng bộ sang điện thoại cùng tài khoản. Máy tính phải đang bật và có mạng.
 - Mất mạng tạm thời: license Pro vẫn dùng offline tối đa 72 giờ.
-- An toàn file: Local MCP luôn dừng lại chờ khách bấm duyệt trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal. Mặc định Allowed Roots là thư mục Home; trình cài đặt chọn sẵn chặn .ssh, .aws và dữ liệu trình duyệt. Từ v1.2.5, Local MCP kiểm tra cả lệnh terminal theo Allowed Roots/deny/file bí mật, nhưng vì kiểm tra theo cú pháp lệnh không thể chặn mọi kiểu lách/mã hóa lệnh phức tạp, nên nếu bật shell thì vẫn có rủi ro lệnh shell đã được duyệt đọc được file bí mật. Muốn an toàn hơn: đọc kỹ trước khi bấm duyệt, chỉ cho phép một thư mục riêng, sao lưu trước, tắt shell.
+- An toàn file: ứng dụng AI quyết định có hỏi duyệt trước khi sửa, xóa file hoặc chạy lệnh terminal hay không, tùy cài đặt của ứng dụng; Local MCP không có bước hỏi duyệt riêng. Xóa file và chạy lệnh được gắn nhãn rủi ro nên thường được hỏi, còn tạo và sửa file thường chạy luôn. Mặc định Allowed Roots là thư mục Home; trình cài đặt chọn sẵn chặn .ssh, .aws và dữ liệu trình duyệt. Từ v1.2.5, Local MCP kiểm tra cả lệnh terminal theo Allowed Roots/deny/file bí mật, nhưng vì kiểm tra theo cú pháp lệnh không thể chặn mọi kiểu lách/mã hóa lệnh phức tạp, nên nếu bật shell thì vẫn có rủi ro lệnh shell đọc được file bí mật. Muốn an toàn hơn: chỉ cho phép một thư mục riêng, sao lưu trước, tắt shell nếu không cần.
 - Tài khoản AI: dùng chuẩn Model Context Protocol mà các hãng hỗ trợ trong phần Cài đặt (Gemini: Connected Apps); không xin mật khẩu, cookie hay OAuth token. Không hứa 100% không bị khóa.
 - Phiên bản đã xác nhận gần nhất: v{release.version} ({release.published_at}). Nếu get_latest_release không lấy được bản mới thì nói số này kèm ngày, không kể lỗi hệ thống cho khách.
 {COMMERCIAL_TERMS_VI}

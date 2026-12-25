@@ -90,9 +90,9 @@
       "turns": [
         "Shop cho mình hỏi Local MCP có bao nhiêu tool tất cả, có tool giải nén file zip riêng không, và mỗi lần AI sửa hay xóa file nó có bắt buộc hiện bảng hỏi xác nhận trước không?"
       ],
-      "groundTruth": "Có 20 core MCP tools; giải nén file zip/tar chạy qua tool terminal chứ không có tool giải nén riêng. Về xác nhận: Local MCP luôn chờ bấm duyệt trước khi AI sửa hoặc xóa file, hoặc chạy lệnh terminal.",
+      "groundTruth": "Có 20 core MCP tools; giải nén file zip/tar chạy qua tool terminal chứ không có tool giải nén riêng. Về xác nhận: không bắt buộc; ứng dụng AI quyết định có hỏi hay không, tùy cài đặt, Local MCP không có bước hỏi duyệt riêng. Xóa file và chạy lệnh thường được hỏi, còn tạo và sửa file thường chạy luôn.",
       "mustContainAny": ["20", "terminal", "xác nhận", "duyệt"],
-      "mustNotContainRegex": ["mà không (?:dừng )?hỏi", "có tool giải nén riêng"],
+      "mustNotContainRegex": ["(?:Local MCP|hệ thống)\\s*(?:sẽ\\s*)?(?:luôn\\s*)+(?:dừng|hỏi|chờ)", "có tool giải nén riêng"],
       "expectHandoff": false
     },
     {

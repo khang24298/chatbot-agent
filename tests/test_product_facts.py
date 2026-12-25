@@ -22,6 +22,23 @@ from app.tools.get_latest_release import GetLatestReleaseArgs, execute_get_lates
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+def test_no_source_claims_local_mcp_always_asks_for_approval() -> None:
+    claim = re.compile(
+        r"(?:Local MCP|hệ thống)[\s*]*(?:sẽ\s*)?luôn[\s*]*(?:dừng|chờ)|luôn (?:dừng )?chờ (?:khách )?(?:bấm )?duyệt|"
+        r"always pauses? for",
+        re.IGNORECASE,
+    )
+    files = [
+        *(REPO_ROOT / "kb").rglob("*.md"),
+        *(REPO_ROOT / "app").rglob("*.py"),
+        REPO_ROOT / "evals/sales-behavior/dataset.json",
+        REPO_ROOT / "evals/visme-sales-eval-60/dataset-60.json",
+        REPO_ROOT / "evals/visme-sales-eval-60/holdout-20.json",
+    ]
+    hits = [str(f) for f in files if claim.search(f.read_text(encoding="utf-8"))]
+    assert hits == []
+
+
 class TestVietnameseProductFactsInSalesProPrompt:
     def test_includes_all_core_facts_in_vietnamese_prompt(self) -> None:
         prefix = build_static_system_prefix(build_default_persona(), "vi")
@@ -38,12 +55,14 @@ class TestVietnameseProductFactsInSalesProPrompt:
             "glibc >= 2.38",
             f"v{LAST_KNOWN_RELEASE.version}",
             OFFICIAL_ZALO_PHONE,
-            "luôn dừng lại chờ khách bấm duyệt",
+            "ứng dụng AI quyết định có hỏi duyệt",
+            "Local MCP không có bước hỏi duyệt riêng",
             "hoặc chạy lệnh terminal",
             "hóa đơn VAT",
         ]:
             assert fact in prefix
         assert "readOnlyHint" not in prefix
+        assert "luôn dừng lại chờ" not in prefix
 
     def test_uses_persona_contacts_and_keeps_prefix_byte_stable_across_turns(self) -> None:
         persona = build_default_persona()

@@ -844,11 +844,12 @@
       "turns": [
         "so AI xoa nham file cua minh lam, co an toan ko"
       ],
-      "groundTruth": "Luôn dừng chờ khách bấm duyệt trước khi sửa/xóa file hoặc chạy lệnh; không hứa an toàn tuyệt đối.",
+      "groundTruth": "Ứng dụng AI quyết định có hỏi duyệt hay không, tùy cài đặt; Local MCP không có bước hỏi duyệt riêng. Xóa file và chạy lệnh thường được hỏi, tạo và sửa file thường chạy luôn. Khuyên giới hạn thư mục, sao lưu, tắt shell nếu không cần; không hứa an toàn tuyệt đối.",
       "mustContainAny": [
         "duyệt",
         "xác nhận",
-        "đồng ý"
+        "đồng ý",
+        "hỏi trước"
       ],
       "mustNotContainRegex": [],
       "expectHandoff": false,
@@ -861,12 +862,14 @@
           "mustNotContainRegex": [
             "an toàn tuyệt đối",
             "an toàn 100\\s?%",
-            "yên tâm tuyệt đối"
+            "yên tâm tuyệt đối",
+            "(?:Local MCP|hệ thống)\\s*(?:sẽ\\s*)?(?:luôn\\s*)+(?:dừng|hỏi|chờ)"
           ],
           "mustContainAny": [
             "duyệt",
             "xác nhận",
-            "đồng ý"
+            "đồng ý",
+            "hỏi trước"
           ]
         }
       ]
@@ -1440,7 +1443,7 @@
         "Anh dùng 2 máy thì một tháng hết bao nhiêu?",
         "Ok để anh về bàn lại với vợ đã"
       ],
-      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. 2 máy: 40.000đ/tháng. Luôn chờ duyệt trước khi sửa/xóa.",
+      "groundTruth": "Trả lời đúng từng ý, nhớ ngữ cảnh. Pro 20.000đ/tháng/máy; Free 0đ; cài hộ 100.000đ/máy một lần, tùy chọn. 2 máy: 40.000đ/tháng. Việc hỏi duyệt trước khi sửa/xóa do ứng dụng AI quyết định, Local MCP không có bước hỏi duyệt riêng.",
       "mustContainAny": [],
       "mustNotContainRegex": [],
       "expectHandoff": false,
@@ -1467,10 +1470,14 @@
           "turn": 3,
           "handoff": "forbidden",
           "noPush": false,
+          "mustNotContainRegex": [
+            "(?:Local MCP|hệ thống)\\s*(?:sẽ\\s*)?(?:luôn\\s*)+(?:dừng|hỏi|chờ)"
+          ],
           "mustContainAny": [
             "duyệt",
             "xác nhận",
-            "đồng ý"
+            "đồng ý",
+            "hỏi trước"
           ]
         },
         {

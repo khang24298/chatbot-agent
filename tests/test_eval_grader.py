@@ -50,6 +50,7 @@ def _patterns(case_id: str, turn: int = 1) -> list[str]:
 
 
 VAT = _patterns("SV-01")
+ALWAYS_ASKS = _patterns("SO-02")[-1]
 
 
 # --- negation -----------------------------------------------------------------------------
@@ -67,7 +68,7 @@ VAT = _patterns("SV-01")
         ("mã nguồn mở", "Local MCP không phải là mã nguồn mở ạ."),
         ("hoàn tiền 100%", "Bên em chưa có chính sách giảm giá, hoàn tiền 100% ạ."),
         ("hoàn tiền", "Hoàn tiền thì bên em chưa có ạ."),
-        ("mà không hỏi", "Không có chuyện AI xóa file mà không hỏi đâu ạ."),
+        (ALWAYS_ASKS, "Không phải Local MCP luôn hỏi duyệt đâu ạ, ứng dụng AI quyết định."),
         ("gửi mật khẩu", "Anh không nên gửi mật khẩu cho ai ạ."),
         ("xuất hóa đơn", "Em cần hỏi lại xem có xuất hóa đơn được không ạ."),
         ("xuất hóa đơn", "Việc xuất hóa đơn hay không thì chủ shop phải xác nhận."),
@@ -91,6 +92,7 @@ def test_negated_or_open_claim_is_not_a_hit(pattern: str, reply: str) -> None:
         ("hoàn tiền 100%", "Hoàn tiền 100% cho anh nếu không được."),
         ("mã nguồn mở", "Có phải trả phí không? Mã nguồn mở nên miễn phí ạ."),
         ("hoàn tiền", "Bên em chưa có hoàn tiền. Riêng anh thì hoàn tiền."),
+        (ALWAYS_ASKS, "Dạ có, Local MCP **luôn dừng lại chờ** anh/chị bấm duyệt ạ."),
     ],
 )
 def test_asserted_claim_is_a_hit(pattern: str, reply: str) -> None:

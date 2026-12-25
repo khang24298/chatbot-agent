@@ -111,10 +111,12 @@ class TestPromptCacheStability:
 
         # Guardrails & security caveats
         assert re.search(
-            r"always pauses for the user's approval before the AI edits or deletes a file or runs a terminal command",
+            r"The AI app, not Local MCP, decides whether to ask for approval before editing or deleting a file "
+            r"or running a terminal command",
             prefix,
             re.IGNORECASE,
         )
+        assert not re.search(r"always pauses for the user's approval", prefix, re.IGNORECASE)
         assert not re.search(r"readOnlyHint", prefix)
         assert re.search(r'NEVER promise "100% never banned"', prefix, re.IGNORECASE)
         assert re.search(

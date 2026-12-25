@@ -66,7 +66,7 @@ async def test_survives_persona_failure_and_unsafe_versions(
     await fake_kv.put(EXACT_CACHE_KV_NAMESPACE, KV_KB_VERSION_KEY, "v 1/é")
     assert (
         await resolve_answer_cache_version(fake_kv, db)
-        == f"v_1__:punknown:r3:a{public_visitor().cache_scope}"
+        == f"v_1__:punknown:r4:a{public_visitor().cache_scope}"
     )
 
 

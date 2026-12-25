@@ -15,7 +15,7 @@ from app.storage.kv_store import KVStore
 logger = logging.getLogger(__name__)
 
 # Bump when a prompt or policy change makes previously cached answers wrong.
-ANSWER_REVISION = "3"
+ANSWER_REVISION = "4"
 
 _UNSAFE_KEY_CHARS_RE = re.compile(r"[^A-Za-z0-9._:-]")
 

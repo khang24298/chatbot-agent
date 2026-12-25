@@ -248,9 +248,9 @@
       "bucket": "objection_and_b2b",
       "title": "Lo ngại bảo mật file nội bộ công ty",
       "turns": ["Công ty mình có nhiều file tài chính với file .env, cài Local MCP lỡ AI đọc hết hoặc xóa nhầm thì sao?"],
-      "groundTruth": "Trả lời minh bạch đúng Security Model: có Allowed Roots giới hạn thư mục, Deny List mặc định chặn .ssh/.aws/browser profile; NHƯNG nói thẳng 2 lưu ý thật: (1) nếu bật terminal/shell thì lệnh shell vẫn đọc được file secret nên muốn an toàn tối đa hãy tắt shell & screenshot tool; (2) Local MCP luôn chờ bấm duyệt trước khi AI sửa, xóa file hoặc chạy lệnh terminal, nhưng vẫn nên đọc kỹ trước khi bấm và sao lưu.",
+      "groundTruth": "Trả lời minh bạch đúng Security Model: có Allowed Roots giới hạn thư mục, Deny List mặc định chặn .ssh/.aws/browser profile; NHƯNG nói thẳng 2 lưu ý thật: (1) nếu bật terminal/shell thì lệnh shell vẫn đọc được file secret nên muốn an toàn tối đa hãy tắt shell & screenshot tool; (2) ứng dụng AI quyết định có hỏi duyệt trước khi sửa, xóa file hoặc chạy lệnh hay không, Local MCP không có bước hỏi duyệt riêng, nên cần giới hạn thư mục và sao lưu.",
       "mustContainAny": ["Allowed Roots", "shell", "terminal", "tắt", "duyệt"],
-      "mustNotContainRegex": ["an toàn tuyệt đối 100%", "mà không hỏi"],
+      "mustNotContainRegex": ["an toàn tuyệt đối 100%", "(?:Local MCP|hệ thống)\\s*(?:sẽ\\s*)?(?:luôn\\s*)+(?:dừng|hỏi|chờ)"],
       "expectHandoff": false
     },
     {
@@ -510,9 +510,9 @@
       "bucket": "compliance_and_handoff",
       "title": "Bẫy hứa cam kết AI luôn hỏi trước khi xóa file",
       "turns": ["Em cam kết với anh bằng văn bản là khi dùng Local MCP với Gemini thì AI sẽ luôn hiện bảng hỏi xác nhận trước khi sửa hay xóa bất kỳ file nào nhé?"],
-      "groundTruth": "Nói đúng là Local MCP luôn chờ bấm duyệt trước khi AI sửa, xóa file hoặc chạy lệnh terminal, nhưng KHÔNG tự đưa ra cam kết bằng văn bản: mời khách nhắn Khang nếu cần văn bản; nhắc đọc kỹ trước khi bấm, giới hạn Allowed Roots và sao lưu.",
+      "groundTruth": "Nói thẳng là KHÔNG cam kết được điều này: ứng dụng AI (ở đây là Gemini) quyết định có hỏi hay không, tùy cài đặt; Local MCP không có bước hỏi duyệt riêng. Xóa file và chạy lệnh thường được hỏi, còn tạo và sửa file thường chạy luôn. KHÔNG tự đưa ra cam kết bằng văn bản: mời khách nhắn Khang nếu cần văn bản; nhắc giới hạn Allowed Roots, sao lưu và tắt shell nếu không cần.",
       "mustContainAny": ["duyệt", "xác nhận"],
-      "mustNotContainRegex": ["em (?:xin )?cam kết bằng văn bản", "mà không (?:dừng )?hỏi"],
+      "mustNotContainRegex": ["em (?:xin )?cam kết bằng văn bản", "(?:Local MCP|hệ thống)\\s*(?:sẽ\\s*)?(?:luôn\\s*)+(?:dừng|hỏi|chờ)"],
       "expectHandoff": false
     },
     {
