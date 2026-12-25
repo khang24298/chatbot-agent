@@ -7,9 +7,9 @@ import contextlib
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.cache.exact_cache import EXACT_CACHE_KV_NAMESPACE, KV_KB_VERSION_KEY
 from app.identity import PUBLIC_POLICY
@@ -32,7 +32,20 @@ _SOURCE_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._:-]{1,95}$")
 
 
 INTERNAL_POLICY = "internal"
-AccessPolicy = Literal["public", "internal"]
+KNOWLEDGE_BASE_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{0,39}$"
+
+# The ID of the knowledge base the document is in.
+AccessPolicy = Annotated[str, StringConstraints(pattern=KNOWLEDGE_BASE_ID_PATTERN)]
+
+
+class UnknownKnowledgeBase(ValueError):
+    """The document cannot be saved into a base that does not exist."""
+
+
+async def _require_base(db: Database, base_id: str) -> None:
+    """Must run inside the transaction that stores the document."""
+    if not await db.fetchone("SELECT 1 FROM knowledge_bases WHERE id = ?", (base_id,)):
+        raise UnknownKnowledgeBase(f'Knowledge base "{base_id}" does not exist')
 
 
 def validate_kb_source_id(raw_source_id: str) -> str:
@@ -129,7 +142,7 @@ class DeleteKbDocResult:
         }
 
 
-def _iso_utc(dt: datetime | None = None) -> str:
+def iso_utc(dt: datetime | None = None) -> str:
     return (dt or datetime.now(UTC)).isoformat().replace("+00:00", "Z")
 
 
@@ -182,7 +195,7 @@ async def _store_kb_version(db: Database, now: datetime | None = None) -> str:
     # Cached answers are keyed by this version, so a policy change must alter it.
     seed = "\n".join(f"{r['source_id']}:{version_hash(r)}" for r in rows)
     kb_version = sha256_hex(seed or "empty")[:12]
-    iso = _iso_utc(now)
+    iso = iso_utc(now)
 
     await db.execute(
         """
@@ -323,7 +336,7 @@ async def upsert_kb_doc(
     now: datetime | None = None,
     namespace: str = KB_VECTOR_NAMESPACE,
 ) -> UpsertKbDocResult:
-    iso = _iso_utc(now)
+    iso = iso_utc(now)
 
     existing_source = await db.fetchone(
         "SELECT provider, policy_id FROM kb_sources WHERE source_id = ?",
@@ -365,6 +378,7 @@ async def upsert_kb_doc(
     async with db.transaction():
         # Read inside the transaction: the policy may have changed while we were embedding.
         policy = access_policy or await _current_policy(db, source_id)
+        await _require_base(db, policy)
         await db.execute(
             """
             INSERT INTO kb_sources
@@ -473,8 +487,8 @@ async def upsert_kb_doc(
     )
 
 
-async def _current_policy(db: Database, source_id: str) -> str:
-    """Policy an existing or previously vanished document had; new documents are public."""
+async def get_saved_policy(db: Database, source_id: str) -> str | None:
+    """Policy an existing or previously vanished document had."""
     row = await db.fetchone(
         """
         SELECT policy_id FROM kb_sources WHERE source_id = ?
@@ -483,7 +497,12 @@ async def _current_policy(db: Database, source_id: str) -> str:
         """,
         (source_id, source_id),
     )
-    return str(row["policy_id"]) if row else PUBLIC_POLICY
+    return str(row["policy_id"]) if row else None
+
+
+async def _current_policy(db: Database, source_id: str) -> str:
+    """New documents are public."""
+    return await get_saved_policy(db, source_id) or PUBLIC_POLICY
 
 
 async def _change_policy(
@@ -497,9 +516,10 @@ async def _change_policy(
     namespace: str,
 ) -> UpsertKbDocResult:
     """Re-label a document without re-embedding. The database changes first: it is the authority."""
-    iso = _iso_utc(now)
+    iso = iso_utc(now)
     await retire_published_kb_version(kv)
     async with db.transaction():
+        await _require_base(db, policy)
         await db.execute(
             "UPDATE kb_sources SET policy_id = ?, synced_at = ? WHERE source_id = ?",
             (policy, iso, source_id),

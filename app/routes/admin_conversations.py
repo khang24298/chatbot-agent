@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.conversations.store import (
     AdminPatchConversationRequest,
     get_conversation_detail_for_admin,
+    list_conversation_connections,
     list_conversations_for_admin,
     patch_conversation_for_admin,
 )
@@ -22,6 +23,8 @@ router = APIRouter()
 async def api_admin_list_conversations(
     request: Request,
     status: str = "all",
+    connection: str | None = None,
+    q: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> JSONResponse:
@@ -34,6 +37,8 @@ async def api_admin_list_conversations(
     listing = await list_conversations_for_admin(
         rt.db,
         status=filter_val,
+        connection_id=connection,
+        search=q,
         limit=limit,
         offset=offset,
     )
@@ -43,6 +48,7 @@ async def api_admin_list_conversations(
             "total": listing["total"],
             "flaggedCount": listing["flaggedCount"],
             "emailNotification": get_email_notification_status(rt.config),
+            "connections": await list_conversation_connections(rt.db),
             "conversations": listing["conversations"],
         }
     )

@@ -1,4 +1,8 @@
-"""Hide keys that customers paste into chat (parity with src/security/redact.ts)."""
+"""Hide keys customers paste into chats (parity with src/security/redact.ts).
+
+Logs, .env files and MCP links end up in support chats. Their keys must not reach the
+conversation log, the AI provider or the owner's alerts.
+"""
 
 from __future__ import annotations
 
@@ -6,12 +10,14 @@ import re
 
 REDACTED = "[đã ẩn]"
 
-# `\w` stays ASCII so that Vietnamese words are never taken for a key.
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
-    # https://host/?key=... (older links: /mcp?key=...)
+    # https://host/mcp?key=...
     re.compile(r"([?&]key=)[^\s&#\"'<>\[\]]+", re.IGNORECASE),
     # MCP_LICENSE_KEY=..., MCP_TUNNEL_TOKEN: "..."
-    re.compile(r"(\bMCP_[A-Z_]*(?:KEY|TOKEN)\s*[=:]\s*[\"']?)[^\s\"'<>\[\]]{8,}", re.IGNORECASE),
+    re.compile(
+        r"(\bMCP_[A-Z_]*(?:KEY|TOKEN)\s*[=:]\s*[\"']?)[^\s\"'<>\[\]]{8,}",
+        re.IGNORECASE | re.ASCII,
+    ),
     re.compile(r"(\bBearer\s+)[\w.~+/=-]{12,}", re.IGNORECASE | re.ASCII),
     # Keys sent without a name: license keys and Cloudflare tunnel tokens.
     re.compile(r"()\blmcp_[\w-]{8,}", re.IGNORECASE | re.ASCII),
@@ -26,5 +32,5 @@ _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
 def redact_secrets(text: str) -> str:
     """Hide the keys but keep the words around them, so the message still makes sense."""
     for pattern in _SECRET_PATTERNS:
-        text = pattern.sub(rf"\g<1>{REDACTED}", text)
+        text = pattern.sub(lambda m: f"{m.group(1)}{REDACTED}", text)
     return text

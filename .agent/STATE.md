@@ -10,6 +10,7 @@
 - **D-02:** Python 3.12 (`uv`) + FastAPI + Uvicorn + SQLite (WAL + FTS5 + NumPy vector store + TTL KV) + APScheduler; 1-container default via Docker Compose, optional Redis profile.
 - **D-03:** 100% test parity: mirror all Vitest files from `local-mcp-support-agent/test/` into `tests/test_*.py` and verify live Docker container.
 - **D-04:** Pre-bake local ONNX embedding (`fastembed`, default `intfloat/multilingual-e5-small`) into Docker image for $0 offline embeddings; keep `openai-compatible` & `gemini` as optional overrides.
+- **D-06:** A channel is one file in `app/channels/adapters/`. The agent loop, worker and admin page never name a channel.
 - **D-05:** Copy prebuilt `dist/widget.js` into `static/widget.js` (zero Node.js in Docker image).
 
 ## Progress
@@ -28,7 +29,9 @@
 
 - [x] **Voice + access control (2026-12-23, uncommitted):** per-turn voice cues and reply clean-up (`app/agent/voice.py`); `Principal` is required by `hybrid_search`; documents are `public`/`internal` (migration `0006`); admin keys with roles `owner`/`editor`/`agent`/`auditor` and an audit log (`app/identity/admin.py`, `authorize_admin`). SSO, groups and an internal chat channel are not built. Not yet run against a real model.
 
-- [x] **Codex, reasoning, web search, decision advice (2026-12-25, uncommitted):** ported from the CF edition: `openai-codex` provider with ChatGPT Device Code sign-in (`app/llm/openai_codex*.py`, `app/routes/admin_codex.py`), effort per route (`app/llm/reasoning.py`), Tavily `web_search` (`app/tools/web_search.py`), tone/depth/search advice from Jev (`app/decision/advice.py`). Clef needs Workers AI and is not ported. Isolation: `app/resilience.py` breakers, `app/llm/effort_fallback.py`, DNS checks off the event loop (`routing_store.py`). Not yet run against real OpenAI, Tavily or Jev.
+- [x] **Codex, reasoning, web search, decision advice (2026-12-25):** ported from the CF edition: `openai-codex` provider with ChatGPT Device Code sign-in (`app/llm/openai_codex*.py`, `app/routes/admin_codex.py`), effort per route (`app/llm/reasoning.py`), Tavily `web_search` (`app/tools/web_search.py`), tone/depth/search advice from Jev (`app/decision/advice.py`). Clef needs Workers AI and is not ported. Isolation: `app/resilience.py` breakers, `app/llm/effort_fallback.py`, DNS checks off the event loop (`routing_store.py`). Custom agents get `web_search` as an optional tool. Not yet run against real OpenAI, Tavily or Jev.
+
+- [x] **Channels + custom agents (2026-12-24):** ported the Zalo Bot channel and support mode of `af33c9f`/`12adf0f` as adapters (`app/channels/`), custom agents (`app/custom_agents/`, `SupportAgentInput.profile`) and knowledge bases (= document policies, migration `0007`), with the "Bots & Channels" tab. Developer guide: `docs/CHANNELS.md`. Tried with a real model (NVIDIA, text only); not yet with a real Zalo bot. Not ported: v1.2.6 product facts (`626b9d7`).
 
 ## Blockers
 - None.

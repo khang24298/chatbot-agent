@@ -1,6 +1,6 @@
 # Local MCP Support Agent — Docker Self-Hosted Edition
 
-Standalone, zero-Cloudflare Python 3.12 + FastAPI + Docker edition of **Local MCP Support Agent** with 100% API, Shadow-DOM Widget, 4-tab Admin Console, and test parity.
+Standalone, zero-Cloudflare Python 3.12 + FastAPI + Docker edition of **Local MCP Support Agent** with 100% API, Shadow-DOM Widget, Admin Console, and test parity.
 
 ## Highlights
 
@@ -9,6 +9,7 @@ Standalone, zero-Cloudflare Python 3.12 + FastAPI + Docker edition of **Local MC
 - **Zero Node.js in Runtime Image:** Serves the prebuilt `static/widget.js` directly from FastAPI.
 - **Pluggable LLM & Tiered Fallback Router:** OpenAI-compatible (Chat Completions & Responses API), OpenAI, and Gemini with modality-aware cooldowns (`text` vs `vision`), `fast`/`closer`/`any` tier routing, transient retry, static-prefix prompt caching, and AES-256-GCM Secret Vault.
 - **Sales-Quality Suite (`cost-saver` vs `sales-pro`):** Defaults to `cost-saver` for backward compatibility; toggle `sales-pro` in `/admin` for Persona Studio, Decision Router (`heuristic` / `typesafe-jev`), Golden Q&A ("Dạy Bot"), async Lead Memory, Handoff Guard + Owner Lead Alerts, accent-insensitive Vietnamese FTS5 RAG, and SSE streaming (`POST /api/chat?stream=1`).
+- **Chat Channels & Custom Agents:** Connect Zalo Bot (or any channel, by adding one adapter file) in `/admin` -> **Bots & Channels**, and give each channel its own agent with its own knowledge bases. All chats appear in Conversations with a channel filter and customer names. See [docs/CHANNELS.md](docs/CHANNELS.md).
 - **Live Knowledge Base & Hot-Data v2:** Admin Console Markdown CRUD, Google Drive delta sync, live URL/CSV/XLSX/JSON hot-data sources, and HMAC-signed webhooks.
 
 ## 3-Step Quickstart
@@ -40,7 +41,7 @@ See `.env.example` for all environment variables and [docs/SELF-HOST-GUIDE-VI.md
 - **Web search:** Set `TAVILY_API_KEY` (or store it in Secret Vault) to give the bot a `web_search` tool, at most 2 searches per message. Answers that used it are not cached.
 - **Notifications (Resend / SMTP):** Set `ADMIN_NOTIFY_EMAIL` plus either `RESEND_API_KEY` or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_USE_TLS`.
 - **Google Drive Live KB Sync:** Set `GDRIVE_FOLDER_ID` plus Service Account (`GDRIVE_SERVICE_ACCOUNT_EMAIL`, `GDRIVE_PRIVATE_KEY_PEM`) or `GDRIVE_API_KEY`.
-- **Admin roles & internal documents:** `ADMIN_API_KEY` is the recovery `owner`; create named `owner`/`editor`/`agent`/`auditor` keys in `/admin` -> Access. Documents marked `internal` are never read by the public widget (there is no internal chat channel yet).
+- **Admin roles & internal documents:** `ADMIN_API_KEY` is the recovery `owner`; create named `owner`/`editor`/`agent`/`auditor` keys in `/admin` -> Access. Documents are kept in knowledge bases: the website reads `public`, custom agents read the bases you give them, and nothing reads `internal`. Files in `kb/<name>/` go to the base `<name>`.
 - **Hot-Data v2 & Webhooks:** Manage live CSV/XLSX/JSON/Google Sheet sources in `/admin` -> Knowledge Base -> Hot-Data, and authenticate push updates with `HOT_DATA_WEBHOOK_SECRET`.
 - **Multi-Replica Scale (Optional Redis):** Set `KV_BACKEND=redis` and `REDIS_URL=redis://redis:6379/0` in `.env`, then run:
   ```bash
@@ -97,6 +98,8 @@ If every route fails there is no model left to answer, so configure at least two
    curl -X POST http://127.0.0.1:8000/api/admin/kb/reindex \
      -H "Authorization: Bearer $ADMIN_API_KEY"
    ```
+
+Migration `0007` (channels, agents, knowledge bases) also runs on boot; existing conversations are kept as channel `website`.
 
 ## Backup & Restore SQLite
 

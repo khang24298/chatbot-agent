@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -15,6 +16,7 @@ from app.cache.answer_version import resolve_answer_cache_version
 from app.cache.exact_cache import delete_exact_cache
 from app.cache.semantic_cache import purge_semantic_cache_by_query
 from app.llm.types import SupportLang
+from app.rag.vietnamese import fold_vietnamese
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
 from app.storage.vector_store import VectorStore
@@ -24,8 +26,15 @@ logger = logging.getLogger(__name__)
 ConversationStatus = Literal["open", "flagged", "resolved"]
 MessageRating = Literal["up", "down"]
 
+MAX_CUSTOMER_NAME_CHARS = 100
 
-def _iso_utc(dt: datetime) -> str:
+# A chat outside the website keeps one row for good, so a new message reopens it.
+_REOPENED_STATUS = (
+    "CASE WHEN conversations.status = 'resolved' THEN 'open' ELSE conversations.status END"
+)
+
+
+def iso_utc(dt: datetime) -> str:
     # Fixed width: without it "00Z" sorts after "00.001000Z" and text ordering breaks.
     return dt.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
@@ -92,6 +101,33 @@ class CachePurgeResult:
     semantic_deleted_ids: list[str]
 
 
+@dataclass(frozen=True, slots=True)
+class ConversationOrigin:
+    """Where a conversation takes place and who answers it. The default is the website widget."""
+
+    # Adapter type, kept with the conversation after its connection is deleted.
+    channel: str = "website"
+    connection_id: str = "website"
+    # As the channel reports it; the website knows no names.
+    customer_name: str | None = None
+    # None is the default bot.
+    agent_id: str | None = None
+
+    def columns(self) -> tuple[str, str, str | None, str | None, str | None]:
+        name = " ".join((self.customer_name or "").split())[:MAX_CUSTOMER_NAME_CHARS] or None
+        folded = fold_vietnamese(name) if name else None
+        return self.channel, self.connection_id, name, folded, self.agent_id
+
+
+WEBSITE_ORIGIN = ConversationOrigin()
+
+_ORIGIN_COLUMNS = "channel, connection_id, customer_name, customer_search, agent_id"
+# A message without a name keeps the one we know.
+_ORIGIN_UPDATE = """customer_name = COALESCE(excluded.customer_name, conversations.customer_name),
+                     customer_search = COALESCE(excluded.customer_search, conversations.customer_search),
+                     agent_id = excluded.agent_id"""
+
+
 @dataclass(slots=True)
 class StoredMessage:
     role: Literal["user", "assistant"]
@@ -102,6 +138,8 @@ async def get_recent_history(
     db: Database,
     session_id: str,
     limit: int,
+    *,
+    since: datetime | None = None,
 ) -> list[StoredMessage]:
     """Last `limit` non-empty messages of a session, oldest first; empty if the DB fails."""
     if not session_id or limit <= 0:
@@ -112,12 +150,13 @@ async def get_recent_history(
             """SELECT role, content, image_count
                FROM conversation_messages
                WHERE session_id = ?
+                 AND created_at >= ?
                  AND role IN ('user', 'assistant')
                  AND (TRIM(content, ' ' || char(9, 10, 13)) != ''
                       OR (role = 'user' AND image_count > 0))
                ORDER BY rowid DESC
                LIMIT ?""",
-            (session_id, limit),
+            (session_id, iso_utc(since) if since else "", limit),
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("conversations: failed to load history: %s", exc)
@@ -156,11 +195,12 @@ async def record_conversation_turn(
     est_cost_usd: float | None = None,
     sales_stage: str | None = None,
     lead_state_json: str | None = None,
+    origin: ConversationOrigin = WEBSITE_ORIGIN,
     now: datetime | None = None,
 ) -> None:
     current = now if now is not None else datetime.now(UTC)
-    user_iso = _iso_utc(current)
-    assistant_iso = _iso_utc(current + timedelta(milliseconds=1))
+    user_iso = iso_utc(current)
+    assistant_iso = iso_utc(current + timedelta(milliseconds=1))
     preview = user_content.strip()[:300] or (
         _image_placeholder(image_count) if image_count > 0 else ""
     )
@@ -168,10 +208,11 @@ async def record_conversation_turn(
     try:
         async with db.transaction():
             await db.execute(
-                """INSERT INTO conversations
+                f"""INSERT INTO conversations
                      (session_id, lang, status, flagged, message_count, last_user_message,
-                      last_model, last_provider, created_at, updated_at, sales_stage, lead_state_json)
-                   VALUES (?, ?, 'open', 0, 2, ?, ?, ?, ?, ?, ?, ?)
+                      last_model, last_provider, created_at, updated_at, sales_stage, lead_state_json,
+                      {_ORIGIN_COLUMNS})
+                   VALUES (?, ?, 'open', 0, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(session_id) DO UPDATE SET
                      lang = excluded.lang,
                      message_count = message_count + 2,
@@ -180,7 +221,9 @@ async def record_conversation_turn(
                      last_provider = COALESCE(excluded.last_provider, conversations.last_provider),
                      sales_stage = COALESCE(excluded.sales_stage, conversations.sales_stage),
                      lead_state_json = COALESCE(excluded.lead_state_json, conversations.lead_state_json),
-                     updated_at = excluded.updated_at""",
+                     updated_at = excluded.updated_at,
+                     status = {_REOPENED_STATUS},
+                     {_ORIGIN_UPDATE}""",
                 (
                     session_id,
                     lang,
@@ -191,6 +234,7 @@ async def record_conversation_turn(
                     assistant_iso,
                     sales_stage,
                     lead_state_json,
+                    *origin.columns(),
                 ),
             )
 
@@ -234,6 +278,56 @@ async def record_conversation_turn(
         logger.warning("conversations: failed to record turn: %s", exc)
 
 
+async def record_unanswered_message(
+    db: Database,
+    *,
+    session_id: str,
+    message_id: str | None = None,
+    lang: SupportLang,
+    content: str,
+    origin: ConversationOrigin = WEBSITE_ORIGIN,
+    flag_reason: str | None = None,
+    now: datetime,
+) -> None:
+    """Log a customer message that got no answer. Never raises."""
+    iso = iso_utc(now)
+    try:
+        async with db.transaction():
+            await db.execute(
+                f"""INSERT INTO conversations
+                     (session_id, lang, status, flagged, message_count, last_user_message,
+                      created_at, updated_at, {_ORIGIN_COLUMNS})
+                   VALUES (?, ?, 'open', 0, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(session_id) DO UPDATE SET
+                     message_count = message_count + 1,
+                     last_user_message = excluded.last_user_message,
+                     updated_at = excluded.updated_at,
+                     status = {_REOPENED_STATUS},
+                     {_ORIGIN_UPDATE}""",
+                (session_id, lang, content.strip()[:300], iso, iso, *origin.columns()),
+            )
+            await db.execute(
+                """INSERT OR IGNORE INTO conversation_messages (id, session_id, role, content, created_at)
+                   VALUES (?, ?, 'user', ?, ?)""",
+                (message_id or str(uuid.uuid4()), session_id, content[:4000], iso),
+            )
+            if flag_reason:
+                await flag_conversation(db, session_id=session_id, reason=flag_reason, now=now)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("conversations: failed to record unanswered message: %s", exc)
+
+
+async def flag_conversation(db: Database, *, session_id: str, reason: str, now: datetime) -> None:
+    """Put a conversation at the top of the admin list with a reason."""
+    await db.execute(
+        """UPDATE conversations
+           SET flagged = 1, status = 'flagged', flag_reason = ?, updated_at = ?
+           WHERE session_id = ?""",
+        (reason, iso_utc(now), session_id),
+        commit=True,
+    )
+
+
 async def record_message_feedback(
     db: Database,
     *,
@@ -256,7 +350,7 @@ async def record_message_feedback(
         if msg["session_id"] != session_id:
             return FeedbackOutcome(ok=False, forbidden=True)
 
-        iso = _iso_utc(now if now is not None else datetime.now(UTC))
+        iso = iso_utc(now if now is not None else datetime.now(UTC))
         was_already_down = msg.get("rating") == "down"
 
         await db.execute(
@@ -333,7 +427,7 @@ async def mark_conversation_notified(
     now: datetime | None = None,
 ) -> None:
     try:
-        iso = _iso_utc(now if now is not None else datetime.now(UTC))
+        iso = iso_utc(now if now is not None else datetime.now(UTC))
         await db.execute(
             "UPDATE conversations SET notified_at = ? WHERE session_id = ?",
             (iso, session_id),
@@ -406,6 +500,11 @@ def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
             lead_state = None
     return {
         "sessionId": row["session_id"],
+        "channel": row["channel"],
+        "connectionId": row["connection_id"],
+        "customerName": row["customer_name"],
+        "agentId": row["agent_id"],
+        "agentName": row["agent_name"],
         "lang": row["lang"],
         "status": status,
         "flagged": bool(row.get("flagged")),
@@ -424,38 +523,56 @@ def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_CONVERSATION_SELECT = """
+    SELECT c.session_id, c.channel, c.connection_id, c.customer_name, c.agent_id,
+           a.name AS agent_name, c.lang, c.status, c.flagged, c.flag_reason, c.last_rating,
+           c.message_count, c.last_user_message, c.last_model, c.last_provider, c.sales_stage,
+           c.lead_state_json, c.admin_notes, c.notified_at, c.created_at, c.updated_at
+    FROM conversations c
+    LEFT JOIN agents a ON a.id = c.agent_id
+"""
+
+_STATUS_CONDITIONS = {
+    "flagged": "(c.flagged = 1 OR c.status = 'flagged')",
+    "open": "c.status = 'open'",
+    "resolved": "c.status = 'resolved'",
+}
+
+
 async def list_conversations_for_admin(
     db: Database,
     *,
     status: str = "all",
+    connection_id: str | None = None,
+    search: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
+    """`search` matches the customer's name without accents, or the start of the session ID."""
     clamped_limit = min(100, max(1, limit))
     clamped_offset = max(0, offset)
 
-    if status == "flagged":
-        where = "WHERE flagged = 1 OR status = 'flagged'"
-    elif status == "open":
-        where = "WHERE status = 'open'"
-    elif status == "resolved":
-        where = "WHERE status = 'resolved'"
-    else:
-        where = ""
+    conditions: list[str] = []
+    params: list[Any] = []
+    if status in _STATUS_CONDITIONS:
+        conditions.append(_STATUS_CONDITIONS[status])
+    if connection_id:
+        conditions.append("c.connection_id = ?")
+        params.append(connection_id)
+    if search and search.strip():
+        conditions.append("(instr(c.customer_search, ?) > 0 OR instr(c.session_id, ?) = 1)")
+        params += [fold_vietnamese(search), search.strip()]
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
-    count_row = await db.fetchone(f"SELECT COUNT(*) AS count FROM conversations {where}")
+    count_row = await db.fetchone(f"SELECT COUNT(*) AS count FROM conversations c {where}", params)
     flagged_row = await db.fetchone(
-        "SELECT COUNT(*) AS count FROM conversations WHERE flagged = 1 OR status = 'flagged'"
+        f"SELECT COUNT(*) AS count FROM conversations c WHERE {_STATUS_CONDITIONS['flagged']}"
     )
     rows = await db.fetchall(
-        f"""SELECT session_id, lang, status, flagged, flag_reason, last_rating, message_count,
-                   last_user_message, last_model, last_provider, sales_stage, lead_state_json,
-                   admin_notes, notified_at, created_at, updated_at
-            FROM conversations
-            {where}
-            ORDER BY flagged DESC, updated_at DESC
+        f"""{_CONVERSATION_SELECT} {where}
+            ORDER BY c.flagged DESC, c.updated_at DESC
             LIMIT ? OFFSET ?""",
-        (clamped_limit, clamped_offset),
+        (*params, clamped_limit, clamped_offset),
     )
 
     return {
@@ -465,16 +582,35 @@ async def list_conversations_for_admin(
     }
 
 
+async def list_conversation_connections(db: Database) -> list[dict[str, Any]]:
+    """Choices for the channel filter: every connection, also deleted ones that have chats."""
+    rows = await db.fetchall(
+        """SELECT ids.id, k.name, COALESCE(k.adapter, n.channel) AS channel,
+                  COALESCE(n.total, 0) AS total
+           FROM (SELECT id FROM channel_connections
+                 UNION SELECT connection_id FROM conversations) ids
+           LEFT JOIN channel_connections k ON k.id = ids.id
+           LEFT JOIN (SELECT connection_id, MAX(channel) AS channel, COUNT(*) AS total
+                      FROM conversations GROUP BY connection_id) n ON n.connection_id = ids.id
+           ORDER BY ids.id = 'website' DESC, k.name IS NULL, k.name, ids.id"""
+    )
+    return [
+        {
+            "id": r["id"],
+            "name": r["name"] or f"{r['id']} (đã xóa)",
+            "channel": r["channel"],
+            "total": r["total"],
+        }
+        for r in rows
+    ]
+
+
 async def get_conversation_detail_for_admin(
     db: Database,
     session_id: str,
 ) -> dict[str, Any] | None:
     conv_row = await db.fetchone(
-        """SELECT session_id, lang, status, flagged, flag_reason, last_rating, message_count,
-                  last_user_message, last_model, last_provider, sales_stage, lead_state_json,
-                  admin_notes, notified_at, created_at, updated_at
-           FROM conversations
-           WHERE session_id = ?""",
+        f"{_CONVERSATION_SELECT} WHERE c.session_id = ?",
         (session_id,),
     )
     if conv_row is None:
@@ -571,7 +707,7 @@ async def patch_conversation_for_admin(
         next_notes = (
             patch.admin_notes if patch.admin_notes is not None else existing.get("admin_notes")
         )
-        iso = _iso_utc(now if now is not None else datetime.now(UTC))
+        iso = iso_utc(now if now is not None else datetime.now(UTC))
 
         await db.execute(
             """UPDATE conversations

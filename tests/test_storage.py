@@ -112,6 +112,7 @@ class TestDatabaseMigrationsAndFTS5:
                 "0004_docker_kv_and_vectors.sql",
                 "0005_sales_quality.sql",
                 "0006_access_control.sql",
+                "0007_channels_and_agents.sql",
             ]
 
             # Second run must be a no-op

@@ -15,7 +15,6 @@ from fastapi import APIRouter, BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from app.agent.handoff_guard import contains_phone_number
 from app.agent.loop import (
     MAX_HISTORY_MESSAGES,
     ChatHistoryMessage,
@@ -24,21 +23,21 @@ from app.agent.loop import (
     run_support_agent,
     run_support_agent_stream,
 )
+from app.agent.profile import PROFILE_HISTORY_MESSAGES
 from app.cache.exact_cache import get_active_kb_version
-from app.conversations.lead_memory import update_lead_state_for_turn
 from app.conversations.store import (
+    WEBSITE_ORIGIN,
+    ConversationOrigin,
     get_recent_history,
     mark_conversation_notified,
     purge_caches_on_negative_feedback,
-    record_conversation_turn,
     record_message_feedback,
 )
-from app.identity import public_visitor
+from app.conversations.turns import notify_lead_for_turn, record_agent_turn
+from app.custom_agents.store import get_connection_agent_id, resolve_agent
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import (
     FlaggedConversationAlert,
-    LeadAlert,
-    notify_lead_once,
     send_flagged_conversation_alert,
 )
 from app.routes import get_runtime
@@ -297,9 +296,14 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         )
 
     lang: SupportLang = parsed.lang or session.lang
+    agent_id = await get_connection_agent_id(rt.db, WEBSITE_ORIGIN.connection_id)
+    profile, principal = await resolve_agent(rt.db, agent_id, session_id=session.sid)
+    origin = ConversationOrigin(agent_id=agent_id)
     history = [
         ChatHistoryMessage(role=m.role, content=m.content)
-        for m in await get_recent_history(rt.db, session.sid, MAX_HISTORY_MESSAGES)
+        for m in await get_recent_history(
+            rt.db, session.sid, PROFILE_HISTORY_MESSAGES if profile else MAX_HISTORY_MESSAGES
+        )
     ]
 
     budget = await check_daily_token_budget(
@@ -319,74 +323,35 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         budget_exceeded=budget.exceeded,
         admin_base_url=admin_base_url,
         defer_post_turn=True,
-        principal=public_visitor(session.sid),
+        principal=principal,
+        profile=profile,
     )
 
-    async def _save_lead_memory(result: SupportAgentResult) -> None:
-        try:
-            await update_lead_state_for_turn(
-                rt.db,
-                session_id=session.sid,
-                user_text=message_text,
-                assistant_text=result.answer,
-                sales_stage=result.decision.sales_stage if result.decision is not None else None,
-                now=rt.now_dt(),
-                policy_state=result.turn_plan.next_state if result.turn_plan else None,
-            )
-        except Exception as exc:  # noqa: BLE001
-            # Must cost neither the customer the reply nor the owner the lead alert.
-            logger.warning("chat: failed to update lead memory: %s", exc)
-
     async def _send_lead_alert(result: SupportAgentResult) -> None:
-        if result.handoff_card is None or result.layer == "budget_degraded":
-            return
-        await notify_lead_once(
-            rt.config,
-            rt.kv,
-            LeadAlert(
-                session_id=session.sid,
-                intent=result.handoff_card.intent,
-                title=result.handoff_card.title,
-                summary=result.handoff_card.summary,
-                user_message=message_text,
-                admin_url=f"{admin_base_url}/admin#conversations/{session.sid}",
-                timestamp=rt.now_dt().isoformat().replace("+00:00", "Z"),
-            ),
-            http_client=rt.http_client,
-            force=contains_phone_number(message_text),
+        await notify_lead_for_turn(
+            rt,
+            result,
+            session_id=session.sid,
+            origin=origin,
+            user_text=message_text,
+            base_url=admin_base_url,
         )
 
     user_msg_id = str(uuid.uuid4())
     assistant_msg_id = str(uuid.uuid4())
 
     async def _record_turn(result: SupportAgentResult) -> None:
-        await record_conversation_turn(
-            rt.db,
+        # Saved before the reply is final, so the customer's next turn already sees it.
+        await record_agent_turn(
+            rt,
+            result,
             session_id=session.sid,
-            lang=result.lang,
+            origin=origin,
             user_message_id=user_msg_id,
             assistant_message_id=assistant_msg_id,
-            user_content=message_text,
+            user_text=message_text,
             image_count=len(images) if images else 0,
-            assistant_content=result.answer,
-            layer=result.layer,
-            provider=result.provider_used,
-            model=result.model_used,
-            fallback_used=result.fallback_used,
-            sources=result.sources,
-            tools_used=result.tools_used,
-            decision_json=(
-                json.dumps(result.decision.to_api_dict(), ensure_ascii=False)
-                if result.decision is not None
-                else None
-            ),
-            tier_used=result.tier_used,
-            est_cost_usd=result.est_cost_usd,
-            sales_stage=result.decision.sales_stage if result.decision is not None else None,
-            now=rt.now_dt(),
         )
-        # Saved before the reply is final, so the customer's next turn already sees it.
-        await _save_lead_memory(result)
 
     def _build_chat_payload(result: SupportAgentResult) -> dict[str, Any]:
         return {

@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from app.cache.exact_cache import get_active_kb_version
 from app.rag.gdrive_sync import sync_google_drive_kb
 from app.rag.kb_admin import (
+    UnknownKnowledgeBase,
     UpsertKbDocInput,
     delete_kb_doc,
     get_kb_doc,
@@ -251,6 +252,8 @@ async def api_admin_put_kb_doc(request: Request, source_id: str) -> JSONResponse
             now=rt.now_dt(),
         )
         return JSONResponse({"ok": True, **res.to_api_dict()})
+    except UnknownKnowledgeBase as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
     except Exception as exc:  # noqa: BLE001
         logger.warning("PUT /api/admin/kb/docs failed: %s", exc)
         return JSONResponse({"error": str(exc)}, status_code=500)

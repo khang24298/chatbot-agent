@@ -13,6 +13,7 @@ import pytest_asyncio
 from app.config import AppConfig, parse_config
 from app.decision.router import DECISION_BREAKER
 from app.llm.effort_fallback import clear_rejected_efforts
+from app.llm.secret_vault import clear_vault_cache
 from app.llm.types import RetrievedChunk
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
@@ -149,6 +150,7 @@ def _reset_process_state() -> None:
     DECISION_BREAKER.reset()
     WEB_SEARCH_BREAKER.reset()
     clear_rejected_efforts()
+    clear_vault_cache()
 
 
 @pytest_asyncio.fixture
