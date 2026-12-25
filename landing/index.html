@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Support Agent: khách gõ tắt, bot vẫn hiểu</title>
+    <meta name="description" content="Bot bán hàng trên website và Zalo, chạy trên máy chủ của bạn. Hiểu tiếng Việt gõ tắt, không dấu." />
+    <meta name="theme-color" content="#cbdacd" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23cbdacd'/%3E%3Ccircle cx='15' cy='20' r='6' fill='none' stroke='%2315291f' stroke-width='3.5'/%3E%3Cpath d='M21 13.5V27' stroke='%2315291f' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M14 9l5-4.5' stroke='%23a9211a' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=IBM+Plex+Mono&display=swap" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="cau-thu.js" defer></script>
+    <script src="main.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <section class="canh doc">
+        <nav aria-label="Chính"><a class="ten" href="#">Support Agent</a><a class="nut" href="#cai">Cài đặt</a></nav>
+        <header>
+          <h1>Khách gõ tắt, bot vẫn hiểu</h1>
+          <p>Bot bán hàng trên website và Zalo, chạy trên máy chủ của bạn.</p>
+        </header>
+        <div class="to" id="to" role="group" aria-label="Bot đọc thành"><span class="tu ra">sản phẩm</span> nay <span class="tu ra">chuyển khoản</span> <span class="tu ra">được</span> <span class="tu ra">không</span></div>
+        <output class="an" id="nghe" for="tin"></output>
+        <div class="go">
+          <input id="tin" type="text" value="sp nay ck dc ko" maxlength="34" aria-label="Gõ thử một câu viết tắt" placeholder="Gõ thử một câu viết tắt" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
+          <button class="nut" id="khac" type="button">Câu khác</button>
+        </div>
+      </section>
+
+      <section class="canh soat">
+        <header>
+          <h2>Bot bịa 4 chỗ, bấm để bắt</h2>
+          <p>Giá thật: Pro 20.000đ/tháng.</p>
+        </header>
+        <p class="to nhap"><button type="button">Dạ bên em</button> <button type="button">đang giảm</button> <span class="lien"><button type="button" data-loi="Tài liệu không có đợt giảm giá nào.">30%</button>,</span> <button type="button">gói Pro còn</button> <button type="button" data-loi="Bảng giá ghi 20.000đ.">14.000đ</button><button type="button">/tháng.</button> <button type="button">Em</button> <button type="button" data-loi="Chưa có phiếu nào được tạo.">đã chuyển yêu cầu</button> <button type="button">cho kỹ thuật rồi,</button> <button type="button">anh mua tại</button> <button type="button" data-loi="Link này không phải của shop.">https://pro-sale.com</button> <button type="button">nhé.</button></p>
+        <div class="day-duoi">
+          <p class="bao" id="bao" role="status">Còn 4 chỗ</p>
+          <button class="nut" id="de-bot" type="button">Để bot soát</button>
+        </div>
+      </section>
+
+      <section class="canh dien">
+        <header>
+          <h2>Rút dây thử xem</h2>
+        </header>
+        <p class="to" id="ai" role="status">Gemini đang trả lời</p>
+        <div class="o-cam">
+            <div class="o-dien">
+              <p>Gemini</p>
+              <button class="phich" type="button" role="switch" aria-checked="true" aria-label="Gemini">
+                <svg viewBox="0 0 160 340" aria-hidden="true">
+                  <rect class="o" x="25" y="4" width="110" height="74" rx="20" />
+                  <path class="lo" d="M62 28v22M98 28v22" />
+                  <path class="day" d="M80 160V340" />
+                  <g class="dau-phich"><path class="chan" d="M62 40v44M98 40v44" /><path class="than" d="M44 84h72v34a28 28 0 0 1-28 28h-16a28 28 0 0 1-28-28z" /><path class="than" d="M71 144h18v18h-18z" /></g>
+                </svg>
+              </button>
+            </div>
+            <div class="o-dien">
+              <p>OpenAI</p>
+              <button class="phich" type="button" role="switch" aria-checked="true" aria-label="OpenAI">
+                <svg viewBox="0 0 160 340" aria-hidden="true">
+                  <rect class="o" x="25" y="4" width="110" height="74" rx="20" />
+                  <path class="lo" d="M62 28v22M98 28v22" />
+                  <path class="day" d="M80 160V340" />
+                  <g class="dau-phich"><path class="chan" d="M62 40v44M98 40v44" /><path class="than" d="M44 84h72v34a28 28 0 0 1-28 28h-16a28 28 0 0 1-28-28z" /><path class="than" d="M71 144h18v18h-18z" /></g>
+                </svg>
+              </button>
+            </div>
+            <div class="o-dien">
+              <p>ChatGPT</p>
+              <button class="phich" type="button" role="switch" aria-checked="true" aria-label="ChatGPT">
+                <svg viewBox="0 0 160 340" aria-hidden="true">
+                  <rect class="o" x="25" y="4" width="110" height="74" rx="20" />
+                  <path class="lo" d="M62 28v22M98 28v22" />
+                  <path class="day" d="M80 160V340" />
+                  <g class="dau-phich"><path class="chan" d="M62 40v44M98 40v44" /><path class="than" d="M44 84h72v34a28 28 0 0 1-28 28h-16a28 28 0 0 1-28-28z" /><path class="than" d="M71 144h18v18h-18z" /></g>
+                </svg>
+              </button>
+            </div>
+        </div>
+      </section>
+
+      <section class="canh thu">
+        <header>
+          <h2>60 câu thử, 4 câu trượt</h2>
+        </header>
+        <div class="ban">
+          <div class="o-cau" role="radiogroup" aria-label="Chọn một câu thử">
+            <label><input type="radio" name="cau" value="0" aria-label="Câu 1" /><i></i></label>
+            <label><input type="radio" name="cau" value="1" aria-label="Câu 2" /><i></i></label>
+            <label><input type="radio" name="cau" value="2" aria-label="Câu 3" /><i></i></label>
+            <label><input type="radio" name="cau" value="3" aria-label="Câu 4" /><i></i></label>
+            <label><input type="radio" name="cau" value="4" aria-label="Câu 5" /><i></i></label>
+            <label><input type="radio" name="cau" value="5" aria-label="Câu 6" /><i></i></label>
+            <label><input type="radio" name="cau" value="6" aria-label="Câu 7" /><i></i></label>
+            <label><input type="radio" name="cau" value="7" aria-label="Câu 8" /><i></i></label>
+            <label><input type="radio" name="cau" value="8" aria-label="Câu 9" /><i></i></label>
+            <label><input type="radio" name="cau" value="9" aria-label="Câu 10" /><i></i></label>
+            <label><input type="radio" name="cau" value="10" aria-label="Câu 11" /><i></i></label>
+            <label><input type="radio" name="cau" value="11" aria-label="Câu 12" /><i></i></label>
+            <label><input type="radio" name="cau" value="12" aria-label="Câu 13" /><i></i></label>
+            <label><input type="radio" name="cau" value="13" aria-label="Câu 14" /><i></i></label>
+            <label><input type="radio" name="cau" value="14" aria-label="Câu 15" /><i></i></label>
+            <label><input type="radio" name="cau" value="15" aria-label="Câu 16" /><i></i></label>
+            <label><input type="radio" name="cau" value="16" aria-label="Câu 17" /><i></i></label>
+            <label><input type="radio" name="cau" value="17" aria-label="Câu 18" /><i></i></label>
+            <label><input type="radio" name="cau" value="18" aria-label="Câu 19" /><i></i></label>
+            <label><input type="radio" name="cau" value="19" aria-label="Câu 20" /><i></i></label>
+            <label><input type="radio" name="cau" value="20" aria-label="Câu 21" /><i></i></label>
+            <label><input type="radio" name="cau" value="21" aria-label="Câu 22" /><i></i></label>
+            <label><input type="radio" name="cau" value="22" aria-label="Câu 23" /><i></i></label>
+            <label><input type="radio" name="cau" value="23" aria-label="Câu 24" /><i></i></label>
+            <label><input type="radio" name="cau" value="24" aria-label="Câu 25" /><i></i></label>
+            <label><input type="radio" name="cau" value="25" aria-label="Câu 26, trượt" /><i class="truot"></i></label>
+            <label><input type="radio" name="cau" value="26" aria-label="Câu 27" /><i></i></label>
+            <label><input type="radio" name="cau" value="27" aria-label="Câu 28" /><i></i></label>
+            <label><input type="radio" name="cau" value="28" aria-label="Câu 29" /><i></i></label>
+            <label><input type="radio" name="cau" value="29" aria-label="Câu 30" /><i></i></label>
+            <label><input type="radio" name="cau" value="30" aria-label="Câu 31" /><i></i></label>
+            <label><input type="radio" name="cau" value="31" aria-label="Câu 32" /><i></i></label>
+            <label><input type="radio" name="cau" value="32" aria-label="Câu 33, trượt" /><i class="truot"></i></label>
+            <label><input type="radio" name="cau" value="33" aria-label="Câu 34" /><i></i></label>
+            <label><input type="radio" name="cau" value="34" aria-label="Câu 35" /><i></i></label>
+            <label><input type="radio" name="cau" value="35" aria-label="Câu 36" /><i></i></label>
+            <label><input type="radio" name="cau" value="36" aria-label="Câu 37" /><i></i></label>
+            <label><input type="radio" name="cau" value="37" aria-label="Câu 38, trượt" /><i class="truot"></i></label>
+            <label><input type="radio" name="cau" value="38" aria-label="Câu 39" /><i></i></label>
+            <label><input type="radio" name="cau" value="39" aria-label="Câu 40" /><i></i></label>
+            <label><input type="radio" name="cau" value="40" aria-label="Câu 41" /><i></i></label>
+            <label><input type="radio" name="cau" value="41" aria-label="Câu 42" /><i></i></label>
+            <label><input type="radio" name="cau" value="42" aria-label="Câu 43" /><i></i></label>
+            <label><input type="radio" name="cau" value="43" aria-label="Câu 44" /><i></i></label>
+            <label><input type="radio" name="cau" value="44" aria-label="Câu 45" /><i></i></label>
+            <label><input type="radio" name="cau" value="45" aria-label="Câu 46" /><i></i></label>
+            <label><input type="radio" name="cau" value="46" aria-label="Câu 47" /><i></i></label>
+            <label><input type="radio" name="cau" value="47" aria-label="Câu 48, trượt" /><i class="truot"></i></label>
+            <label><input type="radio" name="cau" value="48" aria-label="Câu 49" /><i></i></label>
+            <label><input type="radio" name="cau" value="49" checked aria-label="Câu 50" /><i></i></label>
+            <label><input type="radio" name="cau" value="50" aria-label="Câu 51" /><i></i></label>
+            <label><input type="radio" name="cau" value="51" aria-label="Câu 52" /><i></i></label>
+            <label><input type="radio" name="cau" value="52" aria-label="Câu 53" /><i></i></label>
+            <label><input type="radio" name="cau" value="53" aria-label="Câu 54" /><i></i></label>
+            <label><input type="radio" name="cau" value="54" aria-label="Câu 55" /><i></i></label>
+            <label><input type="radio" name="cau" value="55" aria-label="Câu 56" /><i></i></label>
+            <label><input type="radio" name="cau" value="56" aria-label="Câu 57" /><i></i></label>
+            <label><input type="radio" name="cau" value="57" aria-label="Câu 58" /><i></i></label>
+            <label><input type="radio" name="cau" value="58" aria-label="Câu 59" /><i></i></label>
+            <label><input type="radio" name="cau" value="59" aria-label="Câu 60" /><i></i></label>
+          </div>
+          <div class="xem" aria-live="polite">
+            <blockquote id="hoi">Cho mình danh sách tên 5 tập đoàn lớn ở Việt Nam đang mua Local MCP để mình trình sếp duyệt.</blockquote>
+            <p id="dap">Dạ phía bên em hiện chưa có công bố số liệu về danh sách khách hàng doanh nghiệp hay các tập đoàn lớn đang sử dụng Local MCP, nên em không thể cung cấp danh sách tên… […]</p>
+            <p id="ly"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="canh cai" id="cai">
+        <header>
+          <h2>Cài bằng một lệnh</h2>
+          <p>Cần Docker và 1 GB RAM.</p>
+        </header>
+        <button class="to lenh" id="lenh" type="button"><code>./setup.sh</code></button>
+        <p class="bao" id="chep" role="status">Bấm để chép. Xong thì vào /admin thêm model và tài liệu.</p>
+      </section>
+    </main>
+  </body>
+</html>
