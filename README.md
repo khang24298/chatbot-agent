@@ -34,7 +34,10 @@ Embed the widget on any site:
 
 See `.env.example` for all environment variables and [docs/SELF-HOST-GUIDE-VI.md](docs/SELF-HOST-GUIDE-VI.md) for the full Vietnamese operations guide.
 
-- **LLM Providers:** Set `LLM_PROVIDER` (`openai-compatible`, `openai`, `gemini`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env` — or manage encrypted keys and multi-route fallbacks live in `/admin` (Secret Vault overrides `.env`).
+- **LLM Providers:** Set `LLM_PROVIDER` (`openai-compatible`, `openai`, `gemini`, `openai-codex`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env` — or manage encrypted keys and multi-route fallbacks live in `/admin` (Secret Vault overrides `.env`).
+- **ChatGPT subscription (`openai-codex`):** In `/admin` -> **Model Fallback**, press **Connect via Device Code**, then add the **OpenAI Codex (gpt-6-luna)** route. Tokens are encrypted in SQLite and renew themselves. While the account is signed out, these routes are skipped, so keep a second route from another provider.
+- **Reasoning effort:** `LLM_REASONING_EFFORT` (default `auto`), or per route in `/admin`. If a provider refuses the setting, the request is repeated without it.
+- **Web search:** Set `TAVILY_API_KEY` (or store it in Secret Vault) to give the bot a `web_search` tool, at most 2 searches per message. Answers that used it are not cached.
 - **Notifications (Resend / SMTP):** Set `ADMIN_NOTIFY_EMAIL` plus either `RESEND_API_KEY` or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_USE_TLS`.
 - **Google Drive Live KB Sync:** Set `GDRIVE_FOLDER_ID` plus Service Account (`GDRIVE_SERVICE_ACCOUNT_EMAIL`, `GDRIVE_PRIVATE_KEY_PEM`) or `GDRIVE_API_KEY`.
 - **Admin roles & internal documents:** `ADMIN_API_KEY` is the recovery `owner`; create named `owner`/`editor`/`agent`/`auditor` keys in `/admin` -> Access. Documents marked `internal` are never read by the public widget (there is no internal chat channel yet).
@@ -64,10 +67,22 @@ All sales-quality features stay disabled by default (`mode: "cost-saver"`) so ex
 
 - **`cost-saver` vs `sales-pro`:** Switch modes in `/admin` -> **Persona & Sales**. `cost-saver` uses the zero-cost `heuristic` router and compact prompt; `sales-pro` unlocks the Vietnamese product truth table, tiered `fast`/`closer` escalation, Golden Q&A retrieval, Lead Memory, and Owner Lead Alerts.
 - **Persona Studio:** Configure brand name, Vietnamese register (`viRegister`), sales playbook, handoff contact info, golden dialogues, and strict guardrails in Tab 4 (**Persona & Sales**) or via `GET/PUT /api/admin/persona`.
-- **Decision Router (`heuristic` / `typesafe-jev`):** Defaults to the built-in 0ms/$0 `heuristic` classifier. To enable `typesafe-jev` (`jev-1.16.0` via TypeSafe API or `typesafe/jev-1.16` via OpenRouter with a 650ms fail-open timeout), set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY` (or store them in Secret Vault), configure it in Tab 1 (**Model & Routing**), and verify with **Live Test** (`POST /api/admin/decision-router/test`).
+- **Decision Router (`heuristic` / `typesafe-jev`):** Defaults to the built-in 0ms/$0 `heuristic` classifier. To enable `typesafe-jev` (`jev-1.16.0` via TypeSafe API or `typesafe/jev-1.16` via OpenRouter with a 650ms fail-open timeout), set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY` (or store them in Secret Vault), configure it in Tab 1 (**Model & Routing**), and verify with **Live Test** (`POST /api/admin/decision-router/test`). In `sales-pro` mode it also suggests the tone, the reasoning effort (for routes set to `auto`) and whether to search the web.
 - **Golden Q&A ("Dạy Bot"):** Promote strong replies from Tab 3 (**Conversations**) with one click (**Dạy Bot / Lưu câu mẫu**) or manage entries in Tab 4 (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Stored in SQLite `golden_qa` and the `golden_qa` vector namespace (gated to 0 vector queries when empty).
 - **Lead Memory & Owner Lead Alerts:** Conversation lead state (`lead_state_json`, `sales_stage`) is saved with each turn, before the reply completes; owner alerts are sent afterwards. The Handoff Guard automatically creates a handoff card when the bot confirms escalation or a visitor shares a phone number / `ready_to_buy` signal, triggering deduplicated owner alerts (1-hour KV dedup, bypassed on phone numbers) via Resend, SMTP, or webhook.
 - **SSE Streaming (`POST /api/chat?stream=1`):** Streams `text/event-stream` frames (`event: status`, `event: delta`, `event: done`) while keeping standard JSON on `POST /api/chat`. Supported automatically by the bundled `static/widget.js` (with clickable links).
+
+## When a Part Fails
+
+| Part | What customers get |
+|---|---|
+| ChatGPT account signed out, or one provider down | The next route answers |
+| Tavily down | An answer without web search; after 2 failures in a row, no search for 1 minute |
+| Decision model down | The built-in rules; after 3 failures in a row, the model is skipped for 1 minute |
+| Reasoning effort refused by a provider | The same model answers without the setting |
+| Slow DNS for a route's `baseUrl` | The last checked routing configuration stays in use; other chats are not held up |
+
+If every route fails there is no model left to answer, so configure at least two providers.
 
 ## Upgrading Existing Deployments
 

@@ -24,7 +24,7 @@ _TRUNCATED_MARK = "… [truncated]"
 # Tags the shared helper does not cover, plus tags left open ("</user_message" at the end).
 _PROMPT_TAGS = (
     "hot_data_context|hot_data_catalog|hot_item|knowledge_context|chunk|golden_examples|example|"
-    "customer_memory|sales_guidance|turn_action|voice|user_message|response_lang"
+    "customer_memory|sales_guidance|turn_action|voice|tool_hint|user_message|response_lang"
 )
 _PROMPT_TAG_RE = re.compile(rf"<\s*(?:(/)\s*)?({_PROMPT_TAGS})\b[^<>]*>?", re.IGNORECASE)
 

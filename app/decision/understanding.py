@@ -957,6 +957,7 @@ async def _ask_llm(
             messages=_build_messages(query, history, lang, memory),
             max_tokens=_MAX_TOKENS,
             temperature=0.0,
+            suggested_effort="minimal",
             timeout_ms=timeout_ms,
         )
         # The router may retry or fail over, so the whole call needs its own deadline.

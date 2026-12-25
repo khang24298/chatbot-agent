@@ -6,10 +6,20 @@ import json
 import math
 from collections.abc import AsyncIterator, Callable
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import httpx
 
 from app.config import OpenAIWireApi
+from app.llm.effort_fallback import complete_with_effort_fallback
+from app.llm.reasoning import (
+    ReasoningEffort,
+    explicit_effort,
+    is_openai_reasoning_model,
+    nemotron_reasoning,
+    openai_effort,
+    with_thinking_room,
+)
 from app.llm.types import (
     LLMFinishReason,
     LLMMessage,
@@ -23,7 +33,15 @@ from app.llm.types import (
 )
 
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
-OpenAIProviderKind = Literal["openai-compatible", "openai"]
+OpenAIProviderKind = Literal["openai-compatible", "openai", "openai-codex"]
+
+
+def _vendor_of(kind: OpenAIProviderKind, base_url: str) -> Literal["openai", "nvidia", "other"]:
+    """Whose parameter rules apply; other servers only get what the operator set."""
+    host = urlsplit(base_url).hostname or ""
+    if kind == "openai" or host == "api.openai.com":
+        return "openai"
+    return "nvidia" if host == "integrate.api.nvidia.com" else "other"
 
 
 def _to_non_neg_int(value: Any) -> int:
@@ -80,7 +98,7 @@ def _build_chat_completions_url(base_url: str) -> str:
     return f"{cleaned}/chat/completions"
 
 
-def _build_responses_url(base_url: str) -> str:
+def build_responses_url(base_url: str) -> str:
     cleaned = base_url.rstrip("/")
     if cleaned.endswith("/responses"):
         return cleaned
@@ -163,7 +181,7 @@ def _serialize_responses_tools(tools: list[ToolDefinition]) -> list[dict[str, An
     ]
 
 
-def _parse_responses_object(
+def parse_responses_object(
     obj: dict[str, Any],
     fallback_model: str,
     provider: OpenAIProviderKind,
@@ -326,6 +344,324 @@ def _parse_chat_tool_calls(raw_calls: list[dict[str, Any]] | None) -> list[ToolC
     return out
 
 
+def _stream_payload_error(provider: OpenAIProviderKind, model: str, error: Any) -> LLMProviderError:
+    """A failure reported inside an open stream; a numeric `code` is the HTTP status."""
+    fields = error if isinstance(error, dict) else {"message": str(error)}
+    status: int | None = None
+    code: str | None = None
+    for key in ("code", "status", "type"):
+        value = fields.get(key)
+        text = str(value) if isinstance(value, (int, str)) and not isinstance(value, bool) else ""
+        if text.isdigit():
+            if status is None and 400 <= int(text) <= 599:
+                status = int(text)
+        elif text and text != "error" and code is None:
+            code = text
+    message = fields.get("message")
+    detail = message if isinstance(message, str) else json.dumps(error, ensure_ascii=False)
+    http = f" (HTTP {status})" if status else ""
+    return LLMProviderError(
+        f'LLM provider "{provider}" stream reported an error{http}: {detail[:400]}',
+        provider=provider,
+        model=model,
+        status=status,
+        code=code or "stream_error",
+        retriable=True,
+    )
+
+
+async def _iter_responses_sse(
+    response: httpx.Response,
+    *,
+    provider: OpenAIProviderKind,
+    model: str,
+    on_meta: Callable[[str], None] | None = None,
+) -> AsyncIterator[LLMStreamChunk]:
+    yielded_text = False
+    final_status: str | None = None
+    fn_builders: dict[str, dict[str, Any]] = {}
+    next_order = 0
+    finished = False
+
+    def handle_event(data_str: str) -> list[LLMStreamChunk]:
+        nonlocal yielded_text, final_status, next_order, finished
+        out: list[LLMStreamChunk] = []
+        try:
+            evt = json.loads(data_str)
+        except Exception:  # noqa: BLE001
+            return out
+        if not isinstance(evt, dict):
+            return out
+
+        # `response.failed` keeps its error inside `response` and ends as finish reason "error".
+        failure = evt.get("error") or (
+            evt if evt.get("type") in ("error", "response.error") else None
+        )
+        if failure:
+            raise _stream_payload_error(provider, model, failure)
+
+        resp_obj = evt.get("response")
+        if isinstance(resp_obj, dict) and isinstance(resp_obj.get("model"), str) and on_meta:
+            on_meta(resp_obj["model"])
+
+        evt_type = evt.get("type")
+        if evt_type == "response.output_text.delta":
+            delta = evt.get("delta")
+            if isinstance(delta, str) and delta:
+                yielded_text = True
+                out.append(LLMStreamChunk(type="text", delta=delta))
+        elif evt_type == "response.output_item.added":
+            item = evt.get("item")
+            if isinstance(item, dict) and item.get("type") == "function_call":
+                key = str(
+                    item.get("id")
+                    or item.get("call_id")
+                    or f"idx_{evt.get('output_index', next_order)}"
+                )
+                if key not in fn_builders:
+                    order = evt.get("output_index")
+                    if not isinstance(order, int):
+                        order = next_order
+                        next_order += 1
+                    fn_builders[key] = {
+                        "order": order,
+                        "call_id": str(item.get("call_id") or item.get("id") or key),
+                        "name": str(item.get("name") or ""),
+                        "raw_arguments": str(item.get("arguments"))
+                        if isinstance(item.get("arguments"), str)
+                        else "",
+                    }
+        elif evt_type == "response.function_call_arguments.delta":
+            key = str(
+                evt.get("item_id") or evt.get("call_id") or f"idx_{evt.get('output_index', 0)}"
+            )
+            existing = fn_builders.get(key)
+            if existing is None:
+                order = evt.get("output_index")
+                if not isinstance(order, int):
+                    order = next_order
+                    next_order += 1
+                existing = {
+                    "order": order,
+                    "call_id": str(evt.get("call_id") or key),
+                    "name": str(evt.get("name") or ""),
+                    "raw_arguments": "",
+                }
+                fn_builders[key] = existing
+            if isinstance(evt.get("delta"), str):
+                existing["raw_arguments"] += evt["delta"]
+        elif evt_type == "response.function_call_arguments.done":
+            key = str(
+                evt.get("item_id") or evt.get("call_id") or f"idx_{evt.get('output_index', 0)}"
+            )
+            existing = fn_builders.get(key)
+            if existing is None:
+                order = evt.get("output_index")
+                if not isinstance(order, int):
+                    order = next_order
+                    next_order += 1
+                existing = {
+                    "order": order,
+                    "call_id": str(evt.get("call_id") or key),
+                    "name": str(evt.get("name") or ""),
+                    "raw_arguments": "",
+                }
+                fn_builders[key] = existing
+            if isinstance(evt.get("arguments"), str):
+                existing["raw_arguments"] = evt["arguments"]
+            if evt.get("name"):
+                existing["name"] = str(evt["name"])
+        elif evt_type == "response.output_item.done":
+            item = evt.get("item")
+            if isinstance(item, dict) and item.get("type") == "function_call":
+                key = str(
+                    item.get("id")
+                    or item.get("call_id")
+                    or f"idx_{evt.get('output_index', next_order)}"
+                )
+                existing = fn_builders.get(key)
+                if existing is None:
+                    order = evt.get("output_index")
+                    if not isinstance(order, int):
+                        order = next_order
+                        next_order += 1
+                    existing = {
+                        "order": order,
+                        "call_id": str(item.get("call_id") or item.get("id") or key),
+                        "name": str(item.get("name") or ""),
+                        "raw_arguments": "",
+                    }
+                    fn_builders[key] = existing
+                if item.get("call_id"):
+                    existing["call_id"] = str(item["call_id"])
+                if item.get("name"):
+                    existing["name"] = str(item["name"])
+                if isinstance(item.get("arguments"), str) and item["arguments"]:
+                    existing["raw_arguments"] = item["arguments"]
+        elif evt_type in (
+            "response.completed",
+            "response.incomplete",
+            "response.failed",
+        ):
+            finished = True
+            if evt_type == "response.failed":
+                final_status = "failed"
+            if not isinstance(resp_obj, dict):
+                return out
+            final_status = final_status or resp_obj.get("status")
+            if evt_type == "response.incomplete":
+                final_status = final_status or "incomplete"
+            if resp_obj.get("usage"):
+                out.append(
+                    LLMStreamChunk(
+                        type="usage",
+                        usage=normalize_openai_usage(resp_obj.get("usage")),
+                    )
+                )
+            if not yielded_text or not fn_builders:
+                fallback = parse_responses_object(resp_obj, "", provider)
+                if not yielded_text and fallback.content:
+                    yielded_text = True
+                    out.append(LLMStreamChunk(type="text", delta=fallback.content))
+                if not fn_builders and fallback.tool_calls:
+                    for tc in fallback.tool_calls:
+                        fn_builders[tc.id] = {
+                            "order": next_order,
+                            "call_id": tc.id,
+                            "name": tc.name,
+                            "raw_arguments": (
+                                tc.raw_arguments
+                                if tc.raw_arguments is not None
+                                else json.dumps(tc.arguments, ensure_ascii=False)
+                            ),
+                        }
+                        next_order += 1
+        return out
+
+    async for raw_line in response.aiter_lines():
+        line = raw_line.strip()
+        if not line or not line.startswith("data:"):
+            continue
+        data_str = line[5:].strip()
+        if data_str == "[DONE]":
+            finished = True
+        elif data_str:
+            for chunk in handle_event(data_str):
+                yield chunk
+        if finished:
+            break
+
+    if not finished:
+        raise LLMProviderError(
+            f'LLM provider "{provider}" stream closed before the answer finished (truncated).',
+            provider=provider,
+            model=model,
+            code="truncated_stream",
+            retriable=True,
+        )
+
+    ordered_builders = sorted(fn_builders.values(), key=lambda b: b["order"])
+    ordered_calls: list[ToolCall] = []
+    for idx, b in enumerate(ordered_builders):
+        parsed, raw_args = safe_parse_json_object(b["raw_arguments"])
+        tc = ToolCall(
+            id=b["call_id"] or f"call_{idx}_{b['name'] or 'tool'}",
+            name=b["name"],
+            arguments=parsed,
+            raw_arguments=raw_args,
+        )
+        ordered_calls.append(tc)
+        yield LLMStreamChunk(type="tool_call", tool_call=tc)
+
+    if final_status == "failed":
+        fr: LLMFinishReason = "error"
+    elif ordered_calls:
+        fr = "tool_calls"
+    elif final_status == "incomplete":
+        fr = "length"
+    else:
+        fr = "stop"
+    yield LLMStreamChunk(type="done", finish_reason=fr)
+
+
+async def read_responses(
+    response: httpx.Response,
+    *,
+    provider: OpenAIProviderKind,
+    model: str,
+    on_meta: Callable[[str], None] | None = None,
+) -> AsyncIterator[LLMStreamChunk]:
+    """Read an OK Responses API reply as chunks, whether it came as SSE or as plain JSON."""
+    if "application/json" not in response.headers.get("content-type", "").lower():
+        async for chunk in _iter_responses_sse(
+            response, provider=provider, model=model, on_meta=on_meta
+        ):
+            yield chunk
+        return
+
+    data = json.loads((await response.aread()).decode("utf-8"))
+    parsed = parse_responses_object(data, model, provider)
+    if on_meta:
+        on_meta(parsed.model)
+    if parsed.content:
+        yield LLMStreamChunk(type="text", delta=parsed.content)
+    for tool_call in parsed.tool_calls:
+        yield LLMStreamChunk(type="tool_call", tool_call=tool_call)
+    yield LLMStreamChunk(type="usage", usage=parsed.usage)
+    yield LLMStreamChunk(type="done", finish_reason=parsed.finish_reason)
+
+
+async def collect_responses(
+    response: httpx.Response,
+    *,
+    provider: OpenAIProviderKind,
+    model: str,
+) -> LLMResponse:
+    """Read an OK Responses API reply to its end."""
+    result = LLMResponse(content="", provider=provider, model=model)
+
+    def on_meta(model_name: str) -> None:
+        result.model = model_name
+
+    text: list[str] = []
+    async for chunk in read_responses(response, provider=provider, model=model, on_meta=on_meta):
+        if chunk.type == "text" and chunk.delta:
+            text.append(chunk.delta)
+        elif chunk.type == "tool_call" and chunk.tool_call:
+            result.tool_calls.append(chunk.tool_call)
+        elif chunk.type == "usage" and chunk.usage:
+            result.usage = chunk.usage
+        elif chunk.type == "done" and chunk.finish_reason:
+            result.finish_reason = chunk.finish_reason
+    result.content = "".join(text)
+    return result
+
+
+def build_responses_payload(
+    req: LLMRequest,
+    *,
+    stream: bool,
+    send_cache_key: bool,
+    effort: ReasoningEffort | None = None,
+) -> dict[str, Any]:
+    instructions, input_items = _serialize_responses_input(req.messages)
+    payload: dict[str, Any] = {
+        "model": req.model,
+        "instructions": instructions,
+        "input": input_items,
+        "store": False,
+        "stream": stream,
+    }
+    if effort:
+        payload["reasoning"] = {"effort": effort}
+    if req.tools:
+        payload["tools"] = _serialize_responses_tools(req.tools)
+        payload["tool_choice"] = "auto"
+    if send_cache_key and req.cache_key:
+        payload["prompt_cache_key"] = req.cache_key
+    return payload
+
+
 class OpenAICompatibleAdapter:
     """Adapter for OpenAI-compatible proxies and native OpenAI (Chat + Responses APIs)."""
 
@@ -349,10 +685,11 @@ class OpenAICompatibleAdapter:
                 f"OpenAICompatibleAdapter ({kind}) requires base_url to be configured."
             )
         self._endpoint_url = (
-            _build_responses_url(resolved_base)
+            build_responses_url(resolved_base)
             if wire_api == "responses"
             else _build_chat_completions_url(resolved_base)
         )
+        self._vendor = _vendor_of(kind, resolved_base)
         self._api_key = api_key
         self._send_cache_key = (kind == "openai") if send_cache_key is None else send_cache_key
         self._send_stream_options = send_stream_options
@@ -373,8 +710,7 @@ class OpenAICompatibleAdapter:
         payload: dict[str, Any] = {
             "model": req.model,
             "messages": _serialize_chat_messages(req.messages),
-            "max_tokens": req.max_tokens,
-            "temperature": req.temperature,
+            **self._sampling_fields(req),
             "stream": stream,
         }
         if stream and self._send_stream_options:
@@ -386,23 +722,54 @@ class OpenAICompatibleAdapter:
             payload["prompt_cache_key"] = req.cache_key
         return payload
 
+    def _resolve_effort(self, req: LLMRequest) -> ReasoningEffort | None:
+        if self._vendor != "openai":
+            return explicit_effort(req.reasoning_effort)
+        return openai_effort(
+            req.model,
+            req.reasoning_effort,
+            wire_api=self._wire_api,
+            has_tools=bool(req.tools),
+            suggested=req.suggested_effort,
+        )
+
+    def _sampling_fields(self, req: LLMRequest) -> dict[str, Any]:
+        """Limit, temperature and reasoning fields of a Chat Completions request."""
+        nemotron = (
+            nemotron_reasoning(req.model, req.reasoning_effort, req.suggested_effort)
+            if self._vendor == "nvidia"
+            else None
+        )
+        if nemotron:
+            return {
+                "max_tokens": with_thinking_room(req.max_tokens, nemotron.effort),
+                "temperature": req.temperature,
+                **nemotron.fields,
+            }
+
+        effort = self._resolve_effort(req)
+        max_tokens = with_thinking_room(req.max_tokens, effort)
+        fields: dict[str, Any] = {"reasoning_effort": effort} if effort else {}
+        if self._vendor == "openai" and is_openai_reasoning_model(req.model):
+            # These models reject max_tokens, and a custom temperature while they reason.
+            fields["max_completion_tokens"] = max_tokens
+            if effort == "none":
+                fields["temperature"] = req.temperature
+            return fields
+        return {**fields, "max_tokens": max_tokens, "temperature": req.temperature}
+
     def _build_responses_payload(self, req: LLMRequest, *, stream: bool) -> dict[str, Any]:
-        instructions, input_items = _serialize_responses_input(req.messages)
-        payload: dict[str, Any] = {
-            "model": req.model,
-            "instructions": instructions,
-            "input": input_items,
-            "store": False,
-            "stream": stream,
-        }
-        if req.tools:
-            payload["tools"] = _serialize_responses_tools(req.tools)
-            payload["tool_choice"] = "auto"
-        if self._send_cache_key and req.cache_key:
-            payload["prompt_cache_key"] = req.cache_key
-        return payload
+        return build_responses_payload(
+            req,
+            stream=stream,
+            send_cache_key=self._send_cache_key,
+            effort=self._resolve_effort(req),
+        )
 
     async def complete(self, req: LLMRequest) -> LLMResponse:
+        return await complete_with_effort_fallback(self._complete, req, scope=self._endpoint_url)
+
+    async def _complete(self, req: LLMRequest) -> LLMResponse:
         if self._wire_api == "responses":
             return await self._complete_responses(req)
 
@@ -487,40 +854,7 @@ class OpenAICompatibleAdapter:
                             retriable=True,
                         )
 
-                    content_type = response.headers.get("content-type", "").lower()
-                    if "application/json" in content_type:
-                        raw_bytes = await response.aread()
-                        data = json.loads(raw_bytes.decode("utf-8"))
-                        return _parse_responses_object(data, req.model, self._kind)
-
-                    content_parts: list[str] = []
-                    usage = LLMUsage()
-                    finish_reason: LLMFinishReason = "stop"
-                    resolved_model = req.model
-                    tool_calls: list[ToolCall] = []
-
-                    def on_meta(model_name: str) -> None:
-                        nonlocal resolved_model
-                        resolved_model = model_name
-
-                    async for chunk in self._iter_responses_sse(response, on_meta=on_meta):
-                        if chunk.type == "text" and chunk.delta:
-                            content_parts.append(chunk.delta)
-                        elif chunk.type == "tool_call" and chunk.tool_call:
-                            tool_calls.append(chunk.tool_call)
-                        elif chunk.type == "usage" and chunk.usage:
-                            usage = chunk.usage
-                        elif chunk.type == "done" and chunk.finish_reason:
-                            finish_reason = chunk.finish_reason
-
-                    return LLMResponse(
-                        content="".join(content_parts),
-                        tool_calls=tool_calls,
-                        usage=usage,
-                        finish_reason="tool_calls" if tool_calls else finish_reason,
-                        provider=self._kind,
-                        model=resolved_model,
-                    )
+                    return await collect_responses(response, provider=self._kind, model=req.model)
             except LLMProviderError:
                 raise
             except httpx.TimeoutException as exc:
@@ -544,193 +878,6 @@ class OpenAICompatibleAdapter:
         finally:
             if owns_client:
                 await client.aclose()
-
-    async def _iter_responses_sse(
-        self,
-        response: httpx.Response,
-        *,
-        on_meta: Callable[[str], None] | None = None,
-    ) -> AsyncIterator[LLMStreamChunk]:
-        yielded_text = False
-        final_status: str | None = None
-        fn_builders: dict[str, dict[str, Any]] = {}
-        next_order = 0
-
-        def handle_event(data_str: str) -> list[LLMStreamChunk]:
-            nonlocal yielded_text, final_status, next_order
-            out: list[LLMStreamChunk] = []
-            try:
-                evt = json.loads(data_str)
-            except Exception:  # noqa: BLE001
-                return out
-            if not isinstance(evt, dict):
-                return out
-
-            resp_obj = evt.get("response")
-            if isinstance(resp_obj, dict) and isinstance(resp_obj.get("model"), str) and on_meta:
-                on_meta(resp_obj["model"])
-
-            evt_type = evt.get("type")
-            if evt_type == "response.output_text.delta":
-                delta = evt.get("delta")
-                if isinstance(delta, str) and delta:
-                    yielded_text = True
-                    out.append(LLMStreamChunk(type="text", delta=delta))
-            elif evt_type == "response.output_item.added":
-                item = evt.get("item")
-                if isinstance(item, dict) and item.get("type") == "function_call":
-                    key = str(
-                        item.get("id")
-                        or item.get("call_id")
-                        or f"idx_{evt.get('output_index', next_order)}"
-                    )
-                    if key not in fn_builders:
-                        order = evt.get("output_index")
-                        if not isinstance(order, int):
-                            order = next_order
-                            next_order += 1
-                        fn_builders[key] = {
-                            "order": order,
-                            "call_id": str(item.get("call_id") or item.get("id") or key),
-                            "name": str(item.get("name") or ""),
-                            "raw_arguments": str(item.get("arguments"))
-                            if isinstance(item.get("arguments"), str)
-                            else "",
-                        }
-            elif evt_type == "response.function_call_arguments.delta":
-                key = str(
-                    evt.get("item_id") or evt.get("call_id") or f"idx_{evt.get('output_index', 0)}"
-                )
-                existing = fn_builders.get(key)
-                if existing is None:
-                    order = evt.get("output_index")
-                    if not isinstance(order, int):
-                        order = next_order
-                        next_order += 1
-                    existing = {
-                        "order": order,
-                        "call_id": str(evt.get("call_id") or key),
-                        "name": str(evt.get("name") or ""),
-                        "raw_arguments": "",
-                    }
-                    fn_builders[key] = existing
-                if isinstance(evt.get("delta"), str):
-                    existing["raw_arguments"] += evt["delta"]
-            elif evt_type == "response.function_call_arguments.done":
-                key = str(
-                    evt.get("item_id") or evt.get("call_id") or f"idx_{evt.get('output_index', 0)}"
-                )
-                existing = fn_builders.get(key)
-                if existing is None:
-                    order = evt.get("output_index")
-                    if not isinstance(order, int):
-                        order = next_order
-                        next_order += 1
-                    existing = {
-                        "order": order,
-                        "call_id": str(evt.get("call_id") or key),
-                        "name": str(evt.get("name") or ""),
-                        "raw_arguments": "",
-                    }
-                    fn_builders[key] = existing
-                if isinstance(evt.get("arguments"), str):
-                    existing["raw_arguments"] = evt["arguments"]
-                if evt.get("name"):
-                    existing["name"] = str(evt["name"])
-            elif evt_type == "response.output_item.done":
-                item = evt.get("item")
-                if isinstance(item, dict) and item.get("type") == "function_call":
-                    key = str(
-                        item.get("id")
-                        or item.get("call_id")
-                        or f"idx_{evt.get('output_index', next_order)}"
-                    )
-                    existing = fn_builders.get(key)
-                    if existing is None:
-                        order = evt.get("output_index")
-                        if not isinstance(order, int):
-                            order = next_order
-                            next_order += 1
-                        existing = {
-                            "order": order,
-                            "call_id": str(item.get("call_id") or item.get("id") or key),
-                            "name": str(item.get("name") or ""),
-                            "raw_arguments": "",
-                        }
-                        fn_builders[key] = existing
-                    if item.get("call_id"):
-                        existing["call_id"] = str(item["call_id"])
-                    if item.get("name"):
-                        existing["name"] = str(item["name"])
-                    if isinstance(item.get("arguments"), str) and item["arguments"]:
-                        existing["raw_arguments"] = item["arguments"]
-            elif evt_type in (
-                "response.completed",
-                "response.incomplete",
-                "response.failed",
-            ) and isinstance(resp_obj, dict):
-                final_status = resp_obj.get("status") or (
-                    "incomplete" if evt_type == "response.incomplete" else None
-                )
-                if resp_obj.get("usage"):
-                    out.append(
-                        LLMStreamChunk(
-                            type="usage",
-                            usage=normalize_openai_usage(resp_obj.get("usage")),
-                        )
-                    )
-                if not yielded_text or not fn_builders:
-                    fallback = _parse_responses_object(resp_obj, "", self._kind)
-                    if not yielded_text and fallback.content:
-                        yielded_text = True
-                        out.append(LLMStreamChunk(type="text", delta=fallback.content))
-                    if not fn_builders and fallback.tool_calls:
-                        for tc in fallback.tool_calls:
-                            fn_builders[tc.id] = {
-                                "order": next_order,
-                                "call_id": tc.id,
-                                "name": tc.name,
-                                "raw_arguments": (
-                                    tc.raw_arguments
-                                    if tc.raw_arguments is not None
-                                    else json.dumps(tc.arguments, ensure_ascii=False)
-                                ),
-                            }
-                            next_order += 1
-            return out
-
-        async for raw_line in response.aiter_lines():
-            line = raw_line.strip()
-            if not line or not line.startswith("data:"):
-                continue
-            data_str = line[5:].strip()
-            if not data_str or data_str == "[DONE]":
-                continue
-            for chunk in handle_event(data_str):
-                yield chunk
-
-        ordered_builders = sorted(fn_builders.values(), key=lambda b: b["order"])
-        ordered_calls: list[ToolCall] = []
-        for idx, b in enumerate(ordered_builders):
-            parsed, raw_args = safe_parse_json_object(b["raw_arguments"])
-            tc = ToolCall(
-                id=b["call_id"] or f"call_{idx}_{b['name'] or 'tool'}",
-                name=b["name"],
-                arguments=parsed,
-                raw_arguments=raw_args,
-            )
-            ordered_calls.append(tc)
-            yield LLMStreamChunk(type="tool_call", tool_call=tc)
-
-        if ordered_calls:
-            fr: LLMFinishReason = "tool_calls"
-        elif final_status == "incomplete":
-            fr = "length"
-        elif final_status == "failed":
-            fr = "error"
-        else:
-            fr = "stop"
-        yield LLMStreamChunk(type="done", finish_reason=fr)
 
     async def stream(self, req: LLMRequest) -> AsyncIterator[LLMStreamChunk]:
         timeout_s = (req.timeout_ms / 1000.0) if req.timeout_ms else 30.0
@@ -758,7 +905,9 @@ class OpenAICompatibleAdapter:
                     )
 
                 if self._wire_api == "responses":
-                    async for chunk in self._iter_responses_sse(response):
+                    async for chunk in read_responses(
+                        response, provider=self._kind, model=req.model
+                    ):
                         yield chunk
                     return
 

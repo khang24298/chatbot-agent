@@ -214,8 +214,8 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     <div class="card" id="decisionRouterCard" data-perm="router:read">
       <div class="row between" style="margin-bottom:10px">
         <div>
-          <strong>Pluggable Decision Router (Tiered Sales Routing)</strong>
-          <div class="muted" style="font-size:12px">Phân luồng tự động (<code>heuristic</code> / <code>typesafe-jev</code>) chạy song song với Embedding (fail-open về heuristic nếu lỗi hoặc timeout).</div>
+          <strong>Decision Router</strong>
+          <div class="muted" style="font-size:12px">Chọn <code>typesafe-jev</code> để một model nhỏ xem trước từng câu hỏi rồi chọn giọng điệu, có nên tra web, mức reasoning (cho route để <em>auto</em>) và hạng route. Hành động của lượt và phiếu liên hệ vẫn do luật có sẵn quyết định. Không dùng khi persona ở chế độ <code>cost-saver</code>, khi khách gửi ảnh hoặc chỉ chào hỏi. Model lỗi hay quá giờ thì chat chạy như khi chọn <code>heuristic</code>; lỗi 3 lần liền thì nghỉ 1 phút.</div>
         </div>
         <button type="button" class="btn primary sm" id="saveDecisionCfgBtn">Save Decision Config</button>
       </div>
@@ -261,7 +261,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <div class="row between" style="margin-bottom:10px">
         <div>
           <strong>API Keys Vault</strong>
-          <div class="muted" style="font-size:12px">Encrypted (AES-256-GCM) in SQLite. Vault keys override container env vars; values are write-only and never returned in plaintext.</div>
+          <div class="muted" style="font-size:12px">Encrypted (AES-256-GCM) in SQLite. Vault keys override container env vars; values are write-only and never returned in plaintext. Add <code>TAVILY_API_KEY</code> (tavily.com) to let the bot search the web.</div>
         </div>
         <button class="btn sm" id="toggleVaultListBtn">Hide Keys</button>
       </div>
@@ -286,6 +286,32 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <div id="vaultKeysWrap"></div>
     </div>
 
+    <div class="card" id="codexCard" data-perm="models:read">
+      <div class="row between" style="margin-bottom:8px">
+        <div class="row">
+          <strong>OpenAI / ChatGPT (Codex OAuth)</strong>
+          <span id="codexStatusBadge" class="badge muted">Disconnected</span>
+        </div>
+        <div class="row">
+          <button type="button" class="btn sm primary" id="codexConnectBtn" data-perm="secrets:write">Connect via Device Code</button>
+          <button type="button" class="btn sm" id="codexDiscoverBtn" data-perm="models:write" style="display:none">Discover Models</button>
+          <button type="button" class="btn sm danger" id="codexDisconnectBtn" data-perm="secrets:write" style="display:none">Disconnect</button>
+        </div>
+      </div>
+      <div id="codexStatusDetail" class="muted" style="font-size:12px"></div>
+      <div id="codexDeviceBox" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:8px">
+        <div class="row between" style="margin-bottom:6px">
+          <div>
+            1. Open <a id="codexVerifyLink" target="_blank" rel="noopener noreferrer"></a>
+            &nbsp;|&nbsp; 2. Enter code: <strong id="codexUserCode" style="font-size:16px;letter-spacing:2px;user-select:all">-</strong>
+          </div>
+          <button type="button" class="btn sm" id="codexCancelPollBtn">Cancel</button>
+        </div>
+        <div class="muted" style="font-size:12px">Waiting for sign-in confirmation...</div>
+      </div>
+      <div id="codexModelsOut" class="row" style="display:none;margin-top:10px;flex-wrap:wrap;gap:6px"></div>
+    </div>
+
     <div class="card" data-perm="models:read">
       <div class="row between" style="margin-bottom:12px">
         <div class="row">
@@ -296,6 +322,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           <button class="btn sm" id="presetNimBtn">+ NIM Nemotron VL</button>
           <button class="btn sm" id="presetGeminiBtn">+ Gemini 2.5 Flash</button>
           <button class="btn sm" id="presetOpenAiBtn">+ OpenAI GPT-4o-mini</button>
+          <button class="btn sm" id="presetCodexBtn">+ OpenAI Codex (gpt-6-luna)</button>
           <button class="btn sm" id="addRouteBtn">+ Custom Route</button>
         </div>
       </div>
@@ -1077,6 +1104,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
               <option value="openai-compatible" ${r.provider === "openai-compatible" ? "selected" : ""}>openai-compatible</option>
               <option value="gemini" ${r.provider === "gemini" ? "selected" : ""}>gemini</option>
               <option value="openai" ${r.provider === "openai" ? "selected" : ""}>openai</option>
+              <option value="openai-codex" ${r.provider === "openai-codex" ? "selected" : ""}>openai-codex (ChatGPT OAuth)</option>
             </select>
           </label>
           <label class="field">Model ID <input data-f="model" value="${esc(r.model)}" /></label>
@@ -1094,6 +1122,13 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
             </select>
           </label>
           <label class="field">Timeout (ms) <input type="number" min="3000" max="60000" data-f="timeoutMs" value="${esc(r.timeoutMs || 20000)}" /></label>
+          <label class="field" title="Auto picks an effort suited to each known model: low, or what the Decision Router suggests for the message. Higher is slower and costs more. OpenAI models from GPT-5.4 on can only reason while using tools when Wire API is responses.">Reasoning effort
+            <select data-f="reasoningEffort">
+              ${["auto", "default", "none", "minimal", "low", "medium", "high", "xhigh", "max"].map((e) =>
+                '<option value="' + e + '"' + ((r.reasoningEffort || "auto") === e ? " selected" : "") + ">" +
+                (e === "auto" ? "auto (recommended)" : e === "default" ? "provider default" : e) + "</option>").join("")}
+            </select>
+          </label>
           <label class="field">Tier
             <select data-f="tier">
               <option value="any" ${(r.tier || "any") === "any" ? "selected" : ""}>any</option>
@@ -1130,6 +1165,12 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           if (input.type === "checkbox") r[f] = input.checked;
           else if (input.type === "number") r[f] = Number(input.value) || undefined;
           else r[f] = input.value.trim() || undefined;
+          if (f === "provider" && r.provider === "openai-codex") {
+            // Another provider's URL must not receive the ChatGPT token.
+            r.baseUrl = undefined;
+            r.apiKeyEnv = undefined;
+            renderRoutes();
+          }
           if (f === "enabled") renderRoutes();
         });
       });
@@ -1200,7 +1241,97 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("retriesInput").value = modelsState.maxRetriesPerRoute;
     renderKeyEnvs();
     renderRoutes();
+    renderCodexConnection(data.codexConnection);
   }
+
+  // OpenAI / ChatGPT account for openai-codex routes
+  let codexPollTimer = null;
+  let codexLogin = null;
+
+  function stopCodexLogin() {
+    clearTimeout(codexPollTimer);
+    codexLogin = null;
+    $("codexDeviceBox").style.display = "none";
+  }
+
+  function renderCodexConnection(conn) {
+    const connected = Boolean(conn && conn.connected);
+    $("codexStatusBadge").textContent = connected ? "Connected" + (conn.email ? " (" + conn.email + ")" : "") : "Disconnected";
+    $("codexStatusBadge").className = "badge " + (connected ? "ok" : "muted");
+    $("codexStatusDetail").textContent = connected
+      ? (conn.accountIdMasked ? "Account: " + conn.accountIdMasked + " • " : "") +
+        (conn.expiresAt ? "Token expires: " + new Date(conn.expiresAt).toLocaleString() + " • " : "") + "Renews itself."
+      : "Signs in with a ChatGPT subscription to use models such as gpt-6-luna. Tokens are AES-256-GCM encrypted in SQLite. While signed out, openai-codex routes are skipped and the next route answers.";
+    $("codexDisconnectBtn").style.display = connected ? "" : "none";
+    $("codexDiscoverBtn").style.display = connected ? "" : "none";
+    if (!connected) $("codexModelsOut").style.display = "none";
+  }
+
+  function codexPreset(modelId) {
+    addPreset({
+      id: ("codex-" + modelId).toLowerCase().replace(/[^a-z0-9._-]+/g, "-").slice(0, 45),
+      label: "OpenAI Codex (" + modelId + ")", provider: "openai-codex", model: modelId,
+      supportsVision: true, supportsTools: true, timeoutMs: 30000, enabled: true
+    });
+  }
+
+  $("codexConnectBtn").addEventListener("click", async () => {
+    stopCodexLogin();
+    try {
+      const login = await api("/api/admin/openai-codex/device/start", { method: "POST" });
+      codexLogin = login;
+      $("codexVerifyLink").href = login.verificationUrl;
+      $("codexVerifyLink").textContent = login.verificationUrl;
+      $("codexUserCode").textContent = login.userCode;
+      $("codexDeviceBox").style.display = "block";
+      const poll = async () => {
+        if (codexLogin !== login) return;
+        if (Date.now() / 1000 >= login.expiresAt) {
+          stopCodexLogin();
+          return toast("OpenAI sign-in timed out.", true);
+        }
+        try {
+          const res = await api("/api/admin/openai-codex/device/poll", {
+            method: "POST",
+            body: JSON.stringify({ deviceAuthId: login.deviceAuthId, userCode: login.userCode }),
+          });
+          if (res.status === "connected") {
+            stopCodexLogin();
+            renderCodexConnection(res.connection);
+            return toast("OpenAI / ChatGPT account connected.");
+          }
+          if (codexLogin === login) codexPollTimer = setTimeout(poll, Math.max(2, login.interval) * 1000);
+        } catch (err) {
+          stopCodexLogin();
+          toast("OpenAI sign-in failed: " + err.message, true);
+        }
+      };
+      codexPollTimer = setTimeout(poll, Math.max(2, login.interval) * 1000);
+    } catch (err) { toast("OpenAI sign-in failed: " + err.message, true); }
+  });
+  $("codexCancelPollBtn").addEventListener("click", stopCodexLogin);
+  $("codexDisconnectBtn").addEventListener("click", async () => {
+    if (!confirm("Disconnect the OpenAI / ChatGPT account and delete its stored tokens?")) return;
+    try {
+      await api("/api/admin/openai-codex/disconnect", { method: "POST" });
+      renderCodexConnection(null);
+      toast("OpenAI / ChatGPT account disconnected.");
+    } catch (err) { toast(err.message, true); }
+  });
+  $("codexDiscoverBtn").addEventListener("click", async () => {
+    const box = $("codexModelsOut");
+    box.style.display = "flex";
+    box.textContent = "Loading models...";
+    try {
+      const models = (await api("/api/admin/openai-codex/models")).models || [];
+      box.innerHTML = models.map((m) =>
+        '<button type="button" class="btn sm" data-codex-model="' + esc(m.id) + '">+ ' + esc(m.id) + "</button>"
+      ).join("") || "No models returned.";
+      box.querySelectorAll("[data-codex-model]").forEach((btn) => {
+        btn.addEventListener("click", () => codexPreset(btn.dataset.codexModel));
+      });
+    } catch (err) { box.textContent = "Discovery failed: " + err.message; }
+  });
 
   function addPreset(route) {
     let id = route.id;
@@ -1225,6 +1356,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     model: "gpt-4o-mini", wireApi: "chat", apiKeyEnv: "OPENAI_API_KEY",
     supportsVision: true, supportsTools: true, timeoutMs: 20000, enabled: true
   }));
+  $("presetCodexBtn").addEventListener("click", () => codexPreset("gpt-6-luna"));
   $("addRouteBtn").addEventListener("click", () => addPreset({
     id: "custom-route", label: "Custom Route", provider: "openai-compatible",
     model: "", baseUrl: "https://", wireApi: "chat", apiKeyEnv: "FALLBACK_API_KEY_1",
@@ -2320,6 +2452,8 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   // Drop whatever a previous, more privileged key had on screen.
   function clearPrivilegedViews() {
     hideNewToken();
+    stopCodexLogin();
+    renderCodexConnection(null);
     ["accessKeysWrap", "auditWrap", "convList", "vaultKeysWrap", "kbList", "gqaTableWrap"].forEach((id) => { $(id).innerHTML = ""; });
     $("convDetailPane").innerHTML = '<div class="muted">Select a conversation on the left to inspect transcript and resolve flagged issues.</div>';
     $("flaggedBadge").style.display = "none";

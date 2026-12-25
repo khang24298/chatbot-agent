@@ -14,6 +14,7 @@ import httpx
 
 from app.config import AppConfig
 from app.llm.factory import create_llm_adapter_for_route, is_route_api_key_configured
+from app.llm.openai_codex_auth import is_codex_connected
 from app.llm.routing_store import (
     get_isolate_cooldown,
     list_route_health,
@@ -146,12 +147,17 @@ class FallbackLLMRouter:
         preferred_tier: PreferredRouteTier | None = None,
     ) -> list[ModelRouteConfig]:
         now_ms = int(self._now().timestamp() * 1000)
+        codex_connected = any(
+            r.enabled and r.provider == "openai-codex" for r in routing_config.routes
+        ) and await is_codex_connected(self._db, self._config, now=self._now)
         enabled_routes = [
             route
             for route in routing_config.routes
             if route.enabled
             and (modality != "vision" or route.supports_vision)
-            and is_route_api_key_configured(route, self._config, vault_keys)
+            and is_route_api_key_configured(
+                route, self._config, vault_keys, codex_connected=codex_connected
+            )
         ]
 
         if len(enabled_routes) <= 1:
@@ -257,6 +263,7 @@ class FallbackLLMRouter:
                         else create_llm_adapter_for_route(
                             route,
                             self._config,
+                            db=self._db,
                             http_client=self._http_client,
                             vault_keys=vault_keys,
                         )
@@ -286,6 +293,8 @@ class FallbackLLMRouter:
                             else req.max_tokens,
                             temperature=req.temperature,
                             tools=req.tools if route.supports_tools else None,
+                            reasoning_effort=route.reasoning_effort,
+                            suggested_effort=req.suggested_effort,
                             cache_key=req.cache_key,
                             stream=req.stream,
                             timeout_ms=(
@@ -446,6 +455,7 @@ class FallbackLLMRouter:
                     else create_llm_adapter_for_route(
                         route,
                         self._config,
+                        db=self._db,
                         http_client=self._http_client,
                         vault_keys=vault_keys,
                     )
@@ -456,6 +466,8 @@ class FallbackLLMRouter:
                     max_tokens=route.max_tokens if route.max_tokens is not None else req.max_tokens,
                     temperature=req.temperature,
                     tools=req.tools if route.supports_tools else None,
+                    reasoning_effort=route.reasoning_effort,
+                    suggested_effort=req.suggested_effort,
                     cache_key=req.cache_key,
                     stream=True,
                     timeout_ms=(

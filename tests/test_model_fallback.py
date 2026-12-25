@@ -5,7 +5,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,7 +17,11 @@ import pytest
 
 from app.agent.loop import SupportAgentDeps, create_support_agent_deps
 from app.llm.fallback_router import FallbackLLMRouter
-from app.llm.routing_store import clear_isolate_routing_cache, save_routing_config
+from app.llm.routing_store import (
+    clear_isolate_routing_cache,
+    load_effective_routing_config,
+    save_routing_config,
+)
 from app.llm.routing_types import (
     ModelRouteConfig,
     ModelRoutingConfigInput,
@@ -414,3 +421,52 @@ class TestAdminConsoleModelsKBAndConversations:
                 assert r_patch.status_code == 200
                 assert r_patch.json()["conversation"]["status"] == "resolved"
                 assert r_patch.json()["conversation"]["flagged"] is False
+
+
+async def test_slow_dns_does_not_freeze_the_chat(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clear_isolate_routing_cache()
+    cfg = make_test_config()
+    route = {
+        "id": "custom",
+        "provider": "openai-compatible",
+        "baseUrl": "https://slow.example.com/v1",
+        "model": "m",
+    }
+    await save_routing_config(db, {"routes": [route]})
+    assert (await load_effective_routing_config(db, cfg)).source == "db"
+
+    release = threading.Event()
+
+    def _stuck(_: str) -> list[str]:
+        release.wait(5)
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr("app.llm.routing_types._default_dns_resolver", _stuck)
+    monkeypatch.setattr("app.llm.routing_store._VALIDATION_TIMEOUT_SECONDS", 0.1)
+    try:
+        load = asyncio.create_task(load_effective_routing_config(db, cfg, bypass_cache=True))
+        started = time.monotonic()
+        await asyncio.sleep(0.01)
+        assert time.monotonic() - started < 0.09  # Other chats keep running meanwhile.
+        kept = await load
+        assert (kept.source, kept.config.routes[0].id) == ("db", "custom")
+
+        # A configuration that was never checked is not used.
+        await db.execute(
+            "UPDATE kb_meta SET value = ? WHERE key = 'llm_routing_config'",
+            (json.dumps({"routes": [{**route, "id": "unchecked"}]}),),
+            commit=True,
+        )
+        unchecked = await load_effective_routing_config(db, cfg, bypass_cache=True)
+        assert unchecked.source == "env"
+
+        extra = json.dumps([{**route, "id": "from-env"}])
+        env = make_test_config(LLM_FALLBACK_MODELS=extra)
+        await db.execute("DELETE FROM kb_meta WHERE key = 'llm_routing_config'", commit=True)
+        primary_only = await load_effective_routing_config(db, env, bypass_cache=True)
+        assert [r.id for r in primary_only.config.routes] == ["primary"]
+    finally:
+        release.set()
+        clear_isolate_routing_cache()

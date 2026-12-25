@@ -11,10 +11,13 @@ import pytest
 import pytest_asyncio
 
 from app.config import AppConfig, parse_config
+from app.decision.router import DECISION_BREAKER
+from app.llm.effort_fallback import clear_rejected_efforts
 from app.llm.types import RetrievedChunk
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
 from app.storage.vector_store import SQLiteNumpyVectorStore
+from app.tools.web_search import WEB_SEARCH_BREAKER
 
 
 class FakeKVStore(KVStore):
@@ -132,6 +135,20 @@ def make_retrieved_chunk(
         score=score,
         token_count=token_count,
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_real_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checking a baseUrl looks up its host; tests must not depend on the network."""
+    monkeypatch.setattr("app.llm.routing_types._default_dns_resolver", lambda _: ["93.184.216.34"])
+
+
+@pytest.fixture(autouse=True)
+def _reset_process_state() -> None:
+    """These live for the whole process, so one test's outage must not reach the next."""
+    DECISION_BREAKER.reset()
+    WEB_SEARCH_BREAKER.reset()
+    clear_rejected_efforts()
 
 
 @pytest_asyncio.fixture

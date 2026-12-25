@@ -10,6 +10,8 @@ from urllib.parse import quote
 
 import httpx
 
+from app.llm.effort_fallback import complete_with_effort_fallback
+from app.llm.reasoning import gemini_thinking, with_thinking_room
 from app.llm.types import (
     LLMFinishReason,
     LLMMessage,
@@ -257,13 +259,19 @@ class GeminiAdapter:
         system_parts, contents = _build_gemini_contents(req.messages)
         explicit_cached = self._resolve_cached_content(req.cache_key)
 
+        thinking = gemini_thinking(req.model, req.reasoning_effort, req.suggested_effort)
+
         payload: dict[str, Any] = {
             "contents": contents,
             "generationConfig": {
-                "maxOutputTokens": req.max_tokens,
+                "maxOutputTokens": with_thinking_room(
+                    req.max_tokens, thinking.effort if thinking else None
+                ),
                 "temperature": req.temperature,
             },
         }
+        if thinking:
+            payload["generationConfig"]["thinkingConfig"] = thinking.fields
         if explicit_cached:
             payload["cachedContent"] = explicit_cached
         else:
@@ -281,6 +289,9 @@ class GeminiAdapter:
         }
 
     async def complete(self, req: LLMRequest) -> LLMResponse:
+        return await complete_with_effort_fallback(self._complete, req, scope=self._base_url)
+
+    async def _complete(self, req: LLMRequest) -> LLMResponse:
         timeout_s = (req.timeout_ms / 1000.0) if req.timeout_ms else 30.0
         owns_client = self._http_client is None
         client = self._http_client or httpx.AsyncClient(timeout=timeout_s)

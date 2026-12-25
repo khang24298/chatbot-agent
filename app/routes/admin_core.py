@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import shutil
@@ -16,6 +17,7 @@ from app.admin.ui import render_admin_page
 from app.agent.loop import get_utc_day_key
 from app.llm.factory import create_llm_adapter_for_route, is_route_api_key_configured
 from app.llm.fallback_router import extract_error_status
+from app.llm.openai_codex_auth import is_codex_connected
 from app.llm.routing_store import (
     delete_routing_config_override,
     list_route_health,
@@ -36,6 +38,7 @@ from app.llm.secret_vault import (
 )
 from app.llm.types import ImageAttachment, LLMMessage, LLMRequest
 from app.routes import authorize_admin, get_runtime
+from app.routes.admin_codex import codex_connection_for
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -333,6 +336,7 @@ async def api_admin_get_models(request: Request) -> JSONResponse:
             "config": effective.config.to_api_dict(),
             "health": [h.to_api_dict() for h in health],
             "availableKeyEnvs": [k.to_api_dict() for k in available_keys],
+            "codexConnection": await codex_connection_for(request),
         }
     )
 
@@ -346,7 +350,8 @@ async def api_admin_put_models(request: Request) -> JSONResponse:
 
     try:
         raw = await request.json()
-        parsed = ModelRoutingConfigInput.model_validate(raw)
+        # In a thread: it looks up each baseUrl in DNS.
+        parsed = await asyncio.to_thread(ModelRoutingConfigInput.model_validate, raw)
     except (ValueError, ValidationError) as exc:
         return JSONResponse(
             {"error": "Invalid model routing configuration", "detail": str(exc)},
@@ -355,9 +360,16 @@ async def api_admin_put_models(request: Request) -> JSONResponse:
 
     saved = await save_routing_config(rt.db, parsed, now=rt.now_dt())
     vault_keys = await load_vault_key_map(rt.db, rt.config, bypass_cache=True, now=rt.now)
+    codex_connected = await is_codex_connected(rt.db, rt.config, now=rt.now)
     warnings: list[str] = []
     for route in saved.routes:
-        if route.enabled and not is_route_api_key_configured(route, rt.config, vault_keys):
+        if not route.enabled or is_route_api_key_configured(
+            route, rt.config, vault_keys, codex_connected=codex_connected
+        ):
+            continue
+        if route.provider == "openai-codex":
+            warnings.append(f'Route "{route.id}" needs a connected OpenAI / ChatGPT account.')
+        else:
             warnings.append(
                 f'Route "{route.id}" references unconfigured API key "{route.api_key_env or "default"}".'
             )
@@ -458,6 +470,7 @@ async def api_admin_test_model(request: Request) -> JSONResponse:
         adapter = create_llm_adapter_for_route(
             route,
             rt.config,
+            db=rt.db,
             http_client=rt.http_client,
             vault_keys=vault_keys,
         )
@@ -476,6 +489,7 @@ async def api_admin_test_model(request: Request) -> JSONResponse:
                 messages=[msg],
                 max_tokens=32,
                 temperature=0.0,
+                reasoning_effort=route.reasoning_effort,
                 timeout_ms=route.timeout_ms or 20_000,
             )
         )

@@ -26,6 +26,10 @@ SalesStageChoice = Literal[
     "support_escalation",
 ]
 
+# See advice.py for what these mean.
+ToneChoice = Literal["standard", "empathetic", "concise", "technical", "simple"]
+DepthChoice = Literal["quick", "normal", "deep"]
+
 PINNED_JEV_MODEL = "jev-1.16.0"
 PINNED_OPENROUTER_JEV_MODEL = "typesafe/jev-1.16"
 DEFAULT_DECISION_TIMEOUT_MS = 650
@@ -51,6 +55,8 @@ class DecisionInput(BaseModel):
         default_factory=list, alias="recentHistory"
     )
     lead_state_summary: str | None = Field(default=None, alias="leadStateSummary")
+    # Tells the model which product is ours and which are other companies'.
+    brand_name: str | None = Field(default=None, alias="brandName")
     has_images: bool = Field(default=False, alias="hasImages")
     budget_exceeded: bool = Field(default=False, alias="budgetExceeded")
     l0_hit: bool = Field(default=False, alias="l0Hit")
@@ -71,6 +77,10 @@ class DecisionOutcome(BaseModel):
     cache_safe_prob: float = Field(alias="cacheSafeProb")
     needs_human: bool = Field(alias="needsHuman")
     needs_human_prob: float = Field(alias="needsHumanProb")
+    # The three below come only from a decision model, and only when it is sure enough.
+    tone: ToneChoice | None = None
+    depth: DepthChoice | None = None
+    web_search_prob: float | None = Field(default=None, alias="webSearchProb")
     latency_ms: int = Field(alias="latencyMs")
     fallback_to_default: bool = Field(default=False, alias="fallbackToDefault")
     bypassed: bool | None = None
@@ -96,6 +106,12 @@ class DecisionOutcome(BaseModel):
             "latencyMs": self.latency_ms,
             "fallbackToDefault": self.fallback_to_default,
         }
+        if self.tone is not None:
+            out["tone"] = self.tone
+        if self.depth is not None:
+            out["depth"] = self.depth
+        if self.web_search_prob is not None:
+            out["webSearchProb"] = self.web_search_prob
         if self.bypassed is not None:
             out["bypassed"] = self.bypassed
         if self.bypass_reason is not None:

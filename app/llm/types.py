@@ -6,10 +6,12 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
+from app.llm.reasoning import ReasoningEffort, ReasoningSetting
+
 if TYPE_CHECKING:
     from app.llm.routing_types import RoutingMeta
 
-ProviderKind = Literal["openai-compatible", "openai", "gemini"]
+ProviderKind = Literal["openai-compatible", "openai", "openai-codex", "gemini"]
 SupportLang = Literal["vi", "en"]
 ImageMimeType = Literal["image/png", "image/jpeg", "image/webp"]
 LLMFinishReason = Literal["stop", "tool_calls", "length", "error"]
@@ -78,6 +80,10 @@ class LLMRequest:
     max_tokens: int = 2048
     temperature: float = 0.2
     tools: list[ToolDefinition] | None = None
+    # None means "auto": an effort that suits the model (see reasoning.py).
+    reasoning_effort: ReasoningSetting | None = None
+    # What this turn needs; used only where the setting is "auto" and the model is known.
+    suggested_effort: ReasoningEffort | None = None
     cache_key: str | None = None
     stream: bool = False
     timeout_ms: int | None = None

@@ -28,7 +28,7 @@ SEMANTIC_CACHE_MIN_LENGTH = 8
 SEMANTIC_CACHE_MAX_LENGTH = 300
 
 NON_CACHEABLE_TOOLS: frozenset[str] = frozenset(
-    {"get_latest_release", "build_handoff_card", "get_hot_data"}
+    {"get_latest_release", "build_handoff_card", "get_hot_data", "web_search"}
 )
 
 _LIVE_INTENT_RE = re.compile(

@@ -8,11 +8,12 @@ from __future__ import annotations
 import asyncio
 import math
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import httpx
 
+from app.decision.advice import DEPTH_CRITERIA, TONE_CRITERIA, advice_questions
 from app.decision.types import (
     DEFAULT_DECISION_TIMEOUT_MS,
     PINNED_JEV_MODEL,
@@ -49,7 +50,10 @@ def build_decision_payload(input_data: DecisionInput, model: str) -> dict[str, A
         for m in input_data.recent_history[-4:]
     )
 
-    state_parts: list[str] = [f"Language: {input_data.lang}"]
+    state_parts: list[str] = []
+    if input_data.brand_name:
+        state_parts.append(f"Our own product: {input_data.brand_name[:80]}")
+    state_parts.append(f"Language: {input_data.lang}")
     if input_data.lead_state_summary:
         state_parts.append(f"Lead Memory: {input_data.lead_state_summary[:300]}")
     if history_lines:
@@ -80,6 +84,7 @@ def build_decision_payload(input_data: DecisionInput, model: str) -> dict[str, A
                 "prompt": "Does this customer need human sales or support escalation?",
                 "choices": ["yes", "no"],
             },
+            *advice_questions(),
         ],
     }
 
@@ -122,6 +127,27 @@ def _pick_top_choice[ChoiceT: str](
             best_val = val
             best = choice
     return best
+
+
+def _confident_choice[ChoiceT: str](
+    answer: Mapping[str, Any], choices: Iterable[ChoiceT]
+) -> ChoiceT | None:
+    """The chosen option, or None when it is missing, unknown or less likely than not."""
+    choice = next((c for c in choices if c == answer.get("choice")), None)
+    if choice is None:
+        return None
+    probabilities = answer.get("probabilities")
+    prob = probabilities.get(choice) if isinstance(probabilities, Mapping) else None
+    if prob is None:
+        prob = answer.get("confidence")
+    return choice if _is_finite_number(prob) and prob >= 0.5 else None
+
+
+def _yes_probability(answer: Mapping[str, Any]) -> float | None:
+    value = answer.get("noul")
+    if value is None and isinstance(answer.get("probabilities"), Mapping):
+        value = answer["probabilities"].get("yes")
+    return round(max(0.0, min(1.0, float(value))), 4) if _is_finite_number(value) else None
 
 
 def parse_structured_decision_response(
@@ -224,6 +250,9 @@ def parse_structured_decision_response(
         cache_safe_prob=cache_safe_prob,
         needs_human=needs_human,
         needs_human_prob=needs_human_prob,
+        tone=_confident_choice(by_id.get("tone") or {}, TONE_CRITERIA),
+        depth=_confident_choice(by_id.get("depth") or {}, DEPTH_CRITERIA),
+        web_search_prob=_yes_probability(by_id.get("web_search") or {}),
         latency_ms=latency_ms,
         fallback_to_default=False,
     )

@@ -52,6 +52,7 @@ from app.security.middleware import (
     verify_turnstile_token,
 )
 from app.tools.build_handoff_card import handoff_card_to_api_dict
+from app.tools.web_search import resolve_web_search_key
 
 logger = logging.getLogger(__name__)
 
@@ -541,6 +542,7 @@ async def post_chat_feedback(request: Request) -> JSONResponse:
                 rt.vector_store,
                 lang=purge_lang,
                 user_question=res.user_question,
+                web_search=bool(await resolve_web_search_key(rt.db, rt.config)),
             )
 
     notified = False

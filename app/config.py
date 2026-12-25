@@ -10,13 +10,17 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LLMProviderKind = Literal["openai-compatible", "openai", "gemini"]
+from app.llm.reasoning import REASONING_SETTINGS, ReasoningSetting
+
+LLMProviderKind = Literal["openai-compatible", "openai", "openai-codex", "gemini"]
 EmbeddingProviderKind = Literal["local", "openai-compatible", "gemini"]
 OpenAIWireApi = Literal["chat", "responses"]
 KVBackendKind = Literal["sqlite", "redis"]
 AdminNotifyOnRating = Literal["down", "all"]
 
-VALID_LLM_PROVIDERS: frozenset[str] = frozenset({"openai-compatible", "openai", "gemini"})
+VALID_LLM_PROVIDERS: frozenset[str] = frozenset(
+    {"openai-compatible", "openai", "openai-codex", "gemini"}
+)
 VALID_EMBEDDING_PROVIDERS: frozenset[str] = frozenset({"local", "openai-compatible", "gemini"})
 VALID_WIRE_APIS: frozenset[str] = frozenset({"chat", "responses"})
 VALID_KV_BACKENDS: frozenset[str] = frozenset({"sqlite", "redis"})
@@ -96,6 +100,12 @@ def _parse_bool(value: str | None, fallback: bool) -> bool:
     return fallback
 
 
+def _parse_reasoning_setting(value: str | None) -> ReasoningSetting | None:
+    """A typo falls back to "auto"."""
+    raw = (_clean_str(value) or "").lower()
+    return next((setting for setting in REASONING_SETTINGS if setting == raw), None)
+
+
 def _parse_allowed_origins(value: str | None) -> list[str]:
     raw = _clean_str(value)
     if not raw:
@@ -132,6 +142,7 @@ class RawEnvSettings(BaseSettings):
     LLM_SEND_CACHE_KEY: str | None = None
     LLM_WIRE_API: str | None = None
     LLM_MAX_TOKENS: str | None = None
+    LLM_REASONING_EFFORT: str | None = None
     AI_GATEWAY_URL: str | None = None
 
     # Pre-wired optional provider keys & fallback
@@ -139,6 +150,7 @@ class RawEnvSettings(BaseSettings):
     GEMINI_API_KEY: str | None = None
     TYPESAFE_API_KEY: str | None = None
     OPENROUTER_API_KEY: str | None = None
+    TAVILY_API_KEY: str | None = None
     FALLBACK_API_KEY_1: str | None = None
     FALLBACK_API_KEY_2: str | None = None
     FALLBACK_API_KEY_3: str | None = None
@@ -224,6 +236,7 @@ class AppConfig(BaseModel):
     llm_send_cache_key: bool = False
     llm_wire_api: OpenAIWireApi = "chat"
     llm_max_tokens: int = DEFAULT_LLM_MAX_TOKENS
+    llm_reasoning_effort: ReasoningSetting | None = None
     ai_gateway_url: str | None = None
 
     openai_api_key: str | None = None
@@ -315,7 +328,7 @@ def parse_config(env: Mapping[str, str | None] | None = None) -> AppConfig:
     if raw_provider not in VALID_LLM_PROVIDERS:
         raise ValueError(
             f'Invalid LLM_PROVIDER "{raw_provider}". '
-            "Expected one of: openai-compatible, openai, gemini."
+            "Expected one of: openai-compatible, openai, openai-codex, gemini."
         )
     llm_provider: LLMProviderKind = raw_provider  # type: ignore[assignment]
 
@@ -369,6 +382,7 @@ def parse_config(env: Mapping[str, str | None] | None = None) -> AppConfig:
         llm_send_cache_key=_parse_bool(get("LLM_SEND_CACHE_KEY"), llm_provider == "openai"),
         llm_wire_api=llm_wire_api,
         llm_max_tokens=_parse_int(get("LLM_MAX_TOKENS"), DEFAULT_LLM_MAX_TOKENS, 128),
+        llm_reasoning_effort=_parse_reasoning_setting(get("LLM_REASONING_EFFORT")),
         ai_gateway_url=_clean_str(get("AI_GATEWAY_URL")),
         openai_api_key=_clean_str(get("OPENAI_API_KEY")),
         gemini_api_key=_clean_str(get("GEMINI_API_KEY")),
@@ -380,6 +394,7 @@ def parse_config(env: Mapping[str, str | None] | None = None) -> AppConfig:
             "OPENAI_API_KEY": _clean_str(get("OPENAI_API_KEY")),
             "TYPESAFE_API_KEY": _clean_str(get("TYPESAFE_API_KEY")),
             "OPENROUTER_API_KEY": _clean_str(get("OPENROUTER_API_KEY")),
+            "TAVILY_API_KEY": _clean_str(get("TAVILY_API_KEY")),
             "FALLBACK_API_KEY_1": _clean_str(get("FALLBACK_API_KEY_1")),
             "FALLBACK_API_KEY_2": _clean_str(get("FALLBACK_API_KEY_2")),
             "FALLBACK_API_KEY_3": _clean_str(get("FALLBACK_API_KEY_3")),

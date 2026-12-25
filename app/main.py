@@ -19,6 +19,7 @@ from app.llm.types import EmbeddingAdapter
 from app.rag.gdrive_sync import sync_google_drive_kb
 from app.routes import AgentDepsFactory, AppRuntime
 from app.routes.admin_access import router as admin_access_router
+from app.routes.admin_codex import router as admin_codex_router
 from app.routes.admin_conversations import router as admin_conversations_router
 from app.routes.admin_core import router as admin_core_router
 from app.routes.admin_kb import router as admin_kb_router
@@ -173,6 +174,7 @@ def create_app(
     app.include_router(public_router)
     app.include_router(admin_access_router)
     app.include_router(admin_core_router)
+    app.include_router(admin_codex_router)
     app.include_router(admin_kb_router)
     app.include_router(admin_conversations_router)
     app.include_router(admin_sales_router)

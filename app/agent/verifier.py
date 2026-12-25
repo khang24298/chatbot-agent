@@ -132,6 +132,11 @@ def _without_links(text: str) -> str:
     return _blank(_blank(_blank(text, _URL_RE), _BARE_URL_RE), _EMAIL_RE)
 
 
+def strip_contacts(text: str) -> str:
+    """Blank links, emails and phone numbers, for text whose contact details are not trusted."""
+    return _blank(_without_links(text), _PHONE_RE)
+
+
 def _check_contacts(
     answer: str,
     trusted: str,

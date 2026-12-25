@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.routing import iter_route_contexts
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, MockTransport, Response
 
 from app.identity.admin import AdminActor, list_audit_entries, write_audit_entry
 from app.main import create_app
@@ -40,6 +40,11 @@ EXPECTED: dict[tuple[str, str], set[str]] = {
     ("DELETE", "/api/admin/models"): OWNER,
     ("POST", "/api/admin/models/reset-cooldown"): OWNER,
     ("POST", "/api/admin/models/test"): OWNER,
+    ("GET", "/api/admin/openai-codex/status"): EDITING,
+    ("POST", "/api/admin/openai-codex/device/start"): OWNER,
+    ("POST", "/api/admin/openai-codex/device/poll"): OWNER,
+    ("POST", "/api/admin/openai-codex/disconnect"): OWNER,
+    ("GET", "/api/admin/openai-codex/models"): OWNER,
     ("POST", "/api/admin/kb/sync"): EDITING,
     ("POST", "/api/admin/kb/reindex"): EDITING,
     ("GET", "/api/admin/kb/status"): EDITING,
@@ -76,6 +81,8 @@ def _app(db: Database, **config: str):
         db=db,
         kv=FakeKVStore(),
         embeddings=FakeEmbeddingAdapter(8),
+        # The matrix calls every route; none of them may reach a real service.
+        http_client=AsyncClient(transport=MockTransport(lambda _: Response(500))),
         enable_scheduler=False,
     )
 

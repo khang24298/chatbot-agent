@@ -350,13 +350,17 @@ async def purge_caches_on_negative_feedback(
     *,
     lang: SupportLang,
     user_question: str,
+    web_search: bool = False,
 ) -> CachePurgeResult:
-    """Auto-purge L0 Exact Cache (KV) and L1 Semantic Cache (SQLite + VectorStore) on thumbs-down."""
+    """Auto-purge L0 Exact Cache (KV) and L1 Semantic Cache (SQLite + VectorStore) on thumbs-down.
+
+    `web_search` must be what the chat path used (see `resolve_web_search_key`).
+    """
     question = user_question.strip()
     if not question:
         return CachePurgeResult(exact_key="", semantic_deleted_ids=[])
 
-    cache_version = await resolve_answer_cache_version(kv, db)
+    cache_version = await resolve_answer_cache_version(kv, db, web_search=web_search)
 
     async def _purge_exact() -> str:
         try:

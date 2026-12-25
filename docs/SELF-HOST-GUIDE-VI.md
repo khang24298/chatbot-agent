@@ -59,6 +59,29 @@ LLM_WIRE_API=chat
 - Hỗ trợ đầy đủ `openai-compatible` (Chat Completions `/v1/chat/completions` & Responses `/v1/responses`), `openai`, và `gemini` (`GEMINI_API_KEY`).
 - Khóa lưu trong **Admin Console → Secret Vault** luôn được ưu tiên cao hơn biến môi trường `.env`.
 
+**Dùng gói ChatGPT (`openai-codex`, model `gpt-6-luna`):** không cần API key.
+
+1. Vào `/admin` → **Model Fallback** → **Connect via Device Code**, mở link và nhập mã.
+2. Bấm **+ OpenAI Codex (gpt-6-luna)** để thêm route, rồi lưu.
+3. Giữ thêm ít nhất một route của nhà cung cấp khác: khi tài khoản ChatGPT bị đăng xuất hoặc hết hạn mức, route đó sẽ trả lời thay.
+
+Token được mã hoá trong SQLite và tự gia hạn. Đổi `SECRETS_ENCRYPTION_KEY` thì phải kết nối lại.
+
+**Mức suy luận (reasoning):** chọn cho từng route trong `/admin`, hoặc đặt `LLM_REASONING_EFFORT` (mặc định `auto`). Mức càng cao càng chậm và tốn hơn. Nhà cung cấp từ chối thiết lập này thì hệ thống tự gọi lại không kèm nó.
+
+**Tìm kiếm web:** thêm `TAVILY_API_KEY` vào `.env` hoặc Secret Vault để bot có công cụ `web_search` (tối đa 2 lần mỗi tin nhắn). Không có key thì bot không có công cụ này. Câu trả lời có tra web không được lưu cache.
+
+**Khi một phần bị lỗi:**
+
+| Phần bị lỗi | Khách nhận được |
+|---|---|
+| ChatGPT bị đăng xuất, hoặc một nhà cung cấp chết | Route kế tiếp trả lời |
+| Tavily chết | Câu trả lời không tra web; lỗi 2 lần liền thì ngừng tra 1 phút |
+| Decision model chết | Bộ luật có sẵn; lỗi 3 lần liền thì bỏ qua model 1 phút |
+| DNS của một `baseUrl` bị chậm | Cấu hình route đã kiểm tra gần nhất vẫn dùng tiếp, không làm đứng các cuộc chat khác |
+
+Nếu mọi route đều chết thì không còn model nào để trả lời, nên hãy cấu hình ít nhất hai nhà cung cấp.
+
 ### 2.2. Cảnh báo Email khi có đánh giá tiêu cực (Resend / SMTP)
 
 Mặc định hệ thống gửi cảnh báo khi người dùng bấm đánh giá `down` (`ADMIN_NOTIFY_ON_RATING=down`, hoặc đổi thành `all`).
@@ -129,6 +152,7 @@ Mặc định hệ thống chạy ở chế độ **`cost-saver`** để tương
   TYPESAFE_API_KEY=
   OPENROUTER_API_KEY=
   ```
+  Ở chế độ `sales-pro`, `typesafe-jev` còn gợi ý giọng điệu, mức suy luận (cho route để `auto`) và có nên tra web hay không. Model `workers-ai-clef` của bản Cloudflare không có ở đây.
   Kết hợp gắn nhãn `tier` (`fast` / `closer` / `any`) cho từng route model để tự động nâng cấp model mạnh khi gặp câu hỏi chốt đơn hoặc phản đối giá.
 - **Golden Q&A ("Dạy Bot"):** Trong Tab 3 (**Conversations**), bấm **"Dạy Bot / Lưu câu mẫu"** ở bất kỳ tin nhắn nào để lưu làm câu trả lời chuẩn, hoặc quản lý CRUD trong Tab 4 (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Dữ liệu lưu trong bảng `golden_qa` và vector namespace `golden_qa` (tự động bỏ qua truy vấn vector khi chưa có mẫu).
 - **Lead Memory & Owner Lead Alerts:** Hệ thống tự động trích xuất nhu cầu, ngân sách và giai đoạn mua (`lead_state_json`, `sales_stage`) và lưu cùng mỗi lượt chat, trước khi trả lời xong; cảnh báo cho chủ shop được gửi sau đó. **Handoff Guard** tự động tạo phiếu bàn giao khi bot xác nhận đã chuyển nhân viên hoặc khách để lại SĐT / tín hiệu `ready_to_buy`, đồng thời gửi cảnh báo Lead cho chủ shop qua Resend/SMTP/Webhook (chống gửi trùng trong 1 giờ qua KV; luôn gửi ngay khi khách để lại SĐT).

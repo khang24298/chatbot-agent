@@ -243,7 +243,10 @@ async def api_admin_test_decision_router(request: Request) -> JSONResponse:
             http_client=rt.http_client,
             now=rt.now,
         )
-        res = await decision_router.decide(DecisionInput(query=query, lang=lang, mode=mode))
+        persona = await get_agent_persona(rt.db)
+        res = await decision_router.decide(
+            DecisionInput(query=query, lang=lang, mode=mode, brand_name=persona.brand_name)
+        )
         effective_tier = resolve_effective_route_tier(res.outcome, res.config)
         return JSONResponse(
             {

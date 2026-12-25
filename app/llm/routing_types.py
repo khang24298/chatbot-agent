@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.config import OpenAIWireApi
+from app.llm.reasoning import ReasoningSetting
 from app.llm.types import ProviderKind
 
 RouteModality = Literal["text", "vision"]
@@ -24,6 +25,7 @@ ALLOWED_API_KEY_ENVS: tuple[str, ...] = (
     "OPENAI_API_KEY",
     "TYPESAFE_API_KEY",
     "OPENROUTER_API_KEY",
+    "TAVILY_API_KEY",
     "FALLBACK_API_KEY_1",
     "FALLBACK_API_KEY_2",
     "FALLBACK_API_KEY_3",
@@ -152,6 +154,8 @@ class ModelRouteConfig(BaseModel):
     supports_tools: bool = Field(default=True, alias="supportsTools")
     max_tokens: int | None = Field(default=None, ge=128, le=16384, alias="maxTokens")
     timeout_ms: int | None = Field(default=None, ge=3000, le=60000, alias="timeoutMs")
+    # None means "auto".
+    reasoning_effort: ReasoningSetting | None = Field(default=None, alias="reasoningEffort")
     tier: RouteTier | None = None
     cache_eligible: bool | None = Field(default=None, alias="cacheEligible")
     cost_input_per_1m: float | None = Field(default=None, ge=0.0, le=1000.0, alias="costInputPer1M")
@@ -238,6 +242,8 @@ class ModelRouteConfig(BaseModel):
             out["maxTokens"] = self.max_tokens
         if self.timeout_ms is not None:
             out["timeoutMs"] = self.timeout_ms
+        if self.reasoning_effort is not None:
+            out["reasoningEffort"] = self.reasoning_effort
         if self.tier is not None:
             out["tier"] = self.tier
         if self.cache_eligible is not None:

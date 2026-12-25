@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -25,8 +27,11 @@ from app.llm.routing_types import (
 from app.llm.types import ProviderKind
 from app.storage.db import Database
 
+logger = logging.getLogger(__name__)
+
 LLM_ROUTING_META_KEY = "llm_routing_config"
 _ISOLATE_CACHE_TTL_MS = 15_000
+_VALIDATION_TIMEOUT_SECONDS = 3.0
 
 
 @dataclass(slots=True)
@@ -57,6 +62,8 @@ class EffectiveRoutingResult:
 
 _isolate_routing_cache: _CachedRoutingEntry | None = None
 _isolate_cooldowns: dict[str, _IsolateCooldownState] = {}
+# The last configuration that passed validation, with the raw text it came from.
+_last_validated: dict[Literal["db", "env"], tuple[str, ModelRoutingConfig]] = {}
 
 
 def make_route_health_key(route_id: str, modality: RouteModality) -> str:
@@ -104,7 +111,9 @@ def set_isolate_cooldown(
     )
 
 
-def _default_api_key_env_for_provider(provider: ProviderKind) -> str:
+def _default_api_key_env_for_provider(provider: ProviderKind) -> str | None:
+    if provider == "openai-codex":
+        return None  # Uses the ChatGPT account connected in /admin.
     if provider == "gemini":
         return "GEMINI_API_KEY"
     if provider == "openai":
@@ -137,6 +146,7 @@ def build_env_default_routing_config(
             supports_tools=True,
             max_tokens=config.llm_max_tokens,
             timeout_ms=DEFAULT_ROUTE_TIMEOUT_MS,
+            reasoning_effort=config.llm_reasoning_effort,
             enabled=True,
         )
     ]
@@ -158,6 +168,7 @@ def build_env_default_routing_config(
                 supports_tools=True,
                 max_tokens=config.llm_max_tokens,
                 timeout_ms=DEFAULT_ROUTE_TIMEOUT_MS,
+                reasoning_effort=config.llm_reasoning_effort,
                 enabled=True,
             )
         )
@@ -195,6 +206,24 @@ def build_env_default_routing_config(
     )
 
 
+async def _validate_off_loop(
+    source: Literal["db", "env"], raw: str, build: Callable[[], ModelRoutingConfig]
+) -> ModelRoutingConfig:
+    """Run `build` in a thread: it looks up each baseUrl in DNS, and a slow lookup on the event
+    loop would freeze every customer's chat. When it takes too long, keep the result it gave for
+    the same text before; text that never passed is not used."""
+    try:
+        config = await asyncio.wait_for(asyncio.to_thread(build), _VALIDATION_TIMEOUT_SECONDS)
+    except TimeoutError:
+        last = _last_validated.get(source)
+        if last is None or last[0] != raw:
+            raise
+        logger.warning("model routing: DNS is slow, keeping the last %s configuration", source)
+        return last[1]
+    _last_validated[source] = (raw, config)
+    return config
+
+
 async def load_effective_routing_config(
     db: Database,
     config: AppConfig,
@@ -222,26 +251,45 @@ async def load_effective_routing_config(
             (LLM_ROUTING_META_KEY,),
         )
         if row and row.get("value"):
-            raw = json.loads(str(row["value"]))
-            validated = ModelRoutingConfigInput.model_validate(raw)
-            resolved = ModelRoutingConfig(
-                version=1,
-                updated_at=str(raw.get("updatedAt") or row.get("updated_at") or _iso_utc(now_dt)),
-                updated_by="admin-api",
-                cooldown_seconds=validated.cooldown_seconds,
-                max_retries_per_route=validated.max_retries_per_route,
-                routes=validated.routes,
-            )
+            text = str(row["value"])
+            raw = json.loads(text)
+
+            def _from_db() -> ModelRoutingConfig:
+                validated = ModelRoutingConfigInput.model_validate(raw)
+                return ModelRoutingConfig(
+                    version=1,
+                    updated_at=str(
+                        raw.get("updatedAt") or row.get("updated_at") or _iso_utc(now_dt)
+                    ),
+                    updated_by="admin-api",
+                    cooldown_seconds=validated.cooldown_seconds,
+                    max_retries_per_route=validated.max_retries_per_route,
+                    routes=validated.routes,
+                )
+
+            resolved = await _validate_off_loop("db", text, _from_db)
             _isolate_routing_cache = _CachedRoutingEntry(
                 source="db",
                 config=resolved,
                 expires_at_ms=now_ms + _ISOLATE_CACHE_TTL_MS,
             )
             return EffectiveRoutingResult(source="db", config=resolved)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "model routing: saved configuration not usable, using env: %s", type(exc).__name__
+        )
 
-    fallback = build_env_default_routing_config(config, now=now_dt)
+    try:
+        fallback = await _validate_off_loop(
+            "env",
+            repr(config),
+            lambda: build_env_default_routing_config(config, now=now_dt),
+        )
+    except TimeoutError:
+        # Only the routes in LLM_FALLBACK_MODELS_JSON need DNS; the primary one does not.
+        fallback = build_env_default_routing_config(
+            config.model_copy(update={"llm_fallback_models_json": None}), now=now_dt
+        )
     _isolate_routing_cache = _CachedRoutingEntry(
         source="env",
         config=fallback,
@@ -258,7 +306,7 @@ async def save_routing_config(
     parsed = (
         data
         if isinstance(data, ModelRoutingConfigInput)
-        else ModelRoutingConfigInput.model_validate(data)
+        else await asyncio.to_thread(ModelRoutingConfigInput.model_validate, data)
     )
     saved = ModelRoutingConfig(
         version=1,

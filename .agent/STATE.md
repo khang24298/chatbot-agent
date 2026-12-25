@@ -1,6 +1,6 @@
 # Workspace State — local-mcp-support-agent-docker
 
-- **Updated:** 2026-12-23 (Gemini via stdio macOS Local MCP)
+- **Updated:** 2026-12-25
 - **Status:** `COMPLETED — PARITY SYNCED THROUGH 896fa17`
 - **Active Goal:** Maintain 100% API, Admin UI, Widget, KB, and test parity with `local-mcp-support-agent` (zero Cloudflare dependency).
 - **Active Plan:** `BM-104` (`docs/SALES-QUALITY-DOCKER-PLAN.md`, APPROVED) & `BM-105` (`docs/SALES-QUALITY-PROMPTS.md`, ACTIVE)
@@ -27,6 +27,8 @@
 - [x] **Sales behaviour + safety pass (2026-12-23, uncommitted):** turn understanding (small model, rules as fallback) and a code-owned policy that picks one action per turn (`app/decision/understanding.py`, `policy.py`, `turn_plan.py`); VAT/contract/SLA are now "unconfirmed, owner must confirm"; verifier (`VERIFIER_MODE=log`), server-side history, `TRUSTED_PROXIES`, atomic rate limit, `db.transaction()`, semantic cache off by default, new suite `evals/sales-behavior/`. Fixes F1-F5, F7, F8 of `docs/CHATBOT-CORE-DESIGN.md`; F6 (real token streaming) is still open. Not yet run against a real model.
 
 - [x] **Voice + access control (2026-12-23, uncommitted):** per-turn voice cues and reply clean-up (`app/agent/voice.py`); `Principal` is required by `hybrid_search`; documents are `public`/`internal` (migration `0006`); admin keys with roles `owner`/`editor`/`agent`/`auditor` and an audit log (`app/identity/admin.py`, `authorize_admin`). SSO, groups and an internal chat channel are not built. Not yet run against a real model.
+
+- [x] **Codex, reasoning, web search, decision advice (2026-12-25, uncommitted):** ported from the CF edition: `openai-codex` provider with ChatGPT Device Code sign-in (`app/llm/openai_codex*.py`, `app/routes/admin_codex.py`), effort per route (`app/llm/reasoning.py`), Tavily `web_search` (`app/tools/web_search.py`), tone/depth/search advice from Jev (`app/decision/advice.py`). Clef needs Workers AI and is not ported. Isolation: `app/resilience.py` breakers, `app/llm/effort_fallback.py`, DNS checks off the event loop (`routing_store.py`). Not yet run against real OpenAI, Tavily or Jev.
 
 ## Blockers
 - None.

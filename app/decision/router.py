@@ -29,12 +29,16 @@ from app.decision.types import (
     normalize_decision_config,
 )
 from app.llm.secret_vault import load_vault_key_map
+from app.resilience import CircuitBreaker
 from app.storage.db import Database
 
 logger = logging.getLogger(__name__)
 
 DECISION_ROUTER_META_KEY = "decision_router_v1"
 _DECISION_CONFIG_TTL_MS = 15_000
+
+# Shared by all chat turns: while the model is down, customers do not wait for its timeout.
+DECISION_BREAKER = CircuitBreaker(failures=3, cooldown_seconds=60)
 
 TRIVIAL_SHORT_PATTERN = re.compile(
     r"^(ok|oke|okay|hi|hello|hey|alo|chao|chao ban|chao shop|chao em|"
@@ -142,6 +146,7 @@ async def save_decision_config(
         config=normalized,
         loaded_at_ms=int(ts_dt.timestamp() * 1000),
     )
+    DECISION_BREAKER.reset()
     return normalized
 
 
@@ -185,6 +190,7 @@ class DecisionRouter:
         http_client: httpx.AsyncClient | None = None,
         now: Callable[[], datetime] | None = None,
         adapter_override: DecisionAdapter | None = None,
+        breaker: CircuitBreaker | None = None,
     ) -> None:
         self._db = db
         self._config = config
@@ -192,6 +198,7 @@ class DecisionRouter:
         self._now = now or (lambda: datetime.now(UTC))
         self._heuristic = HeuristicDecisionAdapter()
         self._adapter_override = adapter_override
+        self._breaker = breaker
 
     async def _resolve_external_api_key(self, api_key_env: str) -> str | None:
         try:
@@ -204,6 +211,19 @@ class DecisionRouter:
 
         from_env = (self._config.fallback_api_keys.get(api_key_env) or "").strip()
         return from_env or None
+
+    async def _ask(self, adapter: DecisionAdapter, input_data: DecisionInput) -> DecisionOutcome:
+        if self._breaker is None:
+            return await adapter.decide(input_data)
+        if self._breaker.is_open:
+            raise RuntimeError("decision model failed repeatedly, skipping it for now")
+        try:
+            outcome = await adapter.decide(input_data)
+        except Exception:
+            self._breaker.record_failure()
+            raise
+        self._breaker.record_success()
+        return outcome
 
     async def decide(
         self,
@@ -253,7 +273,7 @@ class DecisionRouter:
                     f'Unsupported decision provider "{decision_cfg.provider}" in Docker edition'
                 )
 
-            outcome = await adapter.decide(input_data)
+            outcome = await self._ask(adapter, input_data)
             return DecisionRouterResult(config=decision_cfg, outcome=outcome)
         except Exception as exc:  # noqa: BLE001
             logger.warning(

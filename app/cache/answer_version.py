@@ -24,8 +24,13 @@ async def resolve_answer_cache_version(
     kv: KVStore,
     db: Database,
     principal: Principal | None = None,
+    *,
+    web_search: bool = False,
 ) -> str:
-    """Combine KB, hot data, persona, prompt revision and read access into one KV-key-safe version."""
+    """Combine everything that shapes an answer into one KV-key-safe version.
+
+    `web_search`: whether that tool is offered, which changes the prompt.
+    """
     scope = (principal or public_visitor()).cache_scope
     data_version = compose_cache_version(
         await get_active_kb_version(kv, db),
@@ -37,5 +42,7 @@ async def resolve_answer_cache_version(
         logger.warning("answer-version: persona lookup failed: %s", exc)
         persona_version = "unknown"
     return _UNSAFE_KEY_CHARS_RE.sub(
-        "_", f"{data_version}:p{persona_version}:r{ANSWER_REVISION}:a{scope}"
+        "_",
+        f"{data_version}:p{persona_version}:r{ANSWER_REVISION}:a{scope}"
+        + (":web" if web_search else ""),
     )

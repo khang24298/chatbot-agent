@@ -8,11 +8,14 @@ import httpx
 
 from app.config import AppConfig
 from app.llm.gemini import DEFAULT_GEMINI_BASE_URL, GeminiAdapter
+from app.llm.openai_codex import OpenAICodexAdapter
 from app.llm.openai_compatible import DEFAULT_OPENAI_BASE_URL, OpenAICompatibleAdapter
 from app.llm.routing_types import ALLOWED_API_KEY_ENVS, ModelRouteConfig
 from app.llm.types import LLMAdapter, ProviderKind, SupportLang
+from app.storage.db import Database
 
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+DEFAULT_OPENAI_CODEX_MODEL = "gpt-6-luna"
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 
 
@@ -49,6 +52,8 @@ def resolve_models(
     if not primary_model:
         if provider == "openai":
             primary_model = DEFAULT_OPENAI_MODEL
+        elif provider == "openai-codex":
+            primary_model = DEFAULT_OPENAI_CODEX_MODEL
         elif provider == "gemini":
             primary_model = DEFAULT_GEMINI_MODEL
         else:
@@ -66,6 +71,7 @@ def create_llm_adapter(
     config: AppConfig,
     *,
     provider: ProviderKind | None = None,
+    db: Database | None = None,
     http_client: httpx.AsyncClient | None = None,
     extra_headers: dict[str, str] | None = None,
     gemini_cached_content_name: str | None = None,
@@ -127,6 +133,17 @@ def create_llm_adapter(
             http_client=http_client,
         )
 
+    if resolved_provider == "openai-codex":
+        if db is None:
+            raise ValueError('LLM_PROVIDER="openai-codex" requires database access.')
+        # LLM_BASE_URL is not used: it belongs to another provider, which must not get the token.
+        return OpenAICodexAdapter(
+            db=db,
+            config=config,
+            extra_headers=extra_headers,
+            http_client=http_client,
+        )
+
     raise ValueError(f'Unsupported LLM provider "{resolved_provider}".')
 
 
@@ -134,6 +151,7 @@ def create_llm_client_bundle(
     config: AppConfig,
     *,
     provider: ProviderKind | None = None,
+    db: Database | None = None,
     http_client: httpx.AsyncClient | None = None,
     extra_headers: dict[str, str] | None = None,
     gemini_cached_content_name: str | None = None,
@@ -143,6 +161,7 @@ def create_llm_client_bundle(
     adapter = create_llm_adapter(
         config,
         provider=resolved_provider,
+        db=db,
         http_client=http_client,
         extra_headers=extra_headers,
         gemini_cached_content_name=gemini_cached_content_name,
@@ -166,6 +185,8 @@ def resolve_route_api_key(
             return vault_keys[name]
         return config.fallback_api_keys.get(name)
 
+    if route.provider == "openai-codex":
+        return None
     if route.api_key_env:
         return lookup(route.api_key_env)
     if route.provider == "gemini":
@@ -189,7 +210,11 @@ def is_route_api_key_configured(
     route: ModelRouteConfig,
     config: AppConfig,
     vault_keys: dict[str, str] | None = None,
+    *,
+    codex_connected: bool = False,
 ) -> bool:
+    if route.provider == "openai-codex":
+        return codex_connected
     return bool(resolve_route_api_key(route, config, vault_keys))
 
 
@@ -204,6 +229,7 @@ def create_llm_adapter_for_route(
     route: ModelRouteConfig,
     config: AppConfig,
     *,
+    db: Database | None = None,
     http_client: httpx.AsyncClient | None = None,
     extra_headers: dict[str, str] | None = None,
     vault_keys: dict[str, str] | None = None,
@@ -251,6 +277,18 @@ def create_llm_adapter_for_route(
         return GeminiAdapter(
             api_key=api_key,
             base_url=route.base_url or DEFAULT_GEMINI_BASE_URL,
+            extra_headers=extra_headers,
+            http_client=http_client,
+        )
+
+    if route.provider == "openai-codex":
+        if db is None:
+            raise ValueError(f'Route "{route.id}" (openai-codex) requires database access.')
+        return OpenAICodexAdapter(
+            db=db,
+            config=config,
+            base_url=route.base_url,
+            send_cache_key=route.send_cache_key is not False,
             extra_headers=extra_headers,
             http_client=http_client,
         )

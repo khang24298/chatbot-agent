@@ -8,7 +8,7 @@ import logging
 import re
 import unicodedata
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -21,10 +21,10 @@ from app.agent.prompt import (
     OFFICIAL_SUPPORT_EMAIL,
     OFFICIAL_TELEGRAM_HANDLE,
     OFFICIAL_ZALO_PHONE,
-    V1_TOOL_DEFINITIONS,
     build_action_guidance,
     build_dynamic_user_turn,
     build_static_system_message,
+    build_tool_definitions,
 )
 from app.agent.sanitize import safe_tool_error, sanitize_history_text, sanitize_tool_output
 from app.agent.turn_steps import (
@@ -34,6 +34,7 @@ from app.agent.turn_steps import (
     check_answer,
     plan_customer_turn,
 )
+from app.agent.verifier import strip_contacts
 from app.agent.voice import build_voice_guidance, polish_reply, read_voice_cues
 from app.cache.answer_version import resolve_answer_cache_version
 from app.cache.exact_cache import get_active_kb_version, get_exact_cache, put_exact_cache
@@ -50,7 +51,12 @@ from app.conversations.lead_memory import (
     get_lead_state,
     update_lead_state_for_turn,
 )
-from app.decision.router import DecisionRouter
+from app.decision.advice import (
+    build_tone_guidance,
+    build_web_search_hint,
+    suggest_effort,
+)
+from app.decision.router import DECISION_BREAKER, DecisionRouter
 from app.decision.turn_plan import PolicyState, TurnPlan
 from app.decision.types import (
     DecisionHistoryMessage,
@@ -66,6 +72,7 @@ from app.identity import Principal, public_visitor
 from app.llm.embeddings import create_embedding_adapter
 from app.llm.factory import create_llm_client_bundle, resolve_cache_key
 from app.llm.fallback_router import FallbackLLMRouter, PreferredRouteTier
+from app.llm.reasoning import ReasoningEffort
 from app.llm.types import (
     EmbeddingAdapter,
     HandoffCard,
@@ -102,6 +109,15 @@ from app.tools.diagnose_setup import DiagnoseSetupArgs, execute_diagnose_setup
 from app.tools.get_hot_data import GetHotDataArgs, execute_get_hot_data
 from app.tools.get_latest_release import GetLatestReleaseArgs, execute_get_latest_release
 from app.tools.search_kb import SearchKbArgs, execute_search_kb
+from app.tools.web_search import (
+    MAX_WEB_SEARCHES_PER_TURN,
+    WEB_SEARCH_TIMEOUT_MS,
+    WebSearchArgs,
+    WebSearchResult,
+    cited_web_sources,
+    execute_web_search,
+    resolve_web_search_key,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -234,7 +250,7 @@ def create_support_agent_deps(
     now: Callable[[], datetime] | None = None,
 ) -> SupportAgentDeps:
     try:
-        bundle = create_llm_client_bundle(config, http_client=http_client)
+        bundle = create_llm_client_bundle(config, db=db, http_client=http_client)
         llm_adapter: LLMAdapter = bundle.adapter
         primary_model = bundle.primary_model
         escalation_model = bundle.escalation_model
@@ -258,6 +274,7 @@ def create_support_agent_deps(
         config=config,
         http_client=http_client,
         now=now,
+        breaker=DECISION_BREAKER,
     )
     return SupportAgentDeps(
         db=db,
@@ -484,6 +501,14 @@ class _ExecutedToolOutcome:
     ok: bool
     handoff_card: HandoffCard | None = None
     added_sources: list[str] | None = None
+    # Pages a web search found; the answer decides which of them count as sources.
+    web_results: list[WebSearchResult] | None = None
+
+
+def _tool_timeout_ms(name: str, config: AppConfig) -> int:
+    if name == "web_search":
+        return max(config.tool_timeout_ms, WEB_SEARCH_TIMEOUT_MS)
+    return max(50, config.tool_timeout_ms)
 
 
 def _format_validation_issues(err: ValidationError) -> list[str]:
@@ -501,6 +526,7 @@ async def _execute_single_tool_call(
     persona: AgentPersonaConfig | None = None,
     *,
     principal: Principal,
+    web_search_key: str | None = None,
 ) -> _ExecutedToolOutcome:
     raw_args = call.arguments if isinstance(call.arguments, dict) else {}
 
@@ -615,6 +641,29 @@ async def _execute_single_tool_call(
             ],
         )
 
+    if call.name == "web_search" and web_search_key:
+        try:
+            parsed = WebSearchArgs.model_validate(raw_args)
+        except ValidationError as exc:
+            return _ExecutedToolOutcome(
+                ok=False,
+                output={
+                    "error": "Invalid arguments for web_search",
+                    "issues": _format_validation_issues(exc),
+                },
+            )
+        found = await execute_web_search(
+            parsed,
+            api_key=web_search_key,
+            http_client=deps.http_client,
+            # Gives up just before the loop does, so the model gets the friendly note.
+            timeout_ms=_tool_timeout_ms(call.name, deps.config) - 500,
+        )
+        # A failed search is no reason to switch to the escalation model.
+        return _ExecutedToolOutcome(
+            ok=True, output=found.to_tool_output(), web_results=found.results
+        )
+
     return _ExecutedToolOutcome(
         ok=False,
         output={"error": f'Unknown tool "{call.name}".'},
@@ -641,29 +690,31 @@ async def _call_llm_with_escalation(
     tools: Sequence[ToolDefinition],
     temperature: float | None = None,
     preferred_tier: PreferredRouteTier | None = None,
+    suggested_effort: ReasoningEffort | None = None,
 ) -> tuple[LLMResponse, bool, bool]:
     """Returns `(response, escalated, threw)`."""
     request_tools = list(tools) or None
     max_tokens = deps.config.llm_max_tokens or DEFAULT_LLM_MAX_TOKENS
     eff_temperature = DEFAULT_LLM_TEMPERATURE if temperature is None else temperature
 
+    request = LLMRequest(
+        model=model,
+        messages=messages,
+        tools=request_tools,
+        max_tokens=max_tokens,
+        temperature=eff_temperature,
+        # The router uses each route's own setting instead.
+        reasoning_effort=deps.config.llm_reasoning_effort,
+        suggested_effort=suggested_effort,
+        cache_key=cache_key,
+    )
     primary_response: LLMResponse | None = None
     primary_error: BaseException | None = None
 
     if deps.llm_router is not None:
         for attempt in range(2):
             try:
-                routed = await deps.llm_router.complete(
-                    LLMRequest(
-                        model=model,
-                        messages=messages,
-                        tools=request_tools,
-                        max_tokens=max_tokens,
-                        temperature=eff_temperature,
-                        cache_key=cache_key,
-                    ),
-                    preferred_tier=preferred_tier,
-                )
+                routed = await deps.llm_router.complete(request, preferred_tier=preferred_tier)
                 if routed.finish_reason != "error" or attempt == 1:
                     did_fallback = bool(routed.routing_meta and routed.routing_meta.fallback_used)
                     return routed, did_fallback, False
@@ -675,16 +726,7 @@ async def _call_llm_with_escalation(
             await asyncio.sleep(0.4)
     else:
         try:
-            primary_response = await deps.llm.complete(
-                LLMRequest(
-                    model=model,
-                    messages=messages,
-                    tools=request_tools,
-                    max_tokens=max_tokens,
-                    temperature=eff_temperature,
-                    cache_key=cache_key,
-                )
-            )
+            primary_response = await deps.llm.complete(request)
             if primary_response.finish_reason != "error":
                 return primary_response, False, False
         except Exception as exc:  # noqa: BLE001
@@ -693,14 +735,7 @@ async def _call_llm_with_escalation(
         if deps.escalation_model and deps.escalation_model != model:
             try:
                 esc_response = await deps.llm.complete(
-                    LLMRequest(
-                        model=deps.escalation_model,
-                        messages=messages,
-                        tools=request_tools,
-                        max_tokens=max_tokens,
-                        temperature=eff_temperature,
-                        cache_key=cache_key,
-                    )
+                    replace(request, model=deps.escalation_model)
                 )
                 return esc_response, True, False
             except Exception as esc_exc:  # noqa: BLE001
@@ -767,7 +802,11 @@ async def run_support_agent(
         persona: AgentPersonaConfig | None = await get_agent_persona(deps.db)
     except Exception:  # noqa: BLE001
         persona = None
-    cache_version = await resolve_answer_cache_version(deps.kv, deps.db, agent_input.principal)
+    web_search_key = await resolve_web_search_key(deps.db, deps.config)
+    web_search = web_search_key is not None
+    cache_version = await resolve_answer_cache_version(
+        deps.kv, deps.db, agent_input.principal, web_search=web_search
+    )
 
     try:
         bypass_hot_keywords = await get_bypass_hot_data_keywords(deps.db, lang)
@@ -864,6 +903,7 @@ async def run_support_agent(
                         recent_history=decision_history,
                         has_images=has_images,
                         budget_exceeded=agent_input.budget_exceeded,
+                        brand_name=persona.brand_name if persona is not None else None,
                         mode=active_mode,
                     )
                 )
@@ -1147,17 +1187,19 @@ async def run_support_agent(
             golden_examples = []
 
     plan = planned.plan if planned is not None and use_persona_prompt else None
-    tools = [
-        tool
-        for tool in V1_TOOL_DEFINITIONS
-        if plan is None or plan.card_policy != "blocked" or tool.name != "build_handoff_card"
-    ]
+    tools = build_tool_definitions(
+        web_search=web_search,
+        handoff_card=plan is None or plan.card_policy != "blocked",
+    )
+    suggested_effort = suggest_effort(decision_outcome)
+    tone_guidance = build_tone_guidance(decision_outcome, lang)
+    voice_guidance = "\n".join(filter(None, [build_voice_guidance(voice, lang), tone_guidance]))
 
     messages: list[LLMMessage] = [
         (
-            build_static_system_message(persona, lang)
+            build_static_system_message(persona, lang, web_search=web_search)
             if use_persona_prompt
-            else build_static_system_message()
+            else build_static_system_message(web_search=web_search)
         ),
         *[LLMMessage(role=msg.role, content=sanitize_history_text(msg.content)) for msg in history],
         LLMMessage(
@@ -1171,7 +1213,8 @@ async def run_support_agent(
                 customer_memory=customer_memory,
                 golden_examples=golden_examples,
                 action_guidance=build_action_guidance(plan, lang) if plan is not None else None,
-                voice_guidance=build_voice_guidance(voice, lang) if use_persona_prompt else None,
+                voice_guidance=voice_guidance if use_persona_prompt else None,
+                tool_hint=build_web_search_hint(decision_outcome, lang) if web_search else None,
             ),
             images=images,
         ),
@@ -1197,6 +1240,8 @@ async def run_support_agent(
         _add_usage(usage, planned.usage)
     tools_used: list[str] = []
     tool_evidence: list[str] = []
+    web_searches = 0
+    web_results: list[WebSearchResult] = []
     handoff_card: HandoffCard | None = None
     active_model = deps.primary_model
     escalated = False
@@ -1212,8 +1257,6 @@ async def run_support_agent(
     route_cache_eligible = True
     cost_input_per_1m: float | None = None
     cost_output_per_1m: float | None = None
-
-    timeout_sec = max(0.05, deps.config.tool_timeout_ms / 1000.0)
 
     for step in range(1, max_steps + 1):
         steps_used = step
@@ -1231,6 +1274,7 @@ async def run_support_agent(
             tools=tools,
             temperature=step_temperature,
             preferred_tier=requested_tier,
+            suggested_effort=suggested_effort,
         )
 
         step_attempts = (
@@ -1285,12 +1329,26 @@ async def run_support_agent(
         for tool_call in response.tool_calls:
             tools_used.append(tool_call.name)
             try:
-                outcome = await asyncio.wait_for(
-                    _execute_single_tool_call(
-                        tool_call, deps, persona=persona, principal=agent_input.principal
-                    ),
-                    timeout=timeout_sec,
-                )
+                web_searches += tool_call.name == "web_search"
+                if tool_call.name == "web_search" and web_searches > MAX_WEB_SEARCHES_PER_TURN:
+                    outcome = _ExecutedToolOutcome(
+                        ok=True,
+                        output={
+                            "error": "Search limit for this message reached. "
+                            "Answer with what you have."
+                        },
+                    )
+                else:
+                    outcome = await asyncio.wait_for(
+                        _execute_single_tool_call(
+                            tool_call,
+                            deps,
+                            persona=persona,
+                            principal=agent_input.principal,
+                            web_search_key=web_search_key,
+                        ),
+                        timeout=_tool_timeout_ms(tool_call.name, deps.config) / 1000,
+                    )
             except Exception as exc:  # noqa: BLE001
                 step_had_tool_error = True
                 outcome = _ExecutedToolOutcome(
@@ -1308,7 +1366,14 @@ async def run_support_agent(
                         sources.append(src)
 
             tool_content = sanitize_tool_output(outcome.output)
-            if outcome.ok and tool_call.name != "build_handoff_card":
+            if outcome.web_results is not None:
+                web_results.extend(outcome.web_results)
+                # A stranger's phone number or link in a page must not pass as one of ours.
+                tool_evidence.extend(
+                    f"{page.url}\n{strip_contacts(f'{page.title} {page.snippet}')}"
+                    for page in outcome.web_results
+                )
+            elif outcome.ok and tool_call.name != "build_handoff_card":
                 # The card echoes customer text, so it proves nothing.
                 tool_evidence.append(tool_content)
             messages.append(
@@ -1334,6 +1399,7 @@ async def run_support_agent(
                 messages=messages,
                 cache_key=cache_key,
                 tools=(),
+                suggested_effort=suggested_effort,
             )
             llm_calls += 2 if synth_esc else 1
             if synth_esc:
@@ -1420,6 +1486,7 @@ async def run_support_agent(
         )
         if use_persona_prompt and not checked.rejected:
             final_answer = polish_reply(final_answer, voice, lang)
+    sources.extend(cited_web_sources(web_results, final_answer))
 
     # -------------------------------------------------------------------------
     # Post-Response Pipeline (background callbacks)
