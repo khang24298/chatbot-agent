@@ -1,6 +1,28 @@
 # Local MCP Support Agent — Docker Self-Hosted Edition
 
-Standalone, zero-Cloudflare Python 3.12 + FastAPI + Docker edition of **Local MCP Support Agent** with 100% API, Shadow-DOM Widget, Admin Console, and test parity.
+Self-hosted sales and support chatbot: Python 3.12 + FastAPI + SQLite in one Docker container, with a website widget, chat channels and an admin console. It started as a port of the Cloudflare edition of **Local MCP Support Agent** and now has features of its own.
+
+## Status
+
+Runs today for Local MCP. Not yet ready for other businesses; [docs/RELEASE-PLAN-SMB.md](docs/RELEASE-PLAN-SMB.md) (Vietnamese) says what is missing and in which order it will be built.
+
+| Area | Today | Not yet |
+|---|---|---|
+| Channels | Website widget, Zalo Bot | Telegram, Messenger, Zalo OA |
+| Bots | One sales bot, plus any number of custom agents | Sales features (lead memory, Golden Q&A, turn planning) for custom agents; own persona per channel |
+| Live data | Price and promotion tables from a link, a file or a webhook | Product catalog. A source keeps at most 200 rows and 12,000 characters (default 80 rows, 4,000), and the rest is dropped |
+| People | Contact card, alerts by email or webhook, flags on a 👎 or a failed reply | Replying from `/admin`, pausing the bot in a chat, flagging unhappy customers automatically |
+| Branding | Brand, contacts and product facts can be edited in `/admin` | Widget texts, hand-off cards, alert emails and two tools still name Local MCP |
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [SELF-HOST-GUIDE-VI.md](docs/SELF-HOST-GUIDE-VI.md) | Installing and running it (Vietnamese) |
+| [CHANNELS.md](docs/CHANNELS.md) | Developers: channels, custom agents, knowledge bases |
+| [RELEASE-PLAN-SMB.md](docs/RELEASE-PLAN-SMB.md) | Release plan for small and medium businesses (Vietnamese) |
+| [CHATBOT-CORE-DESIGN.md](docs/CHATBOT-CORE-DESIGN.md) | Longer-term design; its first table says what is built (Vietnamese) |
+| `DOCKER-PYTHON-*.md`, `SALES-QUALITY-*.md`, `AGENT-PROMPTS.md` | History: finished plans and their prompts |
 
 ## Highlights
 
@@ -67,11 +89,24 @@ Keep port 8000 closed to the internet when you set this. Do not set uvicorn's `F
 All sales-quality features stay disabled by default (`mode: "cost-saver"`) so existing deployments keep zero extra latency or token cost until enabled in `/admin`:
 
 - **`cost-saver` vs `sales-pro`:** Switch modes in `/admin` -> **Persona & Sales**. `cost-saver` uses the zero-cost `heuristic` router and compact prompt; `sales-pro` unlocks the Vietnamese product truth table, tiered `fast`/`closer` escalation, Golden Q&A retrieval, Lead Memory, and Owner Lead Alerts.
-- **Persona Studio:** Configure brand name, Vietnamese register (`viRegister`), sales playbook, handoff contact info, golden dialogues, and strict guardrails in Tab 4 (**Persona & Sales**) or via `GET/PUT /api/admin/persona`.
-- **Decision Router (`heuristic` / `typesafe-jev`):** Defaults to the built-in 0ms/$0 `heuristic` classifier. To enable `typesafe-jev` (`jev-1.16.0` via TypeSafe API or `typesafe/jev-1.16` via OpenRouter with a 650ms fail-open timeout), set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY` (or store them in Secret Vault), configure it in Tab 1 (**Model & Routing**), and verify with **Live Test** (`POST /api/admin/decision-router/test`). In `sales-pro` mode it also suggests the tone, the reasoning effort (for routes set to `auto`) and whether to search the web.
-- **Golden Q&A ("Dạy Bot"):** Promote strong replies from Tab 3 (**Conversations**) with one click (**Dạy Bot / Lưu câu mẫu**) or manage entries in Tab 4 (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Stored in SQLite `golden_qa` and the `golden_qa` vector namespace (gated to 0 vector queries when empty).
+- **Persona Studio:** Configure brand name, Vietnamese register (`viRegister`), sales playbook, handoff contact info, golden dialogues, and strict guardrails in the **Persona & Sales** tab or via `GET/PUT /api/admin/persona`.
+- **Decision Router (`heuristic` / `typesafe-jev`):** Defaults to the built-in 0ms/$0 `heuristic` classifier. To enable `typesafe-jev` (`jev-1.16.0` via TypeSafe API or `typesafe/jev-1.16` via OpenRouter with a 650ms fail-open timeout), set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY` (or store them in Secret Vault), configure it in the **Model Fallback** tab, and verify with **Live Test** (`POST /api/admin/decision-router/test`). In `sales-pro` mode it also suggests the tone, the reasoning effort (for routes set to `auto`) and whether to search the web.
+- **Golden Q&A ("Dạy Bot"):** Promote strong replies from the **Conversations** tab with one click (**Dạy Bot / Lưu câu mẫu**) or manage entries in **Persona & Sales** (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Stored in SQLite `golden_qa` and the `golden_qa` vector namespace (gated to 0 vector queries when empty).
 - **Lead Memory & Owner Lead Alerts:** Conversation lead state (`lead_state_json`, `sales_stage`) is saved with each turn, before the reply completes; owner alerts are sent afterwards. The Handoff Guard automatically creates a handoff card when the bot confirms escalation or a visitor shares a phone number / `ready_to_buy` signal, triggering deduplicated owner alerts (1-hour KV dedup, bypassed on phone numbers) via Resend, SMTP, or webhook.
 - **SSE Streaming (`POST /api/chat?stream=1`):** Streams `text/event-stream` frames (`event: status`, `event: delta`, `event: done`) while keeping standard JSON on `POST /api/chat`. Supported automatically by the bundled `static/widget.js` (with clickable links).
+
+## Alerts and Flags
+
+Set `ADMIN_NOTIFY_EMAIL` before you set up Resend, SMTP or a webhook. Its default is the Local MCP address, so alerts holding your customers' messages would go there.
+
+| What happens | Flagged in Conversations | Alert |
+|---|---|---|
+| 👎 on the website widget | Yes | Yes |
+| The bot sends a contact card (asks for a person, complains, wants to buy, leaves a phone number) | No | Yes, at most one an hour per chat and card type; always for a phone number |
+| A channel message the bot could not answer or deliver | Yes | Only if it holds a phone number |
+| The bot says it does not know, or the customer is unhappy without asking for a person | No | No |
+
+The bot keeps answering in every case. To take over, contact the customer outside `/admin`.
 
 ## When a Part Fails
 
@@ -88,7 +123,7 @@ If every route fails there is no model left to answer, so configure at least two
 ## Upgrading Existing Deployments
 
 1. Back up `/data/support-agent.db` (see Backup & Restore below).
-2. Rebuild and restart the container (`docker compose up -d --build`). On boot, the server automatically applies `migrations/0005_sales_quality.sql` (adding `title_folded`/`content_folded`, rebuilding `kb_chunks_fts`, adding lead/decision columns, and creating `golden_qa`).
+2. Rebuild and restart the container (`docker compose up -d --build`). On boot, the server applies every new file in `migrations/`. `0005_sales_quality.sql` needs step 3 below (it adds `title_folded`/`content_folded`, rebuilds `kb_chunks_fts`, adds lead/decision columns, and creates `golden_qa`).
 3. Populate `title_folded` and `content_folded` for existing KB chunks to enable accent-insensitive Vietnamese FTS5 search:
    ```bash
    # Option A: Re-ingest local Markdown KB files
@@ -99,7 +134,7 @@ If every route fails there is no model left to answer, so configure at least two
      -H "Authorization: Bearer $ADMIN_API_KEY"
    ```
 
-Migration `0007` (channels, agents, knowledge bases) also runs on boot; existing conversations are kept as channel `website`.
+Migrations `0006` (document access, admin keys, audit log) and `0007` (channels, agents, knowledge bases) need no extra step. Existing documents stay public, and existing conversations are kept as channel `website`.
 
 ## Backup & Restore SQLite
 

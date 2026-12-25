@@ -5,6 +5,19 @@
 - **Code đối chiếu:** commit `0ee20ae` cộng các thay đổi chưa commit trong working tree ngày 2026-12-23
 - **Phạm vi:** chỉ repo này. `local-mcp-support-agent` (bản Cloudflare) không bị sửa.
 
+**Đã xây tới đâu (cập nhật 2026-12-25).** Kế hoạch gần hơn, cho doanh nghiệp vừa và nhỏ, ở [RELEASE-PLAN-SMB.md](RELEASE-PLAN-SMB.md). Khi hai tài liệu khác nhau thì theo bản đó. Nội dung bên dưới giữ như lúc viết.
+
+| Phần trong thiết kế | Hiện trạng |
+|---|---|
+| Phase 0, F1–F5, F7, F8 | Xong, đã commit. F6 (stream thật) còn mở |
+| `Principal`, policy tài liệu, vai trò admin, nhật ký (mục 7) | Xong, migration `0006`. Chưa có SSO và nhóm |
+| Kênh chat, hàng đợi, chống trùng (mục 11.1, 11.2) | Xong khung và Zalo Bot, migration `0007`. Xem [CHANNELS.md](CHANNELS.md) |
+| Agent Profile (mục 5) | Một phần: bot riêng có hướng dẫn, công cụ, kho tài liệu. Chưa có `kind`, persona riêng |
+| Verifier (mục 8.4) | Xong, mặc định chỉ ghi log |
+| Người thật tiếp quản (11.3), ticket, playbook, connector, Tool Registry | Chưa làm |
+
+Số thứ tự migration ở mục 12 không còn đúng: `0006` và `0007` đã dùng cho nội dung ghi ở bảng trên.
+
 ---
 
 ## 1. Tóm tắt

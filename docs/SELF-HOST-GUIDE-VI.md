@@ -34,7 +34,7 @@ docker compose exec support-agent python scripts/ingest_kb.py
 ### Bước 3: Cấu hình LLM & Nhúng Widget
 
 1. Mở Admin Console tại `http://<VPS_IP>:8000/admin` và đăng nhập bằng `ADMIN_API_KEY` trong `.env`.
-2. Vào tab **Overview & Model Fallback** → thêm API key trong **Secret Vault** (mã hóa AES-256-GCM trong SQLite) và cấu hình tuyến model chính + dự phòng.
+2. Vào tab **Model Fallback** → thêm API key trong **Secret Vault** (mã hóa AES-256-GCM trong SQLite) và cấu hình tuyến model chính + dự phòng.
 3. Nhúng Widget vào website của bạn (nhớ thêm domain vào `ALLOWED_ORIGINS` trong `.env`):
    ```html
    <script src="https://support.yourdomain.com/widget.js" defer></script>
@@ -82,9 +82,18 @@ Token được mã hoá trong SQLite và tự gia hạn. Đổi `SECRETS_ENCRYPT
 
 Nếu mọi route đều chết thì không còn model nào để trả lời, nên hãy cấu hình ít nhất hai nhà cung cấp.
 
-### 2.2. Cảnh báo Email khi có đánh giá tiêu cực (Resend / SMTP)
+### 2.2. Cảnh báo cho chủ shop (Resend / SMTP / Webhook)
 
-Mặc định hệ thống gửi cảnh báo khi người dùng bấm đánh giá `down` (`ADMIN_NOTIFY_ON_RATING=down`, hoặc đổi thành `all`).
+> **Đặt `ADMIN_NOTIFY_EMAIL` trước tiên.** Nếu để nguyên, cảnh báo kèm tin nhắn của khách sẽ gửi tới địa chỉ mặc định của Local MCP, không phải tới bạn.
+
+| Chuyện xảy ra | Gắn cờ trong Conversations | Gửi cảnh báo |
+|---|---|---|
+| Khách bấm 👎 trên website | Có | Có. `ADMIN_NOTIFY_ON_RATING=all` (nhận cả 👍) hiện chưa có tác dụng |
+| Bot gửi phiếu liên hệ: khách đòi gặp người, phàn nàn, muốn mua, để lại số điện thoại | Không | Có, tối đa 1 lần mỗi giờ cho một cuộc chat và một loại phiếu; có số điện thoại thì luôn gửi |
+| Tin từ kênh chat mà bot không trả lời hoặc không gửi được | Có | Chỉ khi tin có số điện thoại |
+| Bot nói chưa có thông tin, hoặc khách bực nhưng không đòi gặp người | Không | Không |
+
+Trong mọi trường hợp bot vẫn tiếp tục trả lời. Muốn tự trả lời khách, bạn phải liên hệ ngoài `/admin`.
 
 **Cách A — Resend API:**
 ```env
@@ -126,6 +135,8 @@ curl -X POST http://127.0.0.1:8000/api/admin/kb/sync \
 
 - Thêm nguồn dữ liệu sống (Google Sheets, CSV, XLSX, JSON, GitHub raw) trực tiếp trong Admin Console → tab **Knowledge Base** → **Hot-Data Sources**.
 - Các nguồn dạng `link` được tự động làm mới theo lịch trình định kỳ.
+- **Giới hạn:** mỗi nguồn giữ tối đa 200 dòng và 12.000 ký tự (mặc định 80 dòng, 4.000 ký tự). **Phần vượt quá bị cắt và bot không biết là có.** Bảng 500 sản phẩm để mặc định chỉ còn khoảng 67 dòng. Shop nhiều hàng nên chia thành nhiều nguồn nhỏ theo nhóm hàng và xem lại bằng nút Preview.
+- Bot lọc trong bảng theo đúng dấu tiếng Việt. Không khớp thì bot nhận cả bảng đã cắt.
 - Các nguồn dạng `webhook` nhận push realtime tại `POST /api/hot-data/webhook/<source_id>`, xác thực bằng chữ ký HMAC-SHA256 từ `HOT_DATA_WEBHOOK_SECRET` (hỗ trợ `generic`, `google-apps-script`, `github-release`).
 
 ### 2.5. Scale nhiều replica với Redis (Tuỳ chọn)
@@ -146,15 +157,15 @@ Mặc định chỉ chạy 1 container (`KV_BACKEND=sqlite`). Khi cần scale nh
 
 Mặc định hệ thống chạy ở chế độ **`cost-saver`** để tương thích ngược và tối ưu chi phí (dùng bộ phân loại `heuristic` 0đ/0ms). Bạn có thể bật **`sales-pro`** bất cứ lúc nào trong `/admin` mà không cần restart container:
 
-- **Persona Studio (Tab 4 — Persona & Sales):** Tùy chỉnh chế độ (`cost-saver` / `sales-pro`), tên thương hiệu (`brandName`), kiểu xưng hô tiếng Việt (`viRegister`), kịch bản bán hàng (`salesPlaybook`), thông tin liên hệ chuyển nhân viên (`contacts`), hội thoại mẫu (`goldenDialogues`) và quy tắc chặn (`strictGuardrails`) qua UI hoặc `GET/PUT /api/admin/persona`.
-- **Decision Router (`heuristic` / `typesafe-jev`):** Cấu hình tại Tab 1 (**Model & Routing**) kèm công cụ **Live Test** (`POST /api/admin/decision-router/test`). Mặc định dùng `heuristic` (0đ/0ms). Để dùng `typesafe-jev` (`jev-1.16.0` qua TypeSafe API hoặc `typesafe/jev-1.16` qua OpenRouter, timeout cứng 650ms tự động fail-open về `heuristic`), thêm vào `.env` (hoặc lưu trong Secret Vault):
+- **Persona Studio (tab Persona & Sales):** Tùy chỉnh chế độ (`cost-saver` / `sales-pro`), tên thương hiệu (`brandName`), kiểu xưng hô tiếng Việt (`viRegister`), kịch bản bán hàng (`salesPlaybook`), thông tin liên hệ chuyển nhân viên (`contacts`), hội thoại mẫu (`goldenDialogues`) và quy tắc chặn (`strictGuardrails`) qua UI hoặc `GET/PUT /api/admin/persona`.
+- **Decision Router (`heuristic` / `typesafe-jev`):** Cấu hình tại tab **Model Fallback** kèm công cụ **Live Test** (`POST /api/admin/decision-router/test`). Mặc định dùng `heuristic` (0đ/0ms). Để dùng `typesafe-jev` (`jev-1.16.0` qua TypeSafe API hoặc `typesafe/jev-1.16` qua OpenRouter, timeout cứng 650ms tự động fail-open về `heuristic`), thêm vào `.env` (hoặc lưu trong Secret Vault):
   ```env
   TYPESAFE_API_KEY=
   OPENROUTER_API_KEY=
   ```
   Ở chế độ `sales-pro`, `typesafe-jev` còn gợi ý giọng điệu, mức suy luận (cho route để `auto`) và có nên tra web hay không. Model `workers-ai-clef` của bản Cloudflare không có ở đây.
   Kết hợp gắn nhãn `tier` (`fast` / `closer` / `any`) cho từng route model để tự động nâng cấp model mạnh khi gặp câu hỏi chốt đơn hoặc phản đối giá.
-- **Golden Q&A ("Dạy Bot"):** Trong Tab 3 (**Conversations**), bấm **"Dạy Bot / Lưu câu mẫu"** ở bất kỳ tin nhắn nào để lưu làm câu trả lời chuẩn, hoặc quản lý CRUD trong Tab 4 (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Dữ liệu lưu trong bảng `golden_qa` và vector namespace `golden_qa` (tự động bỏ qua truy vấn vector khi chưa có mẫu).
+- **Golden Q&A ("Dạy Bot"):** Trong tab **Conversations**, bấm **"Dạy Bot / Lưu câu mẫu"** ở bất kỳ tin nhắn nào để lưu làm câu trả lời chuẩn, hoặc quản lý trong tab **Persona & Sales** (`GET/POST/PUT/DELETE /api/admin/golden-qa`). Dữ liệu lưu trong bảng `golden_qa` và vector namespace `golden_qa` (tự động bỏ qua truy vấn vector khi chưa có mẫu).
 - **Lead Memory & Owner Lead Alerts:** Hệ thống tự động trích xuất nhu cầu, ngân sách và giai đoạn mua (`lead_state_json`, `sales_stage`) và lưu cùng mỗi lượt chat, trước khi trả lời xong; cảnh báo cho chủ shop được gửi sau đó. **Handoff Guard** tự động tạo phiếu bàn giao khi bot xác nhận đã chuyển nhân viên hoặc khách để lại SĐT / tín hiệu `ready_to_buy`, đồng thời gửi cảnh báo Lead cho chủ shop qua Resend/SMTP/Webhook (chống gửi trùng trong 1 giờ qua KV; luôn gửi ngay khi khách để lại SĐT).
 - **Streaming SSE (`POST /api/chat?stream=1`):** Hỗ trợ trả lời theo luồng `text/event-stream` (`event: status` → `event: delta` → `event: done`) giúp giảm độ trễ cảm nhận trên `widget.js` mới (đã tích hợp link bấm được); `POST /api/chat` không có `stream=1` vẫn trả JSON chuẩn như cũ.
 
@@ -213,7 +224,7 @@ Muốn đổi bot trả lời trên website, chọn bot ở dòng **Website**.
 
 ---
 
-## 3. Nâng cấp từ phiên bản cũ (Migration `0005` & Reindex tiếng Việt không dấu)
+## 3. Nâng cấp từ phiên bản cũ
 
 Khi nâng cấp một hệ thống Docker đã có sẵn `/data/support-agent.db`:
 
@@ -222,7 +233,7 @@ Khi nâng cấp một hệ thống Docker đã có sẵn `/data/support-agent.db
    ```bash
    docker compose up -d --build
    ```
-   Khi khởi động, ứng dụng sẽ **tự động chạy migration `migrations/0005_sales_quality.sql`** (thêm cột `title_folded`/`content_folded` vào `kb_chunks`, dựng lại chỉ mục `kb_chunks_fts`, thêm cột `lead_state_json`/`sales_stage`/`decision_json`/`tier_used`/`est_cost_usd` và tạo bảng `golden_qa`).
+   Khi khởi động, ứng dụng **tự chạy mọi migration mới** trong `migrations/`. Riêng `0005_sales_quality.sql` cần làm thêm bước 3 (nó thêm cột `title_folded`/`content_folded` vào `kb_chunks`, dựng lại chỉ mục `kb_chunks_fts`, thêm cột `lead_state_json`/`sales_stage`/`decision_json`/`tier_used`/`est_cost_usd` và tạo bảng `golden_qa`).
 3. **Điền `title_folded` và `content_folded` cho dữ liệu KB cũ** để kích hoạt tìm kiếm FTS5 tiếng Việt không dấu (chọn 1 trong 2 cách):
    ```bash
    # Cách A: Nạp lại toàn bộ file Markdown trong kb/
@@ -233,7 +244,7 @@ Khi nâng cấp một hệ thống Docker đã có sẵn `/data/support-agent.db
      -H "Authorization: Bearer $ADMIN_API_KEY"
    ```
 
-Migration `0007` (kênh chat, bot riêng, kho tài liệu) cũng tự chạy khi khởi động. Hội thoại cũ được ghi là kênh **Website**, tài liệu cũ giữ nguyên kho. Chạy lại `ingest_kb.py` (Cách A) nếu muốn có kho `support` cho bot hỗ trợ kỹ thuật.
+Migration `0006` (quyền tài liệu, key quản trị, nhật ký) và `0007` (kênh chat, bot riêng, kho tài liệu) không cần làm gì thêm. Hội thoại cũ được ghi là kênh **Website**, tài liệu cũ giữ nguyên kho. Chạy lại `ingest_kb.py` (Cách A) nếu muốn có kho `support` cho bot hỗ trợ kỹ thuật.
 
 ---
 

@@ -1,14 +1,14 @@
-# Workspace State — local-mcp-support-agent-docker
+# Workspace State — support-agent-docker
 
 - **Updated:** 2026-12-25
-- **Status:** `COMPLETED — PARITY SYNCED THROUGH 896fa17`
-- **Active Goal:** Maintain 100% API, Admin UI, Widget, KB, and test parity with `local-mcp-support-agent` (zero Cloudflare dependency).
-- **Active Plan:** `BM-104` (`docs/SALES-QUALITY-DOCKER-PLAN.md`, APPROVED) & `BM-105` (`docs/SALES-QUALITY-PROMPTS.md`, ACTIVE)
+- **Status:** `PLANNING — SMB RELEASE`
+- **Active Goal:** Make the product usable by small and medium businesses other than Local MCP.
+- **Active Plan:** `BM-106` (`docs/RELEASE-PLAN-SMB.md`, PROPOSED, waiting for the owner's answers in its section 12)
 
 ## Locked Decisions (Active Only)
-- **D-01:** Standalone repo at `/home/khangnt/project/local-mcp-support-agent-docker`; never modify `/home/khangnt/project/local-mcp-support-agent`.
+- **D-01:** Standalone repo at `/home/khangnt/project/support-agent-docker`; never modify the Cloudflare edition at `/home/khangnt/project/support-agent` (called `local-mcp-support-agent` in older docs).
 - **D-02:** Python 3.12 (`uv`) + FastAPI + Uvicorn + SQLite (WAL + FTS5 + NumPy vector store + TTL KV) + APScheduler; 1-container default via Docker Compose, optional Redis profile.
-- **D-03:** 100% test parity: mirror all Vitest files from `local-mcp-support-agent/test/` into `tests/test_*.py` and verify live Docker container.
+- **D-03:** 100% test parity: mirror all Vitest files from `local-mcp-support-agent/test/` into `tests/test_*.py` and verify live Docker container. (Q1 of `BM-106` proposes to end parity.)
 - **D-04:** Pre-bake local ONNX embedding (`fastembed`, default `intfloat/multilingual-e5-small`) into Docker image for $0 offline embeddings; keep `openai-compatible` & `gemini` as optional overrides.
 - **D-06:** A channel is one file in `app/channels/adapters/`. The agent loop, worker and admin page never name a channel.
 - **D-05:** Copy prebuilt `dist/widget.js` into `static/widget.js` (zero Node.js in Docker image).
@@ -25,16 +25,21 @@
 - [x] **Sync `896fa17` (2026-12-23):** Ported Pro v1.2.5 features, synced 5 `kb/*.md` docs, bumped `LAST_KNOWN_RELEASE` to `1.2.5` (`2026-12-19`), added admin-editable `productFactsVi`/`productFactsEn`/`lastKnownRelease` overrides (`types.py`, `store.py`, `prompt.py`, `get_latest_release.py`, `loop.py`, `admin_sales.py`, `admin/ui.py`), and updated `tests/test_product_facts.py`.
 - [x] **Local Docker UAT + Bug Fixes (2026-12-23):** Fixed Admin-only routing 500 when `.env` default LLM is unconfigured (`app/agent/loop.py`) and Gemini `thoughtSignature` preservation across tool-call turns (`app/llm/types.py`, `app/llm/gemini.py`); `ruff` + `162/162` `pytest` + full live Docker UAT on `gemini-3.5-flash-lite` all passed.
 
-- [x] **Sales behaviour + safety pass (2026-12-23, uncommitted):** turn understanding (small model, rules as fallback) and a code-owned policy that picks one action per turn (`app/decision/understanding.py`, `policy.py`, `turn_plan.py`); VAT/contract/SLA are now "unconfirmed, owner must confirm"; verifier (`VERIFIER_MODE=log`), server-side history, `TRUSTED_PROXIES`, atomic rate limit, `db.transaction()`, semantic cache off by default, new suite `evals/sales-behavior/`. Fixes F1-F5, F7, F8 of `docs/CHATBOT-CORE-DESIGN.md`; F6 (real token streaming) is still open. Not yet run against a real model.
+- [x] **Sales behaviour + safety pass (2026-12-23, `ad6a813`):** turn understanding (small model, rules as fallback) and a code-owned policy that picks one action per turn (`app/decision/understanding.py`, `policy.py`, `turn_plan.py`); VAT/contract/SLA are now "unconfirmed, owner must confirm"; verifier (`VERIFIER_MODE=log`), server-side history, `TRUSTED_PROXIES`, atomic rate limit, `db.transaction()`, semantic cache off by default, new suite `evals/sales-behavior/`. Fixes F1-F5, F7, F8 of `docs/CHATBOT-CORE-DESIGN.md`; F6 (real token streaming) is still open. Not yet run against a real model.
 
-- [x] **Voice + access control (2026-12-23, uncommitted):** per-turn voice cues and reply clean-up (`app/agent/voice.py`); `Principal` is required by `hybrid_search`; documents are `public`/`internal` (migration `0006`); admin keys with roles `owner`/`editor`/`agent`/`auditor` and an audit log (`app/identity/admin.py`, `authorize_admin`). SSO, groups and an internal chat channel are not built. Not yet run against a real model.
+- [x] **Voice + access control (2026-12-23, `ad6a813`):** per-turn voice cues and reply clean-up (`app/agent/voice.py`); `Principal` is required by `hybrid_search`; documents are `public`/`internal` (migration `0006`); admin keys with roles `owner`/`editor`/`agent`/`auditor` and an audit log (`app/identity/admin.py`, `authorize_admin`). SSO, groups and an internal chat channel are not built. Not yet run against a real model.
 
 - [x] **Codex, reasoning, web search, decision advice (2026-12-25):** ported from the CF edition: `openai-codex` provider with ChatGPT Device Code sign-in (`app/llm/openai_codex*.py`, `app/routes/admin_codex.py`), effort per route (`app/llm/reasoning.py`), Tavily `web_search` (`app/tools/web_search.py`), tone/depth/search advice from Jev (`app/decision/advice.py`). Clef needs Workers AI and is not ported. Isolation: `app/resilience.py` breakers, `app/llm/effort_fallback.py`, DNS checks off the event loop (`routing_store.py`). Custom agents get `web_search` as an optional tool. Not yet run against real OpenAI, Tavily or Jev.
 
 - [x] **Channels + custom agents (2026-12-24):** ported the Zalo Bot channel and support mode of `af33c9f`/`12adf0f` as adapters (`app/channels/`), custom agents (`app/custom_agents/`, `SupportAgentInput.profile`) and knowledge bases (= document policies, migration `0007`), with the "Bots & Channels" tab. Developer guide: `docs/CHANNELS.md`. Tried with a real model (NVIDIA, text only); not yet with a real Zalo bot. Not ported: v1.2.6 product facts (`626b9d7`).
 
+- [ ] **Persona per channel (2026-12-25, `feat/channel-persona`):** unfinished and broken. `public.py` calls `_website_bot` and `loop.py` calls `official_contacts`, which are not defined or imported there; the worker still passes `reply_notes` to `resolve_agent`. More than 70 tests fail and `tests/test_channels.py` hangs.
+- [ ] **File approval facts (2026-12-25, uncommitted):** the AI app, not Local MCP, decides whether to ask before a change (`product_facts.py`, `kb/`, `evals/`, tests).
+
+`main` at `2bc73c6` plus the uncommitted facts change: 1005 tests pass, ruff clean.
+
 ## Blockers
-- None.
+- Owner decisions Q1 to Q3 in `docs/RELEASE-PLAN-SMB.md`, section 12.
 
 ## Next Action
-Ready for deployment or next feature cycle.
+Section 3 of the release plan (T1 to T7), then release 1.1.

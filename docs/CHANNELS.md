@@ -59,3 +59,8 @@ What the worker relies on:
 - Pauses for 6 hours when the quota is used up, and emails the owner once a month. Messages are kept and flagged.
 
 Two limits: staff cannot reply from `/admin`, and conversations are not deleted automatically.
+
+## Not on `main` yet
+
+- **Persona per channel** (own pronouns, greeting and contacts): started on `feat/channel-persona`. That branch does not run yet, so do not merge it as it is.
+- **Telegram, Messenger, Zalo OA, and staff taking over a chat:** see [RELEASE-PLAN-SMB.md](RELEASE-PLAN-SMB.md).
