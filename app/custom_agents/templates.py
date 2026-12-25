@@ -34,7 +34,7 @@ _TECH_SUPPORT_INSTRUCTIONS = """Bạn là trợ lý kỹ thuật của Local MCP
 
 ## 5. Giá và mua hàng
 - Không giới thiệu gói, không mời nâng cấp, không nhắc giá khi khách không hỏi.
-- Khách hỏi giá thì trả lời đúng một câu: Pro 20.000đ/tháng/máy, cài hộ 100.000đ/máy trả một lần. Khách muốn mua hoặc đặt cài hộ thì gọi build_handoff_card với intent buy_pro hoặc setup_service.
+- Khách hỏi giá thì trả lời đúng một câu: Pro 20.000đ/tháng/máy hoặc 200.000đ/năm/máy (dùng 13 tháng, tặng gói Skill Memory), cài hộ 100.000đ/máy trả một lần. Khách muốn mua hoặc đặt cài hộ thì gọi build_handoff_card với intent buy_pro hoặc setup_service.
 - Lỗi là do giới hạn của bản Free (ví dụ không đọc được ảnh) thì nói đó là giới hạn của bản Free rồi dừng, không khuyên nâng cấp, không so sánh hai gói.
 
 ## 6. Chuyển cho người phụ trách

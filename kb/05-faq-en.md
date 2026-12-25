@@ -25,6 +25,11 @@ Local MCP connects through that official MCP door — it **never** asks for your
   - **1-command update with automatic `.env` refresh** (backs up old `.env`) plus a streamlined 3-step Vietnamese-default Pro setup TUI.
 - **Done-for-you Setup Add-on (100,000đ / $5 per device, one-time):** Available independently for **both Free and Pro** (~10 minutes).
 
+## Is there a yearly Pro plan? How much is it?
+Yes. **Pro yearly is 200,000 VND ($10) per year per device**, paid once, for **13 months of use** (12 months plus 1 free), with the **Skill Memory pack included free**. Paying monthly for 13 months would cost $13, so you save $3. Pro monthly stays at $1 per month per device.
+
+The Skill Memory pack has two systems: System 1 responds fast, System 2 keeps long-term documents and reasons through hard tasks. It comes with the yearly plan only and is sent manually after payment.
+
 ## How does Delegate work, and how does it save up to 3× tokens?
 Delegate is a **Pro-only** feature introduced in **v1.2.5**. Instead of keeping every tool step and large log inside your Gemini Web or mobile chat context, you hand off a written plan file to a local coding agent (`agy` / Antigravity) running in the background on your machine.
 

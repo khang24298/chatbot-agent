@@ -89,7 +89,7 @@ class TestVietnameseProductFactsInSalesProPrompt:
         for term in ("hóa đơn VAT", "hợp đồng", "báo giá", "SLA", "người phụ trách", "tổng tiền"):
             assert term in unconfirmed
         known = next(ln for ln in prefix.splitlines() if "giá công bố duy nhất" in ln)
-        for term in ("giảm giá", "theo năm", "trọn đời", "hoàn tiền", "miễn phí cài hộ"):
+        for term in ("giảm giá", "trọn đời", "hoàn tiền", "miễn phí cài hộ"):
             assert term in known
             assert term not in unconfirmed
 

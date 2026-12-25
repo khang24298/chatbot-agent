@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from app.agent.product_facts import ProductFactContacts, build_vietnamese_product_facts
 from app.agent.verifier import (
     VerificationIssue,
     VerificationResult,
@@ -257,3 +258,19 @@ def test_hostile_customer_text_stays_fast(noise: str) -> None:
     started = time.perf_counter()
     check("Dạ gói Pro là 20.000đ ạ.", noise)
     assert time.perf_counter() - started < 2
+
+
+def test_yearly_plan_prices_pass_against_the_product_facts() -> None:
+    facts = build_vietnamese_product_facts(
+        ProductFactContacts(
+            zalo="@khangnguyen81",
+            telegram="@khangnguyen81",
+            email="contacts@vietclans.org",
+            free_download_url="https://drive.google.com/drive/folders/abc",
+        )
+    )
+    answer = (
+        "Dạ gói năm là 200.000đ/năm/máy, dùng 13 tháng, lợi 60.000đ so với 260.000đ trả theo tháng ạ. "
+        "3 máy là 600.000đ ạ."
+    )
+    assert check(answer, "giá gói năm cho 3 máy?", evidence=facts).ok

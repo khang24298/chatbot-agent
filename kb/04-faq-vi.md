@@ -25,6 +25,11 @@ Local MCP kết nối đúng cửa MCP chính thức đó, **không** xin mật 
   - **Cập nhật 1 lệnh tự đồng bộ cấu hình `.env`** (có sao lưu bản cũ) và trình cài đặt Pro TUI 3 bước mặc định tiếng Việt.
 - **Dịch vụ hỗ trợ setup riêng (100.000đ/máy, trả 1 lần):** Áp dụng độc lập cho **cả Free lẫn Pro**, cài đặt A–Z tầm 10 phút.
 
+## Local MCP Pro có gói năm không? Giá gói năm bao nhiêu?
+Có. **Pro theo năm: 200.000đ/năm/máy**, trả một lần, dùng **13 tháng** (12 tháng cộng 1 tháng tặng) và **tặng kèm gói Skill Memory**. Trả theo tháng đủ 13 tháng hết 260.000đ, nên gói năm lợi 60.000đ. Gói tháng vẫn là 20.000đ/tháng/máy.
+
+Gói Skill Memory gồm hai hệ: System 1 phản xạ nhanh, System 2 nhớ lâu và nghĩ sâu (giữ tài liệu dài hạn, suy luận kỹ cho việc khó). Gói này chỉ tặng khi mua gói năm và được gửi thủ công sau khi thanh toán.
+
 ## Tính năng Delegate (giao việc cho Agent chạy ngầm) hoạt động ra sao? Sao lại tiết kiệm đến x3 token?
 Delegate là tính năng **chỉ có ở bản Pro** (từ v1.2.5). Thay vì để Gemini Web hoặc app điện thoại tự gọi từng thao tác lẻ và nhồi toàn bộ log vào khung chat (rất tốn token), bạn chỉ cần chốt file kế hoạch rồi giao thẳng cho agent cục bộ trên máy (`agy` / Antigravity) tự thực hiện nền.
 
@@ -32,7 +37,7 @@ Delegate là tính năng **chỉ có ở bản Pro** (từ v1.2.5). Thay vì đ�
 - Kết hợp với tối ưu đầu ra siêu gọn ở v1.2.5 (đọc gộp nhiều file theo dòng, sửa nhiều file 1 lượt, tự cắt gọn log dài), lượng token tiêu thụ trên chat web giảm đến **x3 lần** so với cách dùng cũ.
 
 ## Mua gói Pro và thanh toán như thế nào? Có kích hoạt tự động không?
-Hiện tại **chưa có thanh toán tự động hay kích hoạt tức thì**. Link tải bản Pro không công khai. Để đăng ký Pro (20k/tháng/máy) hoặc đặt hỗ trợ setup (100k/máy một lần), bạn nhắn **Zalo `@khangnguyen81`** (hoặc email `contacts@vietclans.org`), thanh toán qua **QR thủ công**.
+Hiện tại **chưa có thanh toán tự động hay kích hoạt tức thì**. Link tải bản Pro không công khai. Để đăng ký Pro (20k/tháng/máy, hoặc 200k/năm/máy dùng 13 tháng) hoặc đặt hỗ trợ setup (100k/máy một lần), bạn nhắn **Zalo `@khangnguyen81`** (hoặc email `contacts@vietclans.org`), thanh toán qua **QR thủ công**.
 
 ## Tải bản Free ở đâu? Có link GitHub không?
 Link tải chính thức duy nhất của bản Free là thư mục **Google Drive**: `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`.

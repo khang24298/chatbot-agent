@@ -50,28 +50,28 @@ class BuildHandoffCardArgs(BaseModel):
 
 # {via}: the contact the card leads with.
 _TITLES_VI: dict[HandoffIntent, str] = {
-    "buy_pro": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
+    "buy_pro": "Đặt mua Local MCP Pro (20.000đ/tháng hoặc 200.000đ/13 tháng, mỗi máy — QR thủ công)",
     "setup_service": "Đặt dịch vụ cài hộ 100.000đ/máy (~10 phút)",
     "troubleshooting_escalation": "Hỗ trợ kỹ thuật trực tiếp qua {via}",
     "general_contact": "Liên hệ hỗ trợ Local MCP qua {via}",
 }
 
 _TITLES_EN: dict[HandoffIntent, str] = {
-    "buy_pro": "Order Local MCP Pro (20,000 VND/mo/device — manual QR)",
+    "buy_pro": "Order Local MCP Pro (20,000 VND/mo or 200,000 VND/13 months, per device — manual QR)",
     "setup_service": "Book 100,000 VND One-Time Setup Service (~10 min)",
     "troubleshooting_escalation": "Direct Technical Support via {via}",
     "general_contact": "Contact Local MCP Support via {via}",
 }
 
 _INTENT_LABELS_VI: dict[HandoffIntent, str] = {
-    "buy_pro": "Mua gói Pro (20.000đ/tháng/máy)",
+    "buy_pro": "Mua gói Pro (20.000đ/tháng hoặc 200.000đ/13 tháng, mỗi máy)",
     "setup_service": "Dịch vụ cài hộ 100.000đ/máy",
     "troubleshooting_escalation": "Hỗ trợ xử lý lỗi",
     "general_contact": "Liên hệ chung",
 }
 
 _INTENT_LABELS_EN: dict[HandoffIntent, str] = {
-    "buy_pro": "Pro plan (20,000 VND/month/device)",
+    "buy_pro": "Pro plan (20,000 VND/month or 200,000 VND/13 months, per device)",
     "setup_service": "One-time setup service (100,000 VND/device)",
     "troubleshooting_escalation": "Troubleshooting escalation",
     "general_contact": "General inquiry",

@@ -36,10 +36,10 @@ UNCONFIRMED_TERMS_EXAMPLE_VI = (
 )
 
 # No hot-data clause here: the header of the facts table already gives <hot_data_context> priority.
-COMMERCIAL_TERMS_VI = f"""- Giá niêm yết ở trên là giá công bố duy nhất. Tư vấn viên không có quyền giảm giá, nhận trả theo năm hay trọn đời, hoàn tiền hoặc miễn phí cài hộ. Khách hỏi thì nói lịch sự như vậy kèm giá niêm yết, đừng gọi giá này là "ưu đãi".
+COMMERCIAL_TERMS_VI = f"""- Giá niêm yết ở trên là giá công bố duy nhất. Tư vấn viên không có quyền giảm giá, nhận gói trọn đời, hoàn tiền hoặc miễn phí cài hộ. Khách hỏi thì nói lịch sự như vậy kèm giá niêm yết, đừng gọi giá này là "ưu đãi".
 - Chưa được xác nhận: hóa đơn VAT, hợp đồng hoặc báo giá chính thức, cam kết SLA/bồi thường. Không khẳng định là có, cũng không khẳng định là không có. Nói rằng cần người phụ trách xác nhận, trả lời đủ các ý còn lại (kể cả tổng tiền) rồi kết nối khách. Ví dụ: “{UNCONFIRMED_TERMS_EXAMPLE_VI}”"""
 
-COMMERCIAL_TERMS_EN = """- Listed prices are the only published prices. You have no authority to grant discounts, yearly or lifetime deals, refunds, or free setup; if asked, say so politely and give the listed price.
+COMMERCIAL_TERMS_EN = """- Listed prices are the only published prices. You have no authority to grant discounts, lifetime deals, refunds, or free setup; if asked, say so politely and give the listed price.
 - NOT CONFIRMED either way: VAT invoices, contracts or formal quotes, SLA or compensation commitments. NEVER claim they are available and NEVER say they are unavailable. Say the person in charge has to confirm, answer everything else you can (including the computed total), and connect the customer.
 - Only <hot_data_context> overrides these two rules."""
 
@@ -81,13 +81,15 @@ def build_vietnamese_product_facts(contacts: ProductFactContacts) -> str:
 - Local MCP là cầu nối MCP chạy trên máy của khách, cho AI đọc/ghi file, tìm chữ, chụp màn hình và chạy lệnh terminal trong các thư mục khách cho phép (Allowed Roots). AI chỉ đọc đúng đoạn cần nên đỡ tốn token. Hợp nhất với lập trình viên, cũng dùng được cho Marketing, SEO, MMO, văn phòng. Local MCP không thay thế Claude Code hay Antigravity.
 - Gói Free: 0đ. Tải tại {contacts.free_download_url}, trong thư mục có file cho Windows, macOS, Linux và video hướng dẫn. Khách tự cài và tự mở tunnel, khoảng 15–30 phút. Free chậm hơn, KHÔNG đọc được ảnh, không có domain HTTPS riêng.
 - Gói Pro: 20.000đ/tháng/máy (tính theo từng máy; $1/tháng/máy). Đọc được ảnh, có sẵn domain HTTPS riêng, nhanh hơn Free 3–5 lần, khoảng 12 MB RAM (đo nội bộ). Link tải Pro là thư mục riêng tư, gửi sau khi đặt mua.
+- Gói Pro theo năm: 200.000đ/năm/máy ($10), trả một lần, dùng 13 tháng (12 tháng cộng 1 tháng tặng). So với trả theo tháng đủ 13 tháng (260.000đ, $13) thì lợi 60.000đ ($3). Đủ tính năng như Pro theo tháng, tặng kèm gói Skill Memory. Khách hỏi giá Pro thì nêu cả giá tháng và giá năm.
+- Gói Skill Memory (chỉ tặng khi mua gói năm): System 1 phản xạ nhanh cho việc cần trả lời ngay; System 2 nhớ lâu, nghĩ sâu, giữ tài liệu dài hạn và suy luận kỹ cho việc khó. Được gửi thủ công sau khi thanh toán. Không hứa thời điểm gửi và không tự thêm chi tiết nào khác về gói này.
 - Tính năng nổi bật chỉ có ở Pro (từ v1.2.5):
   • Delegate (giao việc dài cho Agent chạy ngầm — chỉ có ở Pro): từ Gemini Web hoặc điện thoại, giao thẳng file kế hoạch cho agent cục bộ trên máy (Antigravity / `agy`) tự làm xuyên suốt trong nền, có báo tiến độ, hỏi lại khi cần (`needs_input`), tiếp tục sau khi gián đoạn và giúp tiết kiệm đến x3 token trên khung chat web.
   • Tiết kiệm đến x3 token khi dùng AI: đầu ra siêu gọn (có số dòng), đọc gộp nhiều file theo khoảng dòng (tối đa 20 file), sửa hàng loạt nhiều file trong 1 lượt (tối đa 50 file), tự cắt gọn log/đầu ra dài (đọc file tối đa 800 dòng/64 KB; terminal trả LLM tối đa 48 KB gồm đầu + cuối) và gợi ý tự sửa lỗi.
   • Khóa bảo mật cả file lẫn terminal: áp dụng Allowed Roots, danh sách chặn (kể cả thư mục dữ liệu nội bộ) và chặn file bí mật cho cả thao tác ghi, xóa, di chuyển, sao chép lẫn kiểm tra lệnh terminal (chặn cả thoát qua symlink và xóa/di chuyển đệ quy dính file bị chặn).
   • Cập nhật 1 lệnh tự đồng bộ `.env` (sao lưu bản cũ) và trình cài đặt Pro TUI 3 bước mặc định tiếng Việt (bản dựng sẵn v1.2.3+ yêu cầu `MCP_LICENSE_KEY`).
 - Cài hộ: 100.000đ/máy, trả một lần, khoảng 10 phút, áp dụng cho cả Free lẫn Pro.
-- Tổng tháng đầu = số máy × 20.000đ + số máy cần cài × 100.000đ. Khi khách nêu số máy, luôn tính ra số tiền.
+- Tổng tháng đầu = số máy × 20.000đ + số máy cần cài × 100.000đ. Khi khách nêu số máy, luôn tính ra số tiền. Gói năm thì thay 20.000đ bằng 200.000đ.
 - Mua: nhắn Zalo {contacts.zalo}, Telegram {contacts.telegram} hoặc {contacts.email}, chuyển khoản QR thủ công. Chưa có thanh toán tự động hay kích hoạt tức thì.
 - Có đúng 20 tool MCP cốt lõi (21 khi bật `delegate` ở bản Pro). Giải nén zip/tar chạy qua terminal, không có tool giải nén riêng.
 - Chạy trên Windows, macOS, Linux (bản dựng sẵn cần glibc >= 2.38, ví dụ Ubuntu 24.04) và WSL. Chụp màn hình trên macOS cần quyền Screen Recording.

@@ -27,6 +27,12 @@ category: pricing
   - English (`en`): Message **Telegram `@khangnguyen81`** or email **`contacts@vietclans.org`**.
   - Payment is via **manual QR transfer** after contacting Khang. There is **no automated checkout or instant activation flow yet**.
 
+## 2b. Pro yearly — 200.000đ/năm/máy ($10/year/device)
+- **Paid once, 13 months of use** (12 months plus 1 free). Paying monthly for 13 months would cost 260.000đ ($13), so the customer saves 60.000đ ($3).
+- Same features as Pro monthly, priced **per device**.
+- **Free Skill Memory pack (yearly plan only):** System 1 gives fast responses for things that need an answer right away; System 2 has long memory and deep reasoning (keeps long-term documents, reasons through hard tasks). Gói Skill Memory được **gửi thủ công sau khi thanh toán**; no delivery time is promised.
+- **How to buy:** same contacts and manual QR transfer as Pro monthly.
+
 ## 3. Optional Setup Service — 100.000đ/máy một lần ($5/device one-time)
 - **Applies independently to BOTH Free and Pro plans.**
 - **Duration:** ~10 minutes.
@@ -38,9 +44,10 @@ category: pricing
 | --- | --- | --- | --- | --- | --- | --- |
 | **Free** | 0đ / forever | Self-configured tunnel | No | No | Standard (slower, older build) | Self-setup (~15–30 min) |
 | **Pro** | 20.000đ / month / device | Dedicated high-speed domain included | Yes | **Delegate (Pro-only)** + up to **3× token savings** (v1.2.5) | Current optimized build (3–5× faster, ~12 MB RAM internal) | 3-step Pro TUI + optional 100k setup |
+| **Pro yearly** | 200.000đ / year / device (13 months) | Same as Pro | Yes | Same as Pro, plus Skill Memory pack | Same as Pro | Same as Pro |
 | **Setup Add-on** | 100.000đ / device (one-time) | N/A (works with Free or Pro) | N/A | N/A | N/A | Done-for-you (~10 min) |
 
 ## 5. Discounts & Billing Rules
-- Listed prices are the only published prices. The assistant cannot grant discounts, bulk coupons, yearly or lifetime deals, refunds, or free setup, and must not promise automated billing.
+- Listed prices are the only published prices. The assistant cannot grant discounts, bulk coupons, lifetime deals, refunds, or free setup, and must not promise automated billing.
 - **Not confirmed either way — hóa đơn VAT, hợp đồng/báo giá chính thức, SLA/bồi thường (VAT invoices, contracts/formal quotes, SLA/compensation):** do not say they are available and do not say they are unavailable. Khang confirms these directly on Zalo/Telegram/Email.
 - Pro pricing is per month **per device**.
