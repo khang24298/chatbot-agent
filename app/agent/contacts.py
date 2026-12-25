@@ -1,0 +1,77 @@
+"""Whom customers are sent to: the persona's contacts, or the official ones where it has none."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
+
+from app.agent.prompt import (
+    OFFICIAL_SUPPORT_EMAIL,
+    OFFICIAL_TELEGRAM_HANDLE,
+    OFFICIAL_ZALO_PHONE,
+)
+from app.llm.types import SupportLang
+
+if TYPE_CHECKING:
+    from app.persona.types import AgentPersonaConfig
+
+ContactChannel = Literal["zalo", "telegram", "email"]
+
+CONTACT_NAMES: dict[ContactChannel, str] = {
+    "zalo": "Zalo",
+    "telegram": "Telegram",
+    "email": "Email",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class OfficialContacts:
+    zalo: str
+    telegram: str
+    email: str
+    hotline: str | None = None
+    # None: Zalo for Vietnamese, Telegram for English.
+    primary: ContactChannel | None = None
+
+    def first(self, lang: SupportLang) -> ContactChannel:
+        return self.primary or ("zalo" if lang == "vi" else "telegram")
+
+    def second(self, lang: SupportLang) -> ContactChannel:
+        if self.first(lang) != "email":
+            return "email"
+        return "zalo" if lang == "vi" else "telegram"
+
+    def value(self, channel: ContactChannel) -> str:
+        return {"zalo": self.zalo, "telegram": self.telegram, "email": self.email}[channel]
+
+    def label(self, channel: ContactChannel) -> str:
+        return f"{CONTACT_NAMES[channel]} {self.value(channel)}"
+
+    def url(self, channel: ContactChannel) -> str:
+        if channel == "zalo":
+            return f"https://zalo.me/{self.zalo}"
+        if channel == "telegram":
+            return f"https://t.me/{self.telegram.lstrip('@')}"
+        return f"mailto:{self.email}"
+
+    def both(self, lang: SupportLang) -> str:
+        joiner = "hoặc" if lang == "vi" else "or"
+        return f"{self.label(self.first(lang))} {joiner} {self.label(self.second(lang))}"
+
+    def all(self) -> list[str]:
+        return [v for v in (self.zalo, self.telegram, self.email, self.hotline) if v]
+
+
+def official_contacts(persona: AgentPersonaConfig | None) -> OfficialContacts:
+    own = persona.contacts if persona is not None else None
+    if own is None:
+        return OfficialContacts(
+            OFFICIAL_ZALO_PHONE, OFFICIAL_TELEGRAM_HANDLE, OFFICIAL_SUPPORT_EMAIL
+        )
+    return OfficialContacts(
+        zalo=(own.zalo_phone or "").strip() or OFFICIAL_ZALO_PHONE,
+        telegram=(own.telegram_handle or "").strip() or OFFICIAL_TELEGRAM_HANDLE,
+        email=(own.support_email or "").strip() or OFFICIAL_SUPPORT_EMAIL,
+        hotline=(own.hotline or "").strip() or None,
+        primary=own.primary_contact,
+    )

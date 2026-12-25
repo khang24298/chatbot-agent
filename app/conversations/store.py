@@ -140,8 +140,13 @@ async def get_recent_history(
     limit: int,
     *,
     since: datetime | None = None,
+    agent_id: str | None = None,
 ) -> list[StoredMessage]:
-    """Last `limit` non-empty messages of a session, oldest first; empty if the DB fails."""
+    """Last `limit` non-empty messages of a session, oldest first; empty if the DB fails.
+
+    Only the messages of this agent's time (None: the default bot): after a switch, the new agent
+    must not take over the voice and claims of the one before.
+    """
     if not session_id or limit <= 0:
         return []
     try:
@@ -150,13 +155,14 @@ async def get_recent_history(
             """SELECT role, content, image_count
                FROM conversation_messages
                WHERE session_id = ?
+                 AND agent_id IS ?
                  AND created_at >= ?
                  AND role IN ('user', 'assistant')
                  AND (TRIM(content, ' ' || char(9, 10, 13)) != ''
                       OR (role = 'user' AND image_count > 0))
                ORDER BY rowid DESC
                LIMIT ?""",
-            (session_id, iso_utc(since) if since else "", limit),
+            (session_id, agent_id, iso_utc(since) if since else "", limit),
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("conversations: failed to load history: %s", exc)
@@ -240,8 +246,8 @@ async def record_conversation_turn(
 
             await db.execute(
                 """INSERT OR IGNORE INTO conversation_messages
-                     (id, session_id, role, content, has_images, image_count, created_at)
-                   VALUES (?, ?, 'user', ?, ?, ?, ?)""",
+                     (id, session_id, role, content, has_images, image_count, created_at, agent_id)
+                   VALUES (?, ?, 'user', ?, ?, ?, ?, ?)""",
                 (
                     user_message_id,
                     session_id,
@@ -249,6 +255,7 @@ async def record_conversation_turn(
                     1 if image_count > 0 else 0,
                     image_count,
                     user_iso,
+                    origin.agent_id,
                 ),
             )
 
@@ -256,8 +263,8 @@ async def record_conversation_turn(
                 """INSERT OR IGNORE INTO conversation_messages
                      (id, session_id, role, content, has_images, image_count, layer, provider, model,
                       fallback_used, sources_json, tools_used_json, created_at,
-                      decision_json, tier_used, est_cost_usd)
-                   VALUES (?, ?, 'assistant', ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                      decision_json, tier_used, est_cost_usd, agent_id)
+                   VALUES (?, ?, 'assistant', ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     assistant_message_id,
                     session_id,
@@ -272,6 +279,7 @@ async def record_conversation_turn(
                     decision_json,
                     tier_used,
                     est_cost_usd,
+                    origin.agent_id,
                 ),
             )
     except Exception as exc:  # noqa: BLE001
@@ -307,9 +315,16 @@ async def record_unanswered_message(
                 (session_id, lang, content.strip()[:300], iso, iso, *origin.columns()),
             )
             await db.execute(
-                """INSERT OR IGNORE INTO conversation_messages (id, session_id, role, content, created_at)
-                   VALUES (?, ?, 'user', ?, ?)""",
-                (message_id or str(uuid.uuid4()), session_id, content[:4000], iso),
+                """INSERT OR IGNORE INTO conversation_messages
+                     (id, session_id, role, content, created_at, agent_id)
+                   VALUES (?, ?, 'user', ?, ?, ?)""",
+                (
+                    message_id or str(uuid.uuid4()),
+                    session_id,
+                    content[:4000],
+                    iso,
+                    origin.agent_id,
+                ),
             )
             if flag_reason:
                 await flag_conversation(db, session_id=session_id, reason=flag_reason, now=now)
@@ -445,16 +460,21 @@ async def purge_caches_on_negative_feedback(
     lang: SupportLang,
     user_question: str,
     web_search: bool = False,
+    persona: AgentPersonaConfig | None = None,
+    channel_notes: str = "",
 ) -> CachePurgeResult:
     """Auto-purge L0 Exact Cache (KV) and L1 Semantic Cache (SQLite + VectorStore) on thumbs-down.
 
-    `web_search` must be what the chat path used (see `resolve_web_search_key`).
+    `web_search`, `persona` and `channel_notes` must be what the chat path used, or the saved
+    answer is not found.
     """
     question = user_question.strip()
     if not question:
         return CachePurgeResult(exact_key="", semantic_deleted_ids=[])
 
-    cache_version = await resolve_answer_cache_version(kv, db, web_search=web_search)
+    cache_version = await resolve_answer_cache_version(
+        kv, db, web_search=web_search, persona=persona, channel_notes=channel_notes
+    )
 
     async def _purge_exact() -> str:
         try:

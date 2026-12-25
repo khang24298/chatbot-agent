@@ -155,7 +155,7 @@ async def delete_agent(db: Database, agent_id: str) -> bool:
 
 
 async def resolve_agent(
-    db: Database, agent_id: str | None, *, session_id: str, reply_notes: str = ""
+    db: Database, agent_id: str | None, *, session_id: str
 ) -> tuple[AgentProfile | None, Principal]:
     """What `SupportAgentInput` needs to run an agent; no ID is the default bot.
 
@@ -172,16 +172,8 @@ async def resolve_agent(
         instructions=agent.instructions,
         tools=frozenset(agent.tools),
         handoff_rule=agent.handoff_rule,
-        reply_notes=reply_notes,
     )
     principal = Principal(
         subject=f"visitor:{session_id}", policy_ids=frozenset(agent.knowledge_base_ids)
     )
     return profile, principal
-
-
-async def get_connection_agent_id(db: Database, connection_id: str) -> str | None:
-    row = await db.fetchone(
-        "SELECT agent_id FROM channel_connections WHERE id = ?", (connection_id,)
-    )
-    return row["agent_id"] if row else None

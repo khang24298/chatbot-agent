@@ -21,6 +21,7 @@ from app.llm.secret_vault import (
     encrypt_secret_value,
     resolve_vault_master_secret,
 )
+from app.persona.channel_override import ChannelPersonaOverride, read_override
 from app.storage.db import Database
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ class Connection:
     last_message_at: str | None
     last_error: str | None
     last_error_at: str | None
+    persona_override: ChannelPersonaOverride = field(default_factory=ChannelPersonaOverride)
     encrypted: dict[str, EncryptedVaultEntry] = field(default_factory=dict)
 
     def to_api_dict(self) -> dict[str, Any]:
@@ -66,6 +68,8 @@ class Connection:
             "lastMessageAt": self.last_message_at,
             "lastError": self.last_error,
             "lastErrorAt": self.last_error_at,
+            # Names of the persona settings this channel has of its own.
+            "personaOverrides": sorted(self.persona_override.to_api_dict()),
             # Previews only: the values never leave the server.
             "credentials": {
                 name: entry.masked_preview
@@ -90,6 +94,7 @@ def _read_connection(row: Mapping[str, Any]) -> Connection:
         last_message_at=row["last_message_at"],
         last_error=row["last_error"],
         last_error_at=row["last_error_at"],
+        persona_override=read_override(row["persona_override_json"]),
         encrypted={
             name: EncryptedVaultEntry.from_dict(entry)
             for name, entry in json.loads(row["credentials_json"]).items()
@@ -231,6 +236,18 @@ async def update_connection(
             ),
         )
         return await get_connection(db, connection_id)
+
+
+async def save_persona_override(
+    db: Database, connection_id: str, override: ChannelPersonaOverride, now: datetime
+) -> Connection | None:
+    """Apart from `update_connection`, so changing the agent or a token cannot lose it."""
+    await db.execute(
+        "UPDATE channel_connections SET persona_override_json = ?, updated_at = ? WHERE id = ?",
+        (json.dumps(override.to_api_dict(), ensure_ascii=False), iso_utc(now), connection_id),
+        commit=True,
+    )
+    return await get_connection(db, connection_id)
 
 
 async def delete_connection(db: Database, connection_id: str) -> bool:

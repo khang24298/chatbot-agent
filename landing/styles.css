@@ -1,0 +1,521 @@
+/* Đỏ son chỉ có một nghĩa trên trang này: chỗ bot đọc ra, hoặc chỗ sai. Đừng dùng nó để trang trí. */
+:root {
+  --ngoc: #cbdacd;
+  --ngoc-nhat: #eaf0ea;
+  --giay: #ffffff;
+  --muc: #15291f;
+  --muc-nhat: #44574c;
+  --rung: #183a2b;
+  --rung-chu: #dbe7dd;
+  --rung-mo: #5f8171;
+  --son: #a9211a;
+
+  --chu: "Alegreya Sans", "Segoe UI", sans-serif;
+  --ma: "IBM Plex Mono", ui-monospace, monospace;
+
+  --co-to: clamp(2.75rem, 1.1rem + 6.6vw, 7.25rem);
+  --co-dau: clamp(1.875rem, 1.45rem + 1.7vw, 2.875rem);
+  --co-than: clamp(1.1875rem, 1.1rem + 0.4vw, 1.4375rem);
+  --le: clamp(1.25rem, 5vw, 5rem);
+  --em: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ngoc);
+  color: var(--muc);
+  font: 400 var(--co-than) / 1.4 var(--chu);
+  font-variant-numeric: lining-nums;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+p,
+blockquote {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--muc);
+  color: var(--ngoc-nhat);
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+.an {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Một màn hình, một trò */
+
+.canh {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  min-height: 100svh;
+  padding: clamp(2.5rem, 7vh, 5rem) max(var(--le), calc((100% - 84rem) / 2));
+}
+
+h1,
+h2 {
+  font-size: var(--co-dau);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+header p {
+  margin-top: 0.5rem;
+}
+
+.to {
+  margin-block: auto;
+  font-size: var(--co-to);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.nut {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.25rem 1.5rem 0.4rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--muc);
+  color: var(--giay);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.nut:hover {
+  background: var(--rung);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.nut:active {
+  transform: translateY(1px);
+}
+
+.nut:disabled {
+  visibility: hidden;
+}
+
+/* 1. Gõ tắt */
+
+.doc {
+  padding-top: 1.25rem;
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ten {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.doc .to {
+  min-height: 2.24em;
+}
+
+.cum,
+.tu {
+  display: inline-block;
+}
+
+.cum {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tu {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+
+button.tu {
+  text-decoration: underline dotted 0.04em;
+  text-underline-offset: 0.16em;
+  cursor: pointer;
+}
+
+.ra {
+  color: var(--son);
+  font-weight: 500;
+}
+
+.go {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 1.25rem 1.25rem 0.25rem 1.25rem;
+  background: var(--giay);
+}
+
+.go:focus-within {
+  outline: 3px solid var(--muc);
+}
+
+.go input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0.75rem 0.15rem;
+  border: 0;
+  background: none;
+  font-size: 1.5rem;
+  outline: none;
+}
+
+.go input::placeholder {
+  color: var(--muc-nhat);
+  opacity: 1;
+}
+
+/* 2. Bắt lỗi */
+
+.soat {
+  background: var(--giay);
+}
+
+.nhap {
+  max-width: 17em;
+  font-size: clamp(2.125rem, 1.1rem + 4.4vw, 5.25rem);
+  line-height: 1.24;
+}
+
+.lien {
+  white-space: nowrap;
+}
+
+.nhap button {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nhap button::after {
+  content: "";
+  position: absolute;
+  left: -0.06em;
+  right: -0.06em;
+  top: 56%;
+  height: 0.07em;
+  border-radius: 1em;
+  background: var(--son);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 420ms var(--em);
+}
+
+@media (hover: hover) {
+  .nhap button:hover {
+    color: var(--muc-nhat);
+  }
+}
+
+.nhap .bat {
+  color: var(--son);
+  cursor: default;
+}
+
+.nhap .bat::after {
+  transform: scaleX(1);
+}
+
+.day-duoi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  min-height: 3.25rem;
+}
+
+.bao {
+  font-weight: 500;
+}
+
+/* 3. Rút dây */
+
+.dien {
+  gap: 1.5rem;
+  padding-bottom: 0;
+  background: var(--rung);
+  color: var(--rung-chu);
+  overflow: clip;
+}
+
+.o-cam {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  text-align: center;
+}
+
+.o-cam p {
+  margin-bottom: 0.75rem;
+  font-weight: 500;
+}
+
+.phich {
+  display: block;
+  width: min(100%, 11rem);
+  margin-inline: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.phich:active {
+  cursor: grabbing;
+}
+
+.phich:focus-visible {
+  outline-offset: -2px;
+  border-radius: 1.25rem;
+}
+
+.phich svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: var(--rung-mo);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.phich .day {
+  stroke-width: 9;
+}
+
+.phich .than {
+  fill: var(--rung);
+}
+
+.phich .chan {
+  stroke-width: 9;
+}
+
+.dang-chay svg {
+  stroke: var(--rung-chu);
+}
+
+.dang-chay .than {
+  fill: var(--rung-chu);
+}
+
+/* 4. 60 câu */
+
+.thu {
+  background: var(--ngoc-nhat);
+}
+
+.ban {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2rem, 6vw, 6rem);
+  align-items: center;
+  margin-block: auto;
+}
+
+.o-cau {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: clamp(0.3rem, 0.7vw, 0.625rem);
+}
+
+.o-cau label {
+  position: relative;
+  aspect-ratio: 1;
+  cursor: pointer;
+}
+
+.o-cau input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.o-cau i {
+  display: block;
+  height: 100%;
+  border-radius: 32% 32% 6% 32%;
+  background: #a9c1b0;
+}
+
+.o-cau .truot {
+  background: var(--son);
+}
+
+.o-cau label:hover i {
+  background: #7e9c88;
+}
+
+.o-cau label:hover .truot {
+  background: #7f1712;
+}
+
+.o-cau :checked + i {
+  box-shadow: 0 0 0 3px var(--ngoc-nhat), 0 0 0 6px var(--muc);
+}
+
+.o-cau :focus-visible + i {
+  outline: 3px solid var(--muc);
+  outline-offset: 7px;
+}
+
+.xem {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-height: 25rem;
+}
+
+.xem blockquote {
+  align-self: flex-end;
+  padding: 0.875rem 1.25rem 1.125rem;
+  border-radius: 1.125rem 1.125rem 0.25rem 1.125rem;
+  background: var(--giay);
+  font-size: clamp(1.375rem, 1.1rem + 1vw, 2rem);
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+}
+
+#ly {
+  color: var(--son);
+  font-weight: 700;
+}
+
+/* 5. Cài */
+
+.cai {
+  background: var(--ngoc);
+}
+
+.lenh {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: clamp(2.25rem, 8.5vw, 7.5rem);
+  letter-spacing: -0.04em;
+  text-align: left;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.lenh:hover {
+  text-decoration: underline 0.04em;
+  text-underline-offset: 0.14em;
+}
+
+.lien-he {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+@media (max-width: 56rem) {
+  .ban {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    margin-block: 0;
+  }
+
+  .xem {
+    min-height: 21rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .doc .to {
+    min-height: 3.36em;
+  }
+
+  .go {
+    flex-direction: column;
+  }
+
+  .go input {
+    min-height: 3rem;
+  }
+
+  .go .nut {
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .nhap button::after {
+    transition: none;
+  }
+}
