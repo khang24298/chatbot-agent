@@ -34,7 +34,6 @@ from app.conversations.store import (
     record_message_feedback,
 )
 from app.conversations.turns import notify_lead_for_turn, record_agent_turn
-from app.custom_agents.store import get_connection_agent_id, resolve_agent
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import (
     FlaggedConversationAlert,
@@ -296,13 +295,15 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         )
 
     lang: SupportLang = parsed.lang or session.lang
-    agent_id = await get_connection_agent_id(rt.db, WEBSITE_ORIGIN.connection_id)
-    profile, principal = await resolve_agent(rt.db, agent_id, session_id=session.sid)
-    origin = ConversationOrigin(agent_id=agent_id)
+    website, bot = await _website_bot(rt, session.sid)
+    origin = ConversationOrigin(agent_id=website.agent_id)
     history = [
         ChatHistoryMessage(role=m.role, content=m.content)
         for m in await get_recent_history(
-            rt.db, session.sid, PROFILE_HISTORY_MESSAGES if profile else MAX_HISTORY_MESSAGES
+            rt.db,
+            session.sid,
+            PROFILE_HISTORY_MESSAGES if bot.profile else MAX_HISTORY_MESSAGES,
+            agent_id=website.agent_id,
         )
     ]
 
@@ -323,8 +324,10 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         budget_exceeded=budget.exceeded,
         admin_base_url=admin_base_url,
         defer_post_turn=True,
-        principal=principal,
-        profile=profile,
+        principal=bot.principal,
+        profile=bot.profile,
+        persona=bot.persona,
+        channel_notes=bot.channel_notes,
     )
 
     async def _send_lead_alert(result: SupportAgentResult) -> None:
@@ -501,6 +504,7 @@ async def post_chat_feedback(request: Request) -> JSONResponse:
     if parsed.rating == "down" and res.user_question:
         purge_lang: SupportLang = "en" if res.lang == "en" else "vi"
         with contextlib.suppress(Exception):
+            _, bot = await _website_bot(rt, session.sid)
             await purge_caches_on_negative_feedback(
                 rt.db,
                 rt.kv,
@@ -508,6 +512,8 @@ async def post_chat_feedback(request: Request) -> JSONResponse:
                 lang=purge_lang,
                 user_question=res.user_question,
                 web_search=bool(await resolve_web_search_key(rt.db, rt.config)),
+                persona=bot.persona,
+                channel_notes=bot.channel_notes,
             )
 
     notified = False

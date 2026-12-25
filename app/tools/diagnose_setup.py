@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.agent.prompt import (
-    OFFICIAL_FREE_GDRIVE_URL,
-    OFFICIAL_SUPPORT_EMAIL,
-    OFFICIAL_TELEGRAM_HANDLE,
-    OFFICIAL_ZALO_PHONE,
-)
+from app.agent.contacts import official_contacts
+from app.agent.prompt import OFFICIAL_FREE_GDRIVE_URL
+
+if TYPE_CHECKING:
+    from app.persona.types import AgentPersonaConfig
 
 DiagnoseOs = Literal["windows", "macos", "linux", "wsl", "unknown"]
 DiagnoseClient = Literal[
@@ -196,7 +195,10 @@ _OS_NOTES: dict[str, str] = {
 }
 
 
-def execute_diagnose_setup(args: DiagnoseSetupArgs) -> dict[str, Any]:
+def execute_diagnose_setup(
+    args: DiagnoseSetupArgs, persona: AgentPersonaConfig | None = None
+) -> dict[str, Any]:
+    contacts = official_contacts(persona)
     playbook = _BASE_PLAYBOOKS[args.symptom]
     steps = list(playbook["steps"])
     caveats = list(playbook["caveats"])
@@ -219,6 +221,6 @@ def execute_diagnose_setup(args: DiagnoseSetupArgs) -> dict[str, Any]:
         "caveats": caveats,
         "escalateHint": (
             f"If still stuck or you want optional 100,000đ one-time setup (~10 min): "
-            f"Zalo {OFFICIAL_ZALO_PHONE} (VI) | Telegram {OFFICIAL_TELEGRAM_HANDLE} (EN) | {OFFICIAL_SUPPORT_EMAIL}"
+            f"Zalo {contacts.zalo} (VI) | Telegram {contacts.telegram} (EN) | {contacts.email}"
         ),
     }

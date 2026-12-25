@@ -47,7 +47,7 @@ from app.agent.turn_steps import (
 )
 from app.agent.verifier import strip_contacts
 from app.agent.voice import build_voice_guidance, polish_reply, read_voice_cues
-from app.cache.answer_version import resolve_answer_cache_version
+from app.cache.answer_version import channel_notes_version, resolve_answer_cache_version
 from app.cache.exact_cache import get_active_kb_version, get_exact_cache, put_exact_cache
 from app.cache.semantic_cache import (
     NON_CACHEABLE_TOOLS,
@@ -179,6 +179,10 @@ class SupportAgentInput:
     # A custom agent. It answers from its own instructions and the documents `principal` may read,
     # without saved answers, sales stages, golden examples or customer memory.
     profile: AgentProfile | None = None
+    # The persona as used where the customer writes. None: the saved one.
+    persona: AgentPersonaConfig | None = None
+    # Added to the system prompt: what is different where the customer writes.
+    channel_notes: str = ""
 
 
 @dataclass(slots=True)
@@ -375,65 +379,56 @@ def format_sources(chunks: Sequence[RetrievedChunk]) -> list[str]:
     return out
 
 
-def build_fallback_answer(lang: SupportLang) -> str:
+def build_fallback_answer(lang: SupportLang, persona: AgentPersonaConfig | None = None) -> str:
+    contacts = official_contacts(persona).both(lang)
     if lang == "vi":
         return (
-            "Hiện mình chưa thể hoàn tất câu trả lời tự động. "
-            f"Bạn có thể liên hệ trực tiếp qua Zalo {OFFICIAL_ZALO_PHONE} "
-            f"hoặc Email {OFFICIAL_SUPPORT_EMAIL} để được hỗ trợ nhanh nhé."
+            # No pronouns: this is also sent where the agent uses other ones.
+            "Hiện chưa thể hoàn tất câu trả lời tự động. "
+            f"Vui lòng liên hệ trực tiếp qua {contacts} để được hỗ trợ nhanh nhé."
         )
     return (
         "I could not complete an automated answer right now. "
-        f"Please contact support directly via Telegram {OFFICIAL_TELEGRAM_HANDLE} "
-        f"or Email {OFFICIAL_SUPPORT_EMAIL} for quick help."
+        f"Please contact support directly via {contacts} for quick help."
     )
 
 
 def build_unverified_answer(lang: SupportLang, persona: AgentPersonaConfig | None) -> str:
     """Sent in enforce mode when a draft still holds claims the sources do not support."""
-    contacts = _official_contacts(persona)
+    contacts = official_contacts(persona)
+    contact = contacts.label(contacts.first(lang))
     if lang == "vi":
+        bot = persona.vi_register.bot_pronoun if persona is not None else "em"
         return (
-            "Phần này em chưa có thông tin chắc chắn nên không dám trả lời ẩu ạ. "
-            f"Người phụ trách sẽ xác nhận chính xác giúp mình qua Zalo {contacts[0]}."
+            f"Phần này {bot} chưa có thông tin chắc chắn nên không dám trả lời ẩu ạ. "
+            f"Người phụ trách sẽ xác nhận chính xác qua {contact}."
         )
     return (
         "I do not have confirmed information on this, so I would rather not guess. "
-        f"The person in charge can confirm it via Telegram {contacts[1]}."
+        f"The person in charge can confirm it via {contact}."
     )
-
-
-def _official_contacts(persona: AgentPersonaConfig | None) -> list[str]:
-    """Zalo, Telegram, email, then the hotline when there is one."""
-    own = persona.contacts if persona is not None else None
-    contacts = [
-        (own.zalo_phone if own else None) or OFFICIAL_ZALO_PHONE,
-        (own.telegram_handle if own else None) or OFFICIAL_TELEGRAM_HANDLE,
-        (own.support_email if own else None) or OFFICIAL_SUPPORT_EMAIL,
-    ]
-    if own and own.hotline:
-        contacts.append(own.hotline)
-    return contacts
 
 
 def build_budget_degraded_answer(
     lang: SupportLang,
     chunks: Sequence[RetrievedChunk],
+    persona: AgentPersonaConfig | None = None,
 ) -> str:
+    contacts = official_contacts(persona).both(lang)
     top_snippet = chunks[0].content.strip() if chunks else ""
     if lang == "vi":
         lead = (
-            "Hệ thống AI hỗ trợ tạm chạm hạn mức hôm nay nên mình gửi nhanh "
+            "Hệ thống AI hỗ trợ tạm chạm hạn mức hôm nay nên xin gửi nhanh "
             "thông tin liên quan từ tài liệu và kênh hỗ trợ trực tiếp:"
         )
         body = f"\n\n{top_snippet[:500]}" if top_snippet else ""
-        return f"{lead}{body}\n\nLiên hệ trực tiếp: Zalo {OFFICIAL_ZALO_PHONE} hoặc {OFFICIAL_SUPPORT_EMAIL}."
+        return f"{lead}{body}\n\nLiên hệ trực tiếp: {contacts}."
     lead = (
         "Our AI support assistant has reached today's usage budget. "
         "Here is the most relevant documentation snippet plus direct support contact:"
     )
     body = f"\n\n{top_snippet[:500]}" if top_snippet else ""
-    return f"{lead}{body}\n\nDirect support: Telegram {OFFICIAL_TELEGRAM_HANDLE} or {OFFICIAL_SUPPORT_EMAIL}."
+    return f"{lead}{body}\n\nDirect support: {contacts}."
 
 
 async def record_daily_usage_metrics(
@@ -618,7 +613,7 @@ async def _execute_single_tool_call(
                     "issues": _format_validation_issues(exc),
                 },
             )
-        res = execute_diagnose_setup(parsed)
+        res = execute_diagnose_setup(parsed, persona)
         return _ExecutedToolOutcome(ok=True, output=res)
 
     if call.name == "build_handoff_card":
@@ -823,7 +818,7 @@ async def run_support_agent(
 
     kb_version = await get_active_kb_version(deps.kv, deps.db)
     try:
-        persona: AgentPersonaConfig | None = await get_agent_persona(deps.db)
+        persona: AgentPersonaConfig | None = agent_input.persona or await get_agent_persona(deps.db)
     except Exception:  # noqa: BLE001
         persona = None
     web_search_key = (
@@ -833,7 +828,12 @@ async def run_support_agent(
     )
     web_search = web_search_key is not None
     cache_version = await resolve_answer_cache_version(
-        deps.kv, deps.db, agent_input.principal, web_search=web_search
+        deps.kv,
+        deps.db,
+        agent_input.principal,
+        web_search=web_search,
+        persona=persona,
+        channel_notes=agent_input.channel_notes,
     )
 
     try:
@@ -1159,7 +1159,7 @@ async def run_support_agent(
             deps,
         )
         budget_result = SupportAgentResult(
-            answer=build_budget_degraded_answer(lang, rag_result.chunks),
+            answer=build_budget_degraded_answer(lang, rag_result.chunks, persona),
             lang=lang,
             layer="budget_degraded",
             kb_version=kb_version,
@@ -1236,16 +1236,22 @@ async def run_support_agent(
             has_hot_data=bool(hot_data.items or hot_data.catalog),
             web_search=web_search,
         )
-        system_message = build_profile_system_message(profile, web_search=web_search)
+        system_message = build_profile_system_message(
+            profile, web_search=web_search, channel_notes=agent_input.channel_notes
+        )
     else:
         tools = build_tool_definitions(
             web_search=web_search,
             handoff_card=plan is None or plan.card_policy != "blocked",
         )
         system_message = (
-            build_static_system_message(persona, lang, web_search=web_search)
+            build_static_system_message(
+                persona, lang, web_search=web_search, channel_notes=agent_input.channel_notes
+            )
             if use_persona_prompt
-            else build_static_system_message(web_search=web_search)
+            else build_static_system_message(
+                web_search=web_search, channel_notes=agent_input.channel_notes
+            )
         )
 
     messages: list[LLMMessage] = [
@@ -1285,6 +1291,8 @@ async def run_support_agent(
         cache_key = resolve_cache_key(kb_version, persona.version, lang)
     else:
         cache_key = resolve_cache_key(kb_version)
+    if agent_input.channel_notes:
+        cache_key += f":c{channel_notes_version(agent_input.channel_notes)}"
     usage = empty_usage()
     if planned is not None:
         _add_usage(usage, planned.usage)
@@ -1360,7 +1368,7 @@ async def run_support_agent(
 
         if threw or response.finish_reason == "error":
             has_error = True
-            final_answer = response.content.strip() or build_fallback_answer(lang)
+            final_answer = response.content.strip() or build_fallback_answer(lang, persona)
             break
 
         if not response.tool_calls:
@@ -1465,7 +1473,7 @@ async def run_support_agent(
 
     if not final_answer:
         has_error = True
-        final_answer = build_fallback_answer(lang)
+        final_answer = build_fallback_answer(lang, persona)
         finish_reason = "error"
 
     # Auto-build handoff card if model omitted build_handoff_card when promised/ready/phone left.
@@ -1531,7 +1539,7 @@ async def run_support_agent(
                     *tool_evidence,
                 ],
                 user_texts=[query, *[m.content for m in history if m.role == "user"]],
-                allowed_contacts=_official_contacts(persona),
+                allowed_contacts=official_contacts(persona).all(),
                 handoff_card_created=handoff_card is not None,
             ),
             mode=deps.config.verifier_mode,

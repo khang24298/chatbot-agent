@@ -10,11 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.agent.prompt import (
-    OFFICIAL_SUPPORT_EMAIL,
-    OFFICIAL_TELEGRAM_HANDLE,
-    OFFICIAL_ZALO_PHONE,
-)
+from app.agent.contacts import CONTACT_NAMES, official_contacts
 from app.llm.types import HandoffCard, SupportLang
 from app.storage.db import Database
 
@@ -52,18 +48,19 @@ class BuildHandoffCardArgs(BaseModel):
         return v.strip() if isinstance(v, str) else v
 
 
+# {via}: the contact the card leads with.
 _TITLES_VI: dict[HandoffIntent, str] = {
     "buy_pro": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
     "setup_service": "Đặt dịch vụ cài hộ 100.000đ/máy (~10 phút)",
-    "troubleshooting_escalation": "Hỗ trợ kỹ thuật trực tiếp qua Zalo",
-    "general_contact": "Liên hệ hỗ trợ Local MCP qua Zalo",
+    "troubleshooting_escalation": "Hỗ trợ kỹ thuật trực tiếp qua {via}",
+    "general_contact": "Liên hệ hỗ trợ Local MCP qua {via}",
 }
 
 _TITLES_EN: dict[HandoffIntent, str] = {
     "buy_pro": "Order Local MCP Pro (20,000 VND/mo/device — manual QR)",
     "setup_service": "Book 100,000 VND One-Time Setup Service (~10 min)",
-    "troubleshooting_escalation": "Direct Technical Support via Telegram",
-    "general_contact": "Contact Local MCP Support via Telegram",
+    "troubleshooting_escalation": "Direct Technical Support via {via}",
+    "general_contact": "Contact Local MCP Support via {via}",
 }
 
 _INTENT_LABELS_VI: dict[HandoffIntent, str] = {
@@ -105,64 +102,43 @@ def create_static_handoff_card(
     brand_name = (
         persona.brand_name.strip() if persona and persona.brand_name.strip() else "Local MCP"
     )
-    zalo_phone = (
-        persona.contacts.zalo_phone.strip()
-        if persona and persona.contacts.zalo_phone and persona.contacts.zalo_phone.strip()
-        else OFFICIAL_ZALO_PHONE
-    )
-    telegram_handle = (
-        persona.contacts.telegram_handle.strip()
-        if persona and persona.contacts.telegram_handle and persona.contacts.telegram_handle.strip()
-        else OFFICIAL_TELEGRAM_HANDLE
-    )
-    support_email = (
-        persona.contacts.support_email.strip()
-        if persona and persona.contacts.support_email and persona.contacts.support_email.strip()
-        else OFFICIAL_SUPPORT_EMAIL
-    )
-
-    secondary = {
-        "channel": "email",
-        "contactValue": support_email,
-        "contactUrl": f"mailto:{support_email}",
-    }
-
-    if args.lang == "vi":
-        templates_vi = persona.contacts.handoff_templates_vi if persona else None
-        raw_title_vi = templates_vi.get(args.intent) if templates_vi else None
-        custom_title_vi = raw_title_vi.strip() if raw_title_vi else None
-        return HandoffCard(
-            channel="zalo",
-            intent=args.intent,
-            lang="vi",
-            title=custom_title_vi or _TITLES_VI[args.intent],
-            contact_value=f"Zalo {zalo_phone}",
-            contact_url=f"https://zalo.me/{zalo_phone}",
-            summary=args.summary,
-            copy_text=(
-                f"[{brand_name}] {_INTENT_LABELS_VI[args.intent]}{os_part}\n"
-                f"Nội dung: {args.summary}\nZalo: {zalo_phone}"
-            ),
-            secondary_channel=secondary,
+    contacts = official_contacts(persona)
+    first, second = contacts.first(args.lang), contacts.second(args.lang)
+    vi = args.lang == "vi"
+    own_titles = None
+    if persona is not None:
+        own_titles = (
+            persona.contacts.handoff_templates_vi if vi else persona.contacts.handoff_templates_en
         )
+    title = ((own_titles or {}).get(args.intent) or "").strip() or (
+        _TITLES_VI if vi else _TITLES_EN
+    )[args.intent].format(via=CONTACT_NAMES[first])
 
-    templates_en = persona.contacts.handoff_templates_en if persona else None
-    raw_title_en = templates_en.get(args.intent) if templates_en else None
-    custom_title_en = raw_title_en.strip() if raw_title_en else None
-    tg_handle = telegram_handle.lstrip("@")
-    return HandoffCard(
-        channel="telegram",
-        intent=args.intent,
-        lang="en",
-        title=custom_title_en or _TITLES_EN[args.intent],
-        contact_value=f"Telegram {telegram_handle}",
-        contact_url=f"https://t.me/{tg_handle}",
-        summary=args.summary,
-        copy_text=(
+    if vi:
+        copy_text = (
+            f"[{brand_name}] {_INTENT_LABELS_VI[args.intent]}{os_part}\n"
+            f"Nội dung: {args.summary}\n{CONTACT_NAMES[first]}: {contacts.value(first)}"
+        )
+    else:
+        copy_text = (
             f"[{brand_name}] {_INTENT_LABELS_EN[args.intent]}{os_part}\n"
-            f"Details: {args.summary}\nTelegram: {telegram_handle} | Email: {support_email}"
-        ),
-        secondary_channel=secondary,
+            f"Details: {args.summary}\n{CONTACT_NAMES[first]}: {contacts.value(first)}"
+            f" | {CONTACT_NAMES[second]}: {contacts.value(second)}"
+        )
+    return HandoffCard(
+        channel=first,
+        intent=args.intent,
+        lang=args.lang,
+        title=title,
+        contact_value=contacts.label(first),
+        contact_url=contacts.url(first),
+        summary=args.summary,
+        copy_text=copy_text,
+        secondary_channel={
+            "channel": second,
+            "contactValue": contacts.email if second == "email" else contacts.label(second),
+            "contactUrl": contacts.url(second),
+        },
     )
 
 

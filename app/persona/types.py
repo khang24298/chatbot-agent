@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.agent.contacts import ContactChannel
 from app.agent.product_facts import FILE_APPROVAL_RULE_VI
 from app.agent.prompt import (
     OFFICIAL_SUPPORT_EMAIL,
@@ -102,6 +103,8 @@ class PersonaContacts(BaseModel):
     telegram_handle: str | None = Field(default=None, max_length=64, alias="telegramHandle")
     support_email: str | None = Field(default=None, max_length=120, alias="supportEmail")
     hotline: str | None = Field(default=None, max_length=40)
+    # Where customers are sent first; None: Zalo for Vietnamese, Telegram for English.
+    primary_contact: ContactChannel | None = Field(default=None, alias="primaryContact")
     handoff_templates_vi: dict[str, str] | None = Field(default=None, alias="handoffTemplatesVi")
     handoff_templates_en: dict[str, str] | None = Field(default=None, alias="handoffTemplatesEn")
 
