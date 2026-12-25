@@ -16,6 +16,7 @@ from app.cache.answer_version import resolve_answer_cache_version
 from app.cache.exact_cache import delete_exact_cache
 from app.cache.semantic_cache import purge_semantic_cache_by_query
 from app.llm.types import SupportLang
+from app.persona.types import AgentPersonaConfig
 from app.rag.vietnamese import fold_vietnamese
 from app.storage.db import Database
 from app.storage.kv_store import KVStore

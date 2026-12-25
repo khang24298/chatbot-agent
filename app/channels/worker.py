@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
+from app.agent.contacts import official_contacts
 from app.agent.loop import (
     MAX_HISTORY_MESSAGES,
     ChatHistoryMessage,
@@ -25,8 +26,8 @@ from app.agent.loop import (
     run_support_agent,
 )
 from app.agent.profile import PROFILE_HISTORY_MESSAGES
-from app.agent.prompt import OFFICIAL_ZALO_PHONE
 from app.channels.base import ChannelAdapter, ChannelContext, ChannelSendError, InboundMessage
+from app.channels.bot import ResolvedBot, resolve_bot
 from app.channels.registry import ChannelRegistry
 from app.channels.store import (
     Connection,
@@ -62,7 +63,6 @@ from app.conversations.turns import (
     notify_unanswered_phone,
     record_agent_turn,
 )
-from app.custom_agents.store import resolve_agent
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import send_channel_quota_alert
 from app.routes import AppRuntime
@@ -74,7 +74,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class _Notices:
-    """Texts the worker writes itself."""
+    """Texts the worker writes itself. {bot}, {user} and {contact} come from the persona."""
 
     # Shown before the first answer unless the connection has its own text.
     disclosure: str
@@ -90,24 +90,24 @@ _NOTICES: dict[SupportLang, _Notices] = {
     "vi": _Notices(
         disclosure=(
             "(Đây là trợ lý AI, trả lời tự động. Tin nhắn được lưu lại, tin nhắn và ảnh được gửi "
-            "cho dịch vụ AI để xử lý. Anh/chị đừng gửi mật khẩu, License Key, file .env hay link "
+            "cho dịch vụ AI để xử lý. {User} đừng gửi mật khẩu, License Key, file .env hay link "
             "có ?key= nhé.)"
         ),
         unreadable=(
-            "Dạ em là trợ lý tự động, mới đọc được tin nhắn chữ và ảnh. Anh/chị gõ nội dung cần "
-            "hỏi hoặc gửi ảnh chụp màn hình giúp em nhé."
+            "Dạ {bot} là trợ lý tự động, mới đọc được tin nhắn chữ và ảnh. {User} gõ nội dung cần "
+            "hỏi hoặc gửi ảnh chụp màn hình giúp {bot} nhé."
         ),
         photo_failed=(
-            "Dạ em chưa mở được ảnh này. Anh/chị gửi lại ảnh, hoặc chép nội dung trong ảnh vào tin "
-            "nhắn giúp em nhé."
+            "Dạ {bot} chưa mở được ảnh này. {User} gửi lại ảnh, hoặc chép nội dung trong ảnh vào tin "
+            "nhắn giúp {bot} nhé."
         ),
         shortened=(
-            "(Tin nhắn dài quá nên em chỉ đọc được phần đầu, anh/chị gửi tiếp phần còn lại giúp em "
+            "(Tin nhắn dài quá nên {bot} chỉ đọc được phần đầu, {user} gửi tiếp phần còn lại giúp {bot} "
             "nhé.)"
         ),
         over_limit=(
-            "Dạ anh/chị nhắn nhiều quá nên em chưa trả lời kịp. Em đã lưu lại tin nhắn, anh/chị "
-            f"nhắn lại sau {{when}} hoặc liên hệ Zalo {OFFICIAL_ZALO_PHONE} giúp em nhé."
+            "Dạ {user} nhắn nhiều quá nên {bot} chưa trả lời kịp. Tin nhắn đã được lưu lại, {user} "
+            "nhắn lại sau {when} hoặc liên hệ {contact} giúp {bot} nhé."
         ),
         after_day="ngày mai",
         after_minutes="khoảng 10 phút nữa",
@@ -126,7 +126,7 @@ _NOTICES: dict[SupportLang, _Notices] = {
         shortened="(Your message is long, so I only read the first part. Please send the rest.)",
         over_limit=(
             "You have sent a lot of messages, so I could not answer this one. It is saved. Please "
-            f"write again {{when}}, or contact Zalo {OFFICIAL_ZALO_PHONE}."
+            "write again {when}, or contact {contact}."
         ),
         after_day="tomorrow",
         after_minutes="in about 10 minutes",
@@ -184,6 +184,7 @@ class _Turn:
     # Whether the customer was already told that this is an AI.
     disclosed: bool
     origin: ConversationOrigin
+    bot: ResolvedBot
 
     @property
     def message(self) -> InboundMessage:
@@ -192,6 +193,18 @@ class _Turn:
     @property
     def notices(self) -> _Notices:
         return _NOTICES[self.message.lang]
+
+    def write(self, notice: str, **values: str) -> str:
+        """A notice in the pronouns and with the contact of this channel."""
+        register = self.bot.persona.vi_register
+        contacts = official_contacts(self.bot.persona)
+        return notice.format(
+            bot=register.bot_pronoun,
+            user=register.user_pronoun,
+            User=register.user_pronoun[:1].upper() + register.user_pronoun[1:],
+            contact=contacts.label(contacts.first(self.message.lang)),
+            **values,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,15 +389,30 @@ class ChannelWorker:
             await self._keep_unanswered(item, connection, f"Bot chưa trả lời: {reason}.")
             return True
 
+        session_id = session_id_for(connection.id, item.message.chat_id)
         contact = await get_contact(self.rt.db, connection.id, item.message.chat_id)
+        # Read once, so one reply never mixes the settings from before and after a change.
+        try:
+            bot = await resolve_bot(
+                self.rt.db, connection, session_id=session_id, reply_notes=adapter.reply_notes
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("channels: the bot of %s cannot be loaded", connection.id)
+            if item.runs < MAX_RUNS:
+                return False
+            await self._keep_unanswered(
+                item, connection, "Bot chưa trả lời: không đọc được cấu hình bot của kênh."
+            )
+            return True
         turn = _Turn(
             item=item,
             connection=connection,
             adapter=adapter,
             ctx=ctx,
-            session_id=session_id_for(connection.id, item.message.chat_id),
+            session_id=session_id,
             disclosed=contact.disclosed_at is not None,
             origin=self._origin(item, connection),
+            bot=bot,
         )
         # More runs than allowed: the process stopped during the last one.
         if item.runs > MAX_RUNS:
@@ -424,7 +452,7 @@ class ChannelWorker:
             await self._handle_over_limit(turn, window, limit_notice_at)
             return
         if not message.text and not message.images:
-            await self._send_notice(turn, turn.notices.unreadable, UNREADABLE_NOTE)
+            await self._send_notice(turn, turn.write(turn.notices.unreadable), UNREADABLE_NOTE)
             return
 
         try:
@@ -435,19 +463,14 @@ class ChannelWorker:
 
         images = await self._load_images(turn)
         if not message.text and not images:
-            await self._send_notice(turn, turn.notices.photo_failed, UNSEEN_PHOTO_NOTE)
+            await self._send_notice(turn, turn.write(turn.notices.photo_failed), UNSEEN_PHOTO_NOTE)
             return
 
         words = (message.text or "")[:MAX_QUERY_CHARS]
         all_seen = len(images) == len(message.images)
         note = (PHOTO_NOTE if all_seen else UNSEEN_PHOTO_NOTE) if message.images else ""
         logged = _logged_text(words, note)
-        profile, principal = await resolve_agent(
-            rt.db,
-            connection.agent_id,
-            session_id=turn.session_id,
-            reply_notes=turn.adapter.reply_notes,
-        )
+        bot = turn.bot
         budget = await check_daily_token_budget(
             db=rt.db, daily_token_budget=rt.config.daily_token_budget, now=rt.now_dt()
         )
@@ -458,14 +481,16 @@ class ChannelWorker:
                     lang=message.lang,
                     session_id=turn.session_id,
                     history=await self._history(
-                        turn, PROFILE_HISTORY_MESSAGES if profile else MAX_HISTORY_MESSAGES
+                        turn, PROFILE_HISTORY_MESSAGES if bot.profile else MAX_HISTORY_MESSAGES
                     ),
                     images=images or None,
                     budget_exceeded=budget.exceeded,
                     admin_base_url=connection.public_url or "",
                     defer_post_turn=True,
-                    principal=principal,
-                    profile=profile,
+                    principal=bot.principal,
+                    profile=bot.profile,
+                    persona=bot.persona,
+                    channel_notes=bot.channel_notes,
                 ),
                 rt.build_agent_deps(),
             )
@@ -474,7 +499,7 @@ class ChannelWorker:
         if result.handoff_card is not None:
             reply.append(render_handoff(result.handoff_card))
         if len(words) < len(message.text or ""):
-            reply.append(turn.notices.shortened)
+            reply.append(turn.write(turn.notices.shortened))
         outcome = await self._send(turn, "\n\n".join(part for part in reply if part))
 
         if outcome.may_have_arrived:
@@ -542,7 +567,7 @@ class ChannelWorker:
         now, notices = self.rt.now_dt(), turn.notices
         if now - _parse_iso(limit_notice_at) >= LIMIT_NOTICE_INTERVAL:
             when = notices.after_day if window == "day" else notices.after_minutes
-            outcome = await self._send(turn, notices.over_limit.format(when=when))
+            outcome = await self._send(turn, turn.write(notices.over_limit, when=when))
             if outcome.error is None:
                 await mark_contact(
                     self.rt.db, turn.connection.id, turn.message.chat_id, "limit_notice_at", now
@@ -566,7 +591,11 @@ class ChannelWorker:
 
     async def _history(self, turn: _Turn, limit: int) -> list[ChatHistoryMessage]:
         rows = await get_recent_history(
-            self.rt.db, turn.session_id, limit, since=self.rt.now_dt() - HISTORY_WINDOW
+            self.rt.db,
+            turn.session_id,
+            limit,
+            since=self.rt.now_dt() - HISTORY_WINDOW,
+            agent_id=turn.connection.agent_id,
         )
         # Unanswered messages leave customer turns in a row, but some models want strict turns.
         history: list[ChatHistoryMessage] = []
@@ -601,7 +630,7 @@ class ChannelWorker:
 
     async def _give_up(self, turn: _Turn) -> None:
         """The agent failed too often: a short reply is better than silence."""
-        await self._send(turn, build_fallback_answer(turn.message.lang))
+        await self._send(turn, build_fallback_answer(turn.message.lang, turn.bot.persona))
         await self._keep_unanswered(
             turn.item, turn.connection, "Bot gặp lỗi, chưa trả lời được tin này."
         )
@@ -614,7 +643,7 @@ class ChannelWorker:
         self._sending.add(turn.item.id)
         connection = turn.connection
         if not turn.disclosed:
-            text = f"{connection.disclosure or turn.notices.disclosure}\n\n{text}"
+            text = f"{connection.disclosure or turn.write(turn.notices.disclosure)}\n\n{text}"
         sent = 0
         error: str | None = None
         refused = False

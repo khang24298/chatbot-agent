@@ -25,8 +25,10 @@ from app.agent.loop import (
 )
 from app.agent.profile import PROFILE_HISTORY_MESSAGES
 from app.cache.exact_cache import get_active_kb_version
+from app.channels.bot import ResolvedBot, resolve_bot
+from app.channels.registry import WEBSITE
+from app.channels.store import Connection, get_connection
 from app.conversations.store import (
-    WEBSITE_ORIGIN,
     ConversationOrigin,
     get_recent_history,
     mark_conversation_notified,
@@ -39,7 +41,7 @@ from app.notify.email import (
     FlaggedConversationAlert,
     send_flagged_conversation_alert,
 )
-from app.routes import get_runtime
+from app.routes import AppRuntime, get_runtime
 from app.security.middleware import (
     check_daily_token_budget,
     check_rate_limit,
@@ -237,6 +239,14 @@ async def post_chat_session(request: Request) -> JSONResponse:
             "turnstileRequired": bool(rt.config.turnstile_secret_key),
         }
     )
+
+
+async def _website_bot(rt: AppRuntime, session_id: str) -> tuple[Connection, ResolvedBot]:
+    """Who answers in the website chat, and how."""
+    website = await get_connection(rt.db, WEBSITE)
+    if website is None:
+        raise RuntimeError("The website connection is missing from the database")
+    return website, await resolve_bot(rt.db, website, session_id=session_id)
 
 
 @router.post("/api/chat")

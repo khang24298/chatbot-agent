@@ -12,7 +12,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
-from app.agent.contacts import CONTACT_NAMES, ContactChannel
+from app.agent.contacts import CONTACT_NAMES, ContactChannel, official_contacts
 from app.agent.prompt import EMOJI_RULES, WARMTH_DESC
 from app.persona.store import compute_persona_version
 from app.persona.types import AgentPersonaConfig, EmojiPolicy, WarmthLevel
@@ -119,6 +119,33 @@ def apply_override(
         }
     )
     return merged.model_copy(update={"version": compute_persona_version(merged)})
+
+
+def inherited_settings(persona: AgentPersonaConfig, *, custom_agent: bool) -> dict[str, Any]:
+    """What a channel without settings of its own uses, under the names of the override.
+
+    A custom agent describes its voice in its instructions, so there None means: see those.
+    """
+    register, playbook, contacts = persona.vi_register, persona.sales_playbook, persona.contacts
+    voice: dict[str, Any] = {
+        "botPronoun": register.bot_pronoun,
+        "userPronoun": register.user_pronoun,
+        "warmthLevel": register.warmth_level,
+        "useEmoji": register.use_emoji,
+        "maxParagraphLines": playbook.max_paragraph_lines,
+        "closingStyle": playbook.closing_style,
+    }
+    if custom_agent:
+        voice = dict.fromkeys(voice)
+    official = official_contacts(persona)
+    return {
+        **voice,
+        "zaloPhone": official.zalo,
+        "telegramHandle": official.telegram,
+        "supportEmail": official.email,
+        "hotline": official.hotline,
+        "primaryContact": contacts.primary_contact,
+    }
 
 
 def build_channel_notes(override: ChannelPersonaOverride, reply_notes: str = "") -> str:

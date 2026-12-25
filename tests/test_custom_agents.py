@@ -301,9 +301,10 @@ class TestWebSearch:
 
 class TestPrompt:
     def test_is_stable_and_says_what_it_cannot_do(self) -> None:
-        profile = _profile(reply_notes="- Ngắn.")
-        assert build_profile_system_message(profile) == build_profile_system_message(profile)
-        assert "- Ngắn." in str(build_profile_system_message(profile).content)
+        first, second = (
+            build_profile_system_message(_profile(), channel_notes="- Ngắn.") for _ in range(2)
+        )
+        assert first == second and "- Ngắn." in str(first.content)
         without = str(build_profile_system_message(_profile(tools=frozenset())).content)
         assert "đừng hứa" in without and "build_handoff_card" not in without
 
@@ -349,7 +350,10 @@ async def test_upgrading_an_existing_database_keeps_its_data(tmp_path: Path) -> 
             (now, now),
         )
     async with Database(path) as db:
-        assert await db.migrate() == ["0007_channels_and_agents.sql"]
+        assert await db.migrate() == [
+            "0007_channels_and_agents.sql",
+            "0008_channel_persona.sql",
+        ]
         h = Harness(db)
         [conversation] = await h.conversations(connection="website")
         assert conversation["lastUserMessage"] == "câu hỏi cũ"

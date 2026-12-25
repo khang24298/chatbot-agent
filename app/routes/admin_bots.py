@@ -13,12 +13,14 @@ from app.agent.profile import OPTIONAL_TOOLS
 from app.channels.base import ChannelSendError
 from app.channels.registry import WEBSITE
 from app.channels.store import (
+    Connection,
     ConnectionInputError,
     create_connection,
     delete_connection,
     get_connection,
     list_connections,
     mark_webhook_connected,
+    save_persona_override,
     update_connection,
 )
 from app.custom_agents.store import (
@@ -29,6 +31,8 @@ from app.custom_agents.store import (
     save_agent,
 )
 from app.custom_agents.templates import AGENT_TEMPLATES
+from app.persona.channel_override import ChannelPersonaOverride, inherited_settings
+from app.persona.store import get_agent_persona
 from app.rag.bases import (
     KnowledgeBaseError,
     copy_docs,
@@ -230,6 +234,41 @@ async def api_admin_connect_channel(request: Request, connection_id: str) -> JSO
     await mark_webhook_connected(rt.db, connection_id, public_url, rt.now_dt())
     connection = await get_connection(rt.db, connection_id)
     return JSONResponse({"connection": connection.to_api_dict() if connection else None})
+
+
+async def _persona_response(request: Request, connection: Connection) -> JSONResponse:
+    persona = await get_agent_persona(get_runtime(request).db)
+    return JSONResponse(
+        {
+            "inherited": inherited_settings(persona, custom_agent=connection.agent_id is not None),
+            "override": connection.persona_override.to_api_dict(),
+        }
+    )
+
+
+@router.get("/api/admin/channels/{connection_id}/persona")
+async def api_admin_get_channel_persona(request: Request, connection_id: str) -> JSONResponse:
+    if (auth_err := await authorize_admin(request, "persona:read")) is not None:
+        return auth_err
+    connection = await get_connection(get_runtime(request).db, connection_id)
+    if connection is None:
+        return _error("Channel not found", 404)
+    return await _persona_response(request, connection)
+
+
+@router.put("/api/admin/channels/{connection_id}/persona")
+async def api_admin_put_channel_persona(request: Request, connection_id: str) -> JSONResponse:
+    """Replaces all settings the channel has of its own; what is left out is inherited."""
+    if (auth_err := await authorize_admin(request, "persona:write")) is not None:
+        return auth_err
+    body = await _parse(request, ChannelPersonaOverride)
+    if isinstance(body, JSONResponse):
+        return body
+    rt = get_runtime(request)
+    connection = await save_persona_override(rt.db, connection_id, body, rt.now_dt())
+    if connection is None:
+        return _error("Channel not found", 404)
+    return await _persona_response(request, connection)
 
 
 # ---------------------------------------------------------------------------

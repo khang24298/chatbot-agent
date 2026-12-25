@@ -706,6 +706,16 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           <button class="btn sm" id="closeChannelBtn">Đóng</button>
         </div>
       </div>
+      <div id="voiceForm" class="inset" style="display:none">
+        <strong id="voiceTitle"></strong>
+        <div class="muted" style="margin:4px 0 10px">Ô để trống thì kênh dùng đúng như bot. Chỉ điền chỗ kênh này cần khác. Tài liệu, giá và quy tắc luôn theo bot.</div>
+        <div id="voiceFields" class="grid grid-2"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm primary" id="saveVoiceBtn" data-perm="persona:write">Lưu giọng điệu</button>
+          <button class="btn sm" id="clearVoiceBtn" data-perm="persona:write">Bỏ hết, dùng như bot</button>
+          <button class="btn sm" id="closeVoiceBtn">Đóng</button>
+        </div>
+      </div>
     </div>
 
     <div class="split" data-perm="bots:read">
@@ -2339,11 +2349,13 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("channelsWrap").innerHTML = '<table class="gqa-table"><thead><tr><th>Kênh</th><th>Bot trả lời</th><th>Trạng thái</th><th>Tin gần nhất</th><th></th></tr></thead><tbody>' +
       channels.map((c) => {
         const adapter = adapterOf(c.adapter);
-        const actions = !editable || c.id === "website" ? "" :
-          '<div class="row" style="gap:6px">' +
+        const own = c.personaOverrides.length;
+        const voice = can("persona:read")
+          ? '<button class="btn sm" data-voice="' + esc(c.id) + '">Giọng điệu riêng' + (own ? " (" + own + ")" : "") + "</button>" : "";
+        const actions = '<div class="row" style="gap:6px">' + voice + (!editable || c.id === "website" ? "" :
           (adapter && adapter.canConnect ? '<button class="btn sm" data-connect="' + esc(c.id) + '">Kết nối webhook</button>' : "") +
           '<button class="btn sm" data-edit="' + esc(c.id) + '">Sửa</button>' +
-          '<button class="btn sm danger" data-delete="' + esc(c.id) + '">Xóa</button></div>';
+          '<button class="btn sm danger" data-delete="' + esc(c.id) + '">Xóa</button>') + "</div>";
         return "<tr><td><strong>" + esc(c.name) + "</strong>" +
           (c.webhookPath
             ? '<div class="muted">' + esc(adapter ? adapter.label : c.adapter) + " · Webhook: <code>" + esc(c.webhookPath) + "</code></div>"
@@ -2357,6 +2369,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     const byId = (id) => channels.find((c) => c.id === id);
     wrap.querySelectorAll("[data-agent-for]").forEach((el) => el.addEventListener("change", async () => {
       const c = byId(el.dataset.agentFor);
+      if (!confirmVoiceKept(c, el.value)) { el.value = c.agentId || ""; return; }
       try {
         await api("/api/admin/channels/" + encodeURIComponent(c.id), {
           method: "PUT",
@@ -2367,6 +2380,8 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       await loadBots().catch((e) => toast(e.message, true));
     }));
     wrap.querySelectorAll("[data-edit]").forEach((el) => el.addEventListener("click", () => openChannelForm(byId(el.dataset.edit))));
+    wrap.querySelectorAll("[data-voice]").forEach((el) => el.addEventListener("click", () =>
+      openVoiceForm(byId(el.dataset.voice)).catch((e) => toast(e.message, true))));
     wrap.querySelectorAll("[data-connect]").forEach((el) => el.addEventListener("click", () => connectChannel(byId(el.dataset.connect))));
     wrap.querySelectorAll("[data-delete]").forEach((el) => el.addEventListener("click", async () => {
       const c = byId(el.dataset.delete);
@@ -2374,6 +2389,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       try {
         await api("/api/admin/channels/" + encodeURIComponent(c.id), { method: "DELETE" });
         if (editingChannel && editingChannel.id === c.id) closeChannelForm();
+        if (voiceChannel && voiceChannel.id === c.id) closeVoiceForm();
         toast("Đã xóa kênh.");
         await loadBots();
       } catch (err) { toast(err.message, true); }
@@ -2403,6 +2419,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   }
 
   function openChannelForm(channel) {
+    closeVoiceForm();
     editingChannel = channel;
     $("channelFormTitle").textContent = channel ? "Sửa kênh " + channel.name : "Thêm kênh";
     $("channelTypeField").style.display = channel ? "none" : "";
@@ -2439,8 +2456,9 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       disclosure: $("channelDisclosure").value.trim(),
       credentials,
     };
+    const existing = editingChannel;
+    if (existing && !confirmVoiceKept(existing, $("channelAgent").value)) return;
     try {
-      const existing = editingChannel;
       if (existing) {
         await api("/api/admin/channels/" + encodeURIComponent(existing.id), { method: "PUT", body: JSON.stringify(body) });
       } else {
@@ -2450,6 +2468,104 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       await loadBots();
       toast(existing ? "Đã lưu kênh." : 'Đã thêm kênh. Bấm "Kết nối webhook" để nhận tin nhắn.');
     } catch (err) { toast(err.message, true); }
+  });
+
+  // What a channel may have of its own. An empty field is inherited from the bot.
+  const WARMTH = [["1", "1 - Trang trọng"], ["2", "2 - Lịch sự"], ["3", "3 - Tự nhiên"], ["4", "4 - Thân thiện"], ["5", "5 - Thân mật"]];
+  const EMOJI = [["none", "Không dùng"], ["subtle", "Ít, khi thật tự nhiên"], ["friendly", "Thân thiện, 1-2 emoji"]];
+  const CONTACT = [["zalo", "Zalo"], ["telegram", "Telegram"], ["email", "Email"]];
+  const VOICE_FIELDS = [
+    { name: "botPronoun", label: "Bot tự xưng", max: 32 },
+    { name: "userPronoun", label: "Gọi khách là", max: 32 },
+    { name: "warmthLevel", label: "Độ thân mật", choices: WARMTH, number: true },
+    { name: "useEmoji", label: "Emoji", choices: EMOJI },
+    { name: "maxParagraphLines", label: "Số dòng tối đa mỗi đoạn (1-10)", number: true },
+    { name: "primaryContact", label: "Ưu tiên mời khách liên hệ qua", choices: CONTACT, none: "Zalo cho khách Việt, Telegram cho khách nước ngoài" },
+    { name: "zaloPhone", label: "Số Zalo", max: 40 },
+    { name: "telegramHandle", label: "Telegram", max: 64 },
+    { name: "supportEmail", label: "Email hỗ trợ", max: 120 },
+    { name: "hotline", label: "Hotline", max: 40, none: "Chưa có" },
+    { name: "closingStyle", label: "Cách chốt", max: 600, rows: 3 },
+    { name: "extraBannedPhrases", label: "Cụm từ cấm thêm (mỗi dòng một cụm)", rows: 3, lines: true, none: "Chỉ dùng danh sách cấm của bot" },
+    { name: "notes", label: "Ghi chú cách viết cho kênh này", max: 1000, rows: 3, none: "Ví dụ: trả lời thật ngắn, tối đa 3 câu." },
+  ];
+  let voiceChannel = null;
+
+  function confirmVoiceKept(channel, newAgentId) {
+    if ((channel.agentId || "") === newAgentId || !channel.personaOverrides.length) return true;
+    const labels = VOICE_FIELDS.filter((f) => channel.personaOverrides.includes(f.name)).map((f) => f.label);
+    return confirm("Kênh " + channel.name + " đang có giọng điệu riêng: " + labels.join(", ") + ". Phần này sẽ áp dụng cho cả bot mới. Tiếp tục đổi bot?");
+  }
+
+  function markVoiceField(el) {
+    const own = el.value.trim() !== "";
+    const box = el.closest("[data-voice-box]");
+    const badge = box.querySelector(".badge");
+    badge.textContent = own ? "Riêng" : "Theo bot";
+    badge.className = "badge " + (own ? "ok" : "muted");
+    box.querySelector("[data-voice-reset]").style.visibility = own && can("persona:write") ? "visible" : "hidden";
+  }
+
+  async function openVoiceForm(channel) {
+    const data = await api("/api/admin/channels/" + encodeURIComponent(channel.id) + "/persona");
+    closeChannelForm();
+    voiceChannel = channel;
+    $("voiceTitle").textContent = "Giọng điệu riêng của " + channel.name;
+    const locked = can("persona:write") ? "" : " disabled";
+    $("voiceFields").innerHTML = VOICE_FIELDS.map((f) => {
+      const base = data.inherited[f.name];
+      const chosen = (f.choices || []).find(([value]) => value === String(base));
+      const inherited = base == null ? f.none || "Theo hướng dẫn của bot" : chosen ? chosen[1] : String(base);
+      const own = data.override[f.name];
+      const value = own == null ? "" : f.lines ? own.join("\n") : String(own);
+      const attrs = ' id="voice-' + f.name + '" data-voice-field="' + f.name + '"' + locked;
+      const limit = f.max ? ' maxlength="' + f.max + '"' : "";
+      const input = f.choices
+        ? "<select" + attrs + ">" + options([["", "Theo bot: " + inherited], ...f.choices], value) + "</select>"
+        : f.rows
+          ? "<textarea" + attrs + limit + ' rows="' + f.rows + '" placeholder="' + esc(inherited) + '">' + esc(value) + "</textarea>"
+          : "<input" + attrs + limit + (f.number ? ' type="number" min="1" max="10"' : "") + ' autocomplete="off" placeholder="' + esc(inherited) + '" value="' + esc(value) + '" />';
+      return '<div data-voice-box><div class="row between" style="margin-bottom:4px"><span class="row" style="gap:6px"><label for="voice-' + f.name + '" style="font-size:12px;font-weight:600">' + esc(f.label) +
+        '</label><span class="badge"></span></span><button type="button" class="btn sm" data-voice-reset="' + f.name + '">Về mặc định</button></div><label class="field">' + input + "</label></div>";
+    }).join("");
+    $("voiceFields").querySelectorAll("[data-voice-field]").forEach((el) => {
+      markVoiceField(el);
+      el.addEventListener("input", () => markVoiceField(el));
+    });
+    $("voiceFields").querySelectorAll("[data-voice-reset]").forEach((el) => el.addEventListener("click", () => {
+      const field = $("voice-" + el.dataset.voiceReset);
+      field.value = "";
+      markVoiceField(field);
+      field.focus();
+    }));
+    $("voiceForm").style.display = "block";
+    $("voiceForm").scrollIntoView({ block: "nearest" });
+  }
+  function closeVoiceForm() {
+    voiceChannel = null;
+    $("voiceForm").style.display = "none";
+  }
+  async function saveVoice(body, message) {
+    const channel = voiceChannel;
+    try {
+      await api("/api/admin/channels/" + encodeURIComponent(channel.id) + "/persona", { method: "PUT", body: JSON.stringify(body) });
+      closeVoiceForm();
+      toast(message);
+      await loadBots();
+    } catch (err) { toast(err.message, true); }
+  }
+  $("closeVoiceBtn").addEventListener("click", closeVoiceForm);
+  $("clearVoiceBtn").addEventListener("click", () => {
+    if (confirm("Bỏ mọi thiết lập riêng của kênh " + voiceChannel.name + "?")) saveVoice({}, "Kênh này lại dùng đúng như bot.");
+  });
+  $("saveVoiceBtn").addEventListener("click", () => {
+    const body = {};
+    for (const f of VOICE_FIELDS) {
+      const value = $("voice-" + f.name).value.trim();
+      if (!value) continue;
+      body[f.name] = f.lines ? value.split("\n").map((l) => l.trim()).filter(Boolean) : f.number ? Number(value) : value;
+    }
+    saveVoice(body, "Đã lưu giọng điệu riêng của kênh.");
   });
 
   function renderAgentList() {

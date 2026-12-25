@@ -78,6 +78,8 @@ EXPECTED: dict[tuple[str, str], set[str]] = {
     ("PUT", "/api/admin/channels/{connection_id}"): OWNER,
     ("DELETE", "/api/admin/channels/{connection_id}"): OWNER,
     ("POST", "/api/admin/channels/{connection_id}/connect"): OWNER,
+    ("GET", "/api/admin/channels/{connection_id}/persona"): EDITING,
+    ("PUT", "/api/admin/channels/{connection_id}/persona"): EDITING,
     ("GET", "/api/admin/agents"): EDITING,
     ("POST", "/api/admin/agents"): EDITING,
     ("PUT", "/api/admin/agents/{agent_id}"): EDITING,

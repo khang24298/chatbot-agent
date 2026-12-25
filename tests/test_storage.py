@@ -113,6 +113,7 @@ class TestDatabaseMigrationsAndFTS5:
                 "0005_sales_quality.sql",
                 "0006_access_control.sql",
                 "0007_channels_and_agents.sql",
+                "0008_channel_persona.sql",
             ]
 
             # Second run must be a no-op

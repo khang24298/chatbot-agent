@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
 from types import ModuleType
@@ -14,6 +15,7 @@ import httpx
 import pytest
 
 from app.agent.loop import build_fallback_answer
+from app.agent.prompt import OFFICIAL_ZALO_PHONE
 from app.channels.adapters.zalo_bot import ZaloBotAdapter
 from app.channels.base import (
     ChannelContext,
@@ -36,7 +38,19 @@ from app.security.redact import redact_secrets
 from app.storage.db import Database
 from tests.channel_harness import ADMIN, Harness, PigeonAdapter
 
-VI = _NOTICES["vi"]
+# As a channel without settings of its own sends them.
+VI = type(_NOTICES["vi"])(
+    **{
+        name: text.format(
+            bot="em",
+            user="anh/chị",
+            User="Anh/chị",
+            contact=f"Zalo {OFFICIAL_ZALO_PHONE}",
+            when="{when}",
+        )
+        for name, text in asdict(_NOTICES["vi"]).items()
+    }
+)
 PLAIN = "Dạ bản Free dùng được ngay ạ."
 REFUSED = ChannelSendError("pigeon refused", refused=True)
 TEMPORARY = ChannelSendError("pigeon is tired", temporary=True)

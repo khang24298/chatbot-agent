@@ -16,6 +16,7 @@ from typing import Any, Literal
 import httpx
 from pydantic import ValidationError
 
+from app.agent.contacts import official_contacts
 from app.agent.handoff_guard import contains_phone_number, resolve_missing_handoff
 from app.agent.product_facts import LastKnownRelease
 from app.agent.profile import (
@@ -29,9 +30,6 @@ from app.agent.profile import (
     select_profile_tools,
 )
 from app.agent.prompt import (
-    OFFICIAL_SUPPORT_EMAIL,
-    OFFICIAL_TELEGRAM_HANDLE,
-    OFFICIAL_ZALO_PHONE,
     build_action_guidance,
     build_dynamic_user_turn,
     build_static_system_message,
