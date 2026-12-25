@@ -12,6 +12,7 @@ POST /api/channels/{connection}/webhook
 
 - A **connection** is one bot account on a channel, made in `/admin` -> **Bots & Channels**. One channel type can have several.
 - An **agent** has its own instructions, tools, hand-off rule and knowledge bases. A connection without an agent uses the default bot (**Persona & Sales**). The website is a built-in connection.
+- A **persona override** is what one connection changes in the voice and contacts of its agent (`app/persona/channel_override.py`). Only the fields that differ are stored, and fields that belong to the agent (documents, tools, prices, guardrails) are refused. `resolve_bot` in `app/channels/bot.py` is the one place that combines them, for the website too. Its `persona` and `channel_notes` are part of the answer cache key: pass both wherever that key is made.
 - A **knowledge base** is the document policy that retrieval already enforces in SQL and in vector search, so an agent cannot read another base through any path.
 
 ## Adding a channel
@@ -24,7 +25,7 @@ class TelegramAdapter(ChannelAdapter):
     label = "Telegram"
     credential_fields = (CredentialField("bot_token", "Bot Token"),)
     max_text_chars = 4096
-    reply_notes = "- Keep it short."   # added to the prompt of custom agents
+    reply_notes = "- Keep it short."   # added to the prompt
     can_connect = True                 # shows the "Kết nối webhook" button
 
     def receive(self, ctx, request):
@@ -53,8 +54,9 @@ What the worker relies on:
 
 - Masks keys (`?key=`, `MCP_*_KEY`, Bearer tokens) before anything is stored.
 - Answers 5 chats at a time, and the messages of one chat in order.
-- Tries 3 times while nothing was sent, then sends the fallback reply and flags the conversation. A reply that may have arrived is never sent again.
-- Tells the customer once that this is an AI and that messages are stored.
+- Tries 3 times while nothing was sent, then sends the fallback reply and flags the conversation (only the flag when the channel's bot cannot be loaded). A reply that may have arrived is never sent again.
+- Tells the customer once that this is an AI and that messages are stored. This and its other notices use the pronouns and contact of the channel.
+- Gives the agent only its own part of the chat: after a switch, the new agent does not see the answers of the one before.
 - Applies the website's rate limits per customer and the daily token budget.
 - Pauses for 6 hours when the quota is used up, and emails the owner once a month. Messages are kept and flagged.
 
@@ -62,5 +64,5 @@ Two limits: staff cannot reply from `/admin`, and conversations are not deleted 
 
 ## Not on `main` yet
 
-- **Persona per channel** (own pronouns, greeting and contacts): started on `feat/channel-persona`. That branch does not run yet, so do not merge it as it is.
+- **One real account in two connections** is not refused yet (`identify` in [CHANNEL-PERSONA-PLAN.md](CHANNEL-PERSONA-PLAN.md)).
 - **Telegram, Messenger, Zalo OA, and staff taking over a chat:** see [RELEASE-PLAN-SMB.md](RELEASE-PLAN-SMB.md).

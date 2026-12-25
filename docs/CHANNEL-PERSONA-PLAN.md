@@ -1,7 +1,8 @@
 # Thiết kế: một agent trên nhiều kênh, ghi đè persona theo kênh, thêm Telegram và Messenger
 
 - **Ngày:** 2026-12-25
-- **Trạng thái:** ĐỀ XUẤT, chưa viết code
+- **Trạng thái:** giai đoạn 1 (kế thừa persona) đã xong, migration `0008`. Các giai đoạn sau theo [RELEASE-PLAN-SMB.md](RELEASE-PLAN-SMB.md)
+- **Khác với thiết kế:** thay cho `agent_changed_at`, mỗi tin nhắn lưu `agent_id`; các cột `account_id`, `account_name` để giai đoạn 2; API trả `inherited` và `override`, không trả `effective`
 - **Nền:** [CHANNELS.md](CHANNELS.md) (adapter, hàng đợi, worker, migration `0007`)
 
 ## 1. Các rule và hiện trạng

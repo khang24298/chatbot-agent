@@ -12,11 +12,11 @@
 | Phase 0, F1–F5, F7, F8 | Xong, đã commit. F6 (stream thật) còn mở |
 | `Principal`, policy tài liệu, vai trò admin, nhật ký (mục 7) | Xong, migration `0006`. Chưa có SSO và nhóm |
 | Kênh chat, hàng đợi, chống trùng (mục 11.1, 11.2) | Xong khung và Zalo Bot, migration `0007`. Xem [CHANNELS.md](CHANNELS.md) |
-| Agent Profile (mục 5) | Một phần: bot riêng có hướng dẫn, công cụ, kho tài liệu. Chưa có `kind`, persona riêng |
+| Agent Profile (mục 5) | Một phần: bot riêng có hướng dẫn, công cụ, kho tài liệu. Mỗi kênh chỉnh được giọng điệu, migration `0008`. Chưa có `kind`, persona riêng cho từng bot |
 | Verifier (mục 8.4) | Xong, mặc định chỉ ghi log |
 | Người thật tiếp quản (11.3), ticket, playbook, connector, Tool Registry | Chưa làm |
 
-Số thứ tự migration ở mục 12 không còn đúng: `0006` và `0007` đã dùng cho nội dung ghi ở bảng trên.
+Số thứ tự migration ở mục 12 không còn đúng: `0006` đến `0008` đã dùng cho nội dung ghi ở bảng trên.
 
 ---
 
@@ -673,7 +673,7 @@ Hội thoại 👎, câu bị chuyển người và câu "không tìm thấy" v�
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
-| Q1 | Dừng parity với bản Cloudflare? | **Dừng**, thay D-03 trong `STATE.md` |
+| Q1 | Dừng parity với bản Cloudflare? | **Dừng** (đã chốt 2026-12-25) |
 | Q2 | Sau Phase 1 làm support + SNS hay nội bộ trước? | **Support + SNS**: dùng lại nhiều phần hiện có, rủi ro dữ liệu thấp hơn |
 | Q3 | Kênh SNS thật đầu tiên sau Telegram? | Theo kênh khách hàng đầu tiên đang dùng |
 | Q4 | Bot nội bộ chạy bản riêng? | **Có** |

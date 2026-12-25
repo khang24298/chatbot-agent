@@ -1,17 +1,19 @@
 # Workspace State — support-agent-docker
 
 - **Updated:** 2026-12-25
-- **Status:** `PLANNING — SMB RELEASE`
+- **Status:** `FOUNDATION DONE — READY FOR RELEASE 1.1`
 - **Active Goal:** Make the product usable by small and medium businesses other than Local MCP.
-- **Active Plan:** `BM-106` (`docs/RELEASE-PLAN-SMB.md`, PROPOSED, waiting for the owner's answers in its section 12)
+- **Active Plan:** `BM-106` (`docs/RELEASE-PLAN-SMB.md`; Q1 to Q3 decided 2026-12-25, section 3 done)
 
 ## Locked Decisions (Active Only)
 - **D-01:** Standalone repo at `/home/khangnt/project/support-agent-docker`; never modify the Cloudflare edition at `/home/khangnt/project/support-agent` (called `local-mcp-support-agent` in older docs).
 - **D-02:** Python 3.12 (`uv`) + FastAPI + Uvicorn + SQLite (WAL + FTS5 + NumPy vector store + TTL KV) + APScheduler; 1-container default via Docker Compose, optional Redis profile.
-- **D-03:** 100% test parity: mirror all Vitest files from `local-mcp-support-agent/test/` into `tests/test_*.py` and verify live Docker container. (Q1 of `BM-106` proposes to end parity.)
+- **D-03:** Independent of the Cloudflare edition since 2026-12-25 (Q1). Keep the HTTP contract the widget uses; port shared fixes by hand.
 - **D-04:** Pre-bake local ONNX embedding (`fastembed`, default `intfloat/multilingual-e5-small`) into Docker image for $0 offline embeddings; keep `openai-compatible` & `gemini` as optional overrides.
 - **D-06:** A channel is one file in `app/channels/adapters/`. The agent loop, worker and admin page never name a channel.
-- **D-05:** Copy prebuilt `dist/widget.js` into `static/widget.js` (zero Node.js in Docker image).
+- **D-05:** The widget is built from `widget/` into the committed `static/widget.js`; zero Node.js in the Docker image. CI fails when they differ.
+- **D-07:** One installation per shop (Q2).
+- **D-08:** On a Red flag the bot sends one "please wait" and stops; the shop can change that (Q3). Not built yet.
 
 ## Progress
 - [x] Initial Python + FastAPI + Docker port (Phases 1–7, base commit `4556d29` mirroring CF `1cffaf0`, 104/104 pytest passing).
@@ -33,13 +35,10 @@
 
 - [x] **Channels + custom agents (2026-12-24):** ported the Zalo Bot channel and support mode of `af33c9f`/`12adf0f` as adapters (`app/channels/`), custom agents (`app/custom_agents/`, `SupportAgentInput.profile`) and knowledge bases (= document policies, migration `0007`), with the "Bots & Channels" tab. Developer guide: `docs/CHANNELS.md`. Tried with a real model (NVIDIA, text only); not yet with a real Zalo bot. Not ported: v1.2.6 product facts (`626b9d7`).
 
-- [ ] **Persona per channel (2026-12-25, `feat/channel-persona`):** unfinished and broken. `public.py` calls `_website_bot` and `loop.py` calls `official_contacts`, which are not defined or imported there; the worker still passes `reply_notes` to `resolve_agent`. More than 70 tests fail and `tests/test_channels.py` hangs.
-- [ ] **File approval facts (2026-12-25, uncommitted):** the AI app, not Local MCP, decides whether to ask before a change (`product_facts.py`, `kb/`, `evals/`, tests).
-
-`main` at `2bc73c6` plus the uncommitted facts change: 1005 tests pass, ruff clean.
+- [x] **Foundation cleanup (2026-12-25, `chore/foundation-cleanup`):** persona per channel finished (migration `0008`, `app/channels/bot.py`, `GET/PUT /api/admin/channels/{id}/persona`, "Giọng điệu riêng" in Bots & Channels); no default alert address, plus a reminder in `/admin`; `ADMIN_NOTIFY_ON_RATING=all` works; failures on the website are flagged like on channels; widget source and CI added; file approval facts committed. 1037 tests pass, ruff clean, image built and started. Voice settings were not tried with a real model, and the workflow has not run on GitHub yet.
 
 ## Blockers
-- Owner decisions Q1 to Q3 in `docs/RELEASE-PLAN-SMB.md`, section 12.
+- None for release 1.1. Q4 to Q6 in the plan are open and block later releases.
 
 ## Next Action
-Section 3 of the release plan (T1 to T7), then release 1.1.
+Release 1.1, section 4 of the plan.

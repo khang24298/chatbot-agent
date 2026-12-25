@@ -1,8 +1,8 @@
 # Kế hoạch phát hành: Support Agent cho doanh nghiệp vừa và nhỏ
 
-- **Trạng thái:** ĐỀ XUẤT, chờ duyệt. Chưa viết code cho phần nào trong đây.
+- **Trạng thái:** đã chốt Q1–Q3. Mục 3 (dọn nền) đã xong. Bản 1.1 trở đi chưa viết code.
 - **Ngày:** 2026-12-25
-- **Đối chiếu với:** `main` ở commit `2bc73c6`, cộng nhánh chưa merge `feat/channel-persona` (`ee92400`)
+- **Đối chiếu với:** `main` ở commit `2bc73c6`; mục 3 làm trên nhánh `chore/foundation-cleanup`
 - **Tài liệu nền:** [CHANNELS.md](CHANNELS.md), [CHATBOT-CORE-DESIGN.md](CHATBOT-CORE-DESIGN.md)
 
 ## 1. Tóm tắt
@@ -31,7 +31,7 @@ Kế hoạch có bốn bản phát hành:
 | Nhu cầu | Đã có | Còn thiếu |
 |---|---|---|
 | **Nhiều bot** | Tạo nhiều bot, mỗi bot có hướng dẫn, công cụ, kho tài liệu riêng (`app/custom_agents/`) | Bộ máy bán hàng chỉ chạy khi `profile is None`, tức là bot mặc định (`app/agent/loop.py`) |
-| **Nhiều giọng (persona)** | Một persona cho toàn hệ thống | Persona riêng cho từng bot và từng kênh. Nhánh `feat/channel-persona` làm dở, xem mục 3 |
+| **Nhiều giọng (persona)** | Một persona chung; mỗi kênh chỉnh riêng được xưng hô, giọng điệu, liên hệ | Persona riêng cho từng bot |
 | **Nhiều kênh** | Website, Zalo Bot; khung adapter, mỗi kênh một file | Messenger, Zalo OA, Telegram |
 | **Giá, tồn, khuyến mãi** | Đọc link, CSV, XLSX, JSON, Google Sheet, webhook | Danh mục theo mã hàng, thời hạn khuyến mãi, cảnh báo dữ liệu cũ, dữ liệu riêng từng bot |
 | **Admin dễ dùng** | Đủ chức năng | Lẫn Anh và Việt, đầy thuật ngữ, tab đầu tiên là cấu hình model |
@@ -45,7 +45,7 @@ Kế hoạch có bốn bản phát hành:
 
 ## 3. Việc phải dọn trước
 
-Làm trước mọi tính năng mới. Đều là lỗi đã xác nhận trong code.
+**Đã xong ngày 2026-12-25.** Cột giữa mô tả lỗi lúc phát hiện.
 
 | # | Vấn đề | Cách xử lý |
 |---|---|---|
@@ -53,7 +53,7 @@ Làm trước mọi tính năng mới. Đều là lỗi đã xác nhận trong c
 | T2 | `ADMIN_NOTIFY_EMAIL` mặc định là `contacts@vietclans.org`. Shop quên đổi thì **tin nhắn khách của họ gửi sang ta** | Bỏ mặc định. Chưa đặt thì không gửi, và `/admin` nhắc |
 | T3 | `ADMIN_NOTIFY_ON_RATING=all` không có tác dụng: đọc vào cấu hình nhưng không nơi nào dùng | Nối vào `record_message_feedback`, thêm test |
 | T4 | Trên website, model lỗi hết thì hội thoại không được gắn cờ. Trên kênh chat thì có | Dùng chung một đường ghi nhận lỗi |
-| T5 | Nguồn của widget nằm ở repo Cloudflare, ở đây chỉ có file đã build. Hộp thư cần widget nhận được tin của nhân viên | Đưa `widget.ts` và script build về repo này. Image khi chạy vẫn không cần Node.js |
+| T5 | Nguồn của widget nằm ở repo Cloudflare, ở đây chỉ có file đã build. Hộp thư cần widget nhận được tin của nhân viên | Nguồn ở `widget/`, CI kiểm tra file build khớp nguồn. Image khi chạy vẫn không cần Node.js |
 | T6 | Chưa có CI | GitHub Actions: ruff, pytest, build image cho mỗi PR |
 | T7 | Phần sửa về "hỏi duyệt" trong `kb/`, `product_facts.py`, `evals/` chưa commit | Commit riêng, trước khi mở nhánh mới |
 
@@ -276,13 +276,20 @@ Mỗi bản cập nhật từ bản trước bằng migration tự chạy, và c
 
 Số liệu nằm trên máy chủ của shop, không gửi về ta.
 
-## 12. Cần chốt
+## 12. Quyết định
+
+**Đã chốt ngày 2026-12-25**
+
+| # | Câu hỏi | Quyết định |
+|---|---|---|
+| Q1 | Còn giữ repo này giống bản Cloudflare 100% không? | **Dừng.** Vẫn giữ hợp đồng HTTP mà widget đang dùng; sửa lỗi chung thì port thủ công |
+| Q2 | Mỗi shop một bản cài, hay một hệ thống cho nhiều shop? | **Mỗi shop một bản cài** |
+| Q3 | Cờ Đỏ thì bot dừng hẳn hay vẫn trả lời? | **Dừng sau một câu xin chờ**, shop đổi được |
+
+**Còn mở**
 
 | # | Câu hỏi | Đề xuất | Chặn |
 |---|---|---|---|
-| Q1 | Còn giữ repo này giống bản Cloudflare 100% không? | **Dừng.** Hộp thư và danh mục không có ở bản kia | 1.1 |
-| Q2 | Mỗi shop một bản cài, hay một hệ thống cho nhiều shop? | **Mỗi shop một bản cài.** Nhiều shop chung một hệ thống là dự án khác | 1.1 |
-| Q3 | Cờ Đỏ thì bot dừng hẳn hay vẫn trả lời? | **Dừng sau một câu xin chờ**, shop đổi được | 1.1 |
 | Q4 | Ai cài cho shop không rành kỹ thuật? | Bắt đầu với **agency và người làm web**, kèm dịch vụ cài hộ | Beta |
 | Q5 | Messenger hay Zalo OA trước? | **Messenger**, trừ khi shop thử nghiệm bán chủ yếu qua Zalo | 1.3 |
 | Q6 | Giá, giấy phép, chỗ tải? | Chốt sau beta | 2.0 |

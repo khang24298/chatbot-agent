@@ -4,9 +4,10 @@
 - `BM-001` | `.agent/OVERVIEW.md` | `L1-L15` | `LOCKED` - Repo purpose, key paths, and hard invariants. *Read when:* cold-starting a session.
 
 ## 10 - Active Plans and Working Docs
-- `BM-106` | `docs/RELEASE-PLAN-SMB.md` | `ALL` | `PROPOSED` - Releases 1.1 to 2.0 for small and medium businesses: all bots sell, shared inbox with human takeover, product catalog, channels, admin redesign. *Read when:* starting any new feature.
+- `BM-106` | `docs/RELEASE-PLAN-SMB.md` | `ALL` | `ACTIVE` - Releases 1.1 to 2.0 for small and medium businesses: all bots sell, shared inbox with human takeover, product catalog, channels, admin redesign. *Read when:* starting any new feature.
 - `BM-107` | `docs/CHATBOT-CORE-DESIGN.md` | `ALL` | `DRAFT` - Longer-term core design; its first table says what is built. *Read when:* checking the reasons behind the pipeline, access rules or evals.
 - `BM-108` | `docs/CHANNELS.md` | `ALL` | `ACTIVE` - Channel adapters, custom agents, knowledge bases. *Read when:* adding a channel.
+- `BM-109` | `docs/CHANNEL-PERSONA-PLAN.md` | `ALL` | `ACTIVE` - Persona per channel (built), then Telegram and Messenger design. *Read when:* adding those channels.
 - `BM-104` | `docs/SALES-QUALITY-DOCKER-PLAN.md` | `L1-L145` | `LOCKED` - Approved 6-phase upgrade plan porting `local-mcp-support-agent` `1cffaf0..f75ce2b`. *Read when:* implementing or reviewing the upgrade.
 - `BM-105` | `docs/SALES-QUALITY-PROMPTS.md` | `L1-L260` | `ARCHIVED` - 6 sequential copy-pasteable per-phase execution prompts with mandatory ruff/pytest/Docker verify gates. *Read when:* executing Phases 1–6 on an external coding agent.
 - `BM-100` | `docs/DOCKER-PYTHON-DESIGN.md` | `L1-L165` | `LOCKED` - Approved Cloudflare-to-Python/Docker architecture mapping (with pre-baked `fastembed` ONNX), directory layout, and 1-to-1 test parity matrix. *Read when:* checking baseline subsystem mapping.

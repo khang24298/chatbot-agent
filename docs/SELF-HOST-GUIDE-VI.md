@@ -84,13 +84,16 @@ Nếu mọi route đều chết thì không còn model nào để trả lời, n
 
 ### 2.2. Cảnh báo cho chủ shop (Resend / SMTP / Webhook)
 
-> **Đặt `ADMIN_NOTIFY_EMAIL` trước tiên.** Nếu để nguyên, cảnh báo kèm tin nhắn của khách sẽ gửi tới địa chỉ mặc định của Local MCP, không phải tới bạn.
+> **Đặt `ADMIN_NOTIFY_EMAIL` trước tiên.** Để trống thì không có email nào được gửi. Dùng webhook (`NOTIFY_WEBHOOK_URL`) thì không cần. Khi chưa gửi được cảnh báo, `/admin` hiện dòng nhắc màu vàng.
+>
+> **Nâng cấp từ bản cũ:** mở `.env` kiểm tra. Nếu vẫn là `contacts@vietclans.org` (giá trị mẫu cũ) thì đổi sang email của bạn, vì cảnh báo có kèm tin nhắn của khách.
 
 | Chuyện xảy ra | Gắn cờ trong Conversations | Gửi cảnh báo |
 |---|---|---|
-| Khách bấm 👎 trên website | Có | Có. `ADMIN_NOTIFY_ON_RATING=all` (nhận cả 👍) hiện chưa có tác dụng |
+| Khách bấm 👎 trên website | Có | Có |
+| Khách bấm 👍 trên website | Không | Chỉ khi đặt `ADMIN_NOTIFY_ON_RATING=all` |
 | Bot gửi phiếu liên hệ: khách đòi gặp người, phàn nàn, muốn mua, để lại số điện thoại | Không | Có, tối đa 1 lần mỗi giờ cho một cuộc chat và một loại phiếu; có số điện thoại thì luôn gửi |
-| Tin từ kênh chat mà bot không trả lời hoặc không gửi được | Có | Chỉ khi tin có số điện thoại |
+| Tin mà bot không trả lời hoặc không gửi được, ở website lẫn kênh chat | Có | Chỉ khi tin có số điện thoại |
 | Bot nói chưa có thông tin, hoặc khách bực nhưng không đòi gặp người | Không | Không |
 
 Trong mọi trường hợp bot vẫn tiếp tục trả lời. Muốn tự trả lời khách, bạn phải liên hệ ngoài `/admin`.
@@ -102,7 +105,7 @@ RESEND_API_KEY=re_...
 NOTIFY_FROM_EMAIL=Support Bot <bot@yourdomain.com>
 ```
 
-**Cách B — SMTP riêng (fallback tự động khi không có Resend hoặc Resend lỗi):**
+**Cách B — SMTP riêng (dùng khi không đặt `RESEND_API_KEY`):**
 ```env
 ADMIN_NOTIFY_EMAIL=support@yourdomain.com
 NOTIFY_FROM_EMAIL=Support Bot <bot@yourdomain.com>
@@ -205,7 +208,7 @@ Tab **Bots & Channels** quản lý bot nào trả lời trên kênh nào.
 2. Chọn kho tài liệu bot được đọc. Có thể tạo kho mới ngay tại đó, rồi bấm **Mở kho** để thêm tài liệu hoặc chép từ kho khác (bản chép độc lập với bản gốc).
 3. Chọn công cụ và khi nào được chuyển cho người phụ trách, rồi lưu.
 
-Mẫu hỗ trợ kỹ thuật dùng kho `support`, được tạo khi chạy `scripts/ingest_kb.py`. Bot riêng không dùng Golden QA, persona và bộ nhớ khách hàng của bot mặc định.
+Mẫu hỗ trợ kỹ thuật dùng kho `support`, được tạo khi chạy `scripts/ingest_kb.py`. Bot riêng không dùng Golden QA, cách xưng hô và bộ nhớ khách hàng của bot mặc định.
 
 Mỗi bot chỉ đọc được kho đã chọn cho nó. Riêng **Hot-Data dùng chung**: bot nào bật công cụ Hot-Data đều thấy mọi nguồn, nên đừng để dữ liệu riêng của một bot ở đó. Công cụ **Tra cứu web** cần thêm `TAVILY_API_KEY`. Codex và mức reasoning cấu hình ở tab **Model Fallback** và áp dụng cho mọi bot.
 
@@ -217,6 +220,18 @@ Mỗi bot chỉ đọc được kho đã chọn cho nó. Riêng **Hot-Data dùng
 4. Nhắn thử cho bot.
 
 Muốn đổi bot trả lời trên website, chọn bot ở dòng **Website**.
+
+**Giọng điệu riêng cho từng kênh**
+
+Một bot có thể trả lời nhiều kênh mà mỗi kênh xưng hô khác nhau, ví dụ gọi "anh/chị" trên website và "bạn" trên Zalo.
+
+1. Ở dòng của kênh, bấm **Giọng điệu riêng**.
+2. Chỉ điền ô cần khác. Ô để trống thì theo bot, và tự đổi theo khi bạn sửa bot. Bấm **Về mặc định** để bỏ một ô.
+3. Bấm **Lưu giọng điệu**.
+
+Chỉnh được: xưng hô, độ thân mật, emoji, độ dài đoạn, cách chốt, cụm từ cấm thêm, thông tin liên hệ, ghi chú cách viết. Tài liệu, công cụ, giá và quy tắc luôn theo bot. Khi đổi bot của một kênh, giọng điệu riêng được giữ lại, còn bot mới không thấy câu trả lời của bot cũ.
+
+Khung chat website còn ghi cố định thông tin liên hệ của Local MCP ở chân khung, ở thẻ hiện sau khi khách bấm 👎 và khi khung chat gặp lỗi hoặc quá giới hạn. Các chỗ này chưa đổi theo giọng điệu riêng.
 
 **Xem hội thoại.** Tab **Conversations** có bộ lọc kênh, ô tìm tên khách (không cần gõ dấu), và hiện tên khách do kênh cung cấp. Tin mới sẽ mở lại hội thoại đã xử lý. Tin bot chưa trả lời được thì được gắn cờ.
 

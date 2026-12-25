@@ -9,7 +9,7 @@ Runs today for Local MCP. Not yet ready for other businesses; [docs/RELEASE-PLAN
 | Area | Today | Not yet |
 |---|---|---|
 | Channels | Website widget, Zalo Bot | Telegram, Messenger, Zalo OA |
-| Bots | One sales bot, plus any number of custom agents | Sales features (lead memory, Golden Q&A, turn planning) for custom agents; own persona per channel |
+| Bots | One sales bot, plus any number of custom agents; each channel can have its own voice and contacts | Sales features (lead memory, Golden Q&A, turn planning) for custom agents |
 | Live data | Price and promotion tables from a link, a file or a webhook | Product catalog. A source keeps at most 200 rows and 12,000 characters (default 80 rows, 4,000), and the rest is dropped |
 | People | Contact card, alerts by email or webhook, flags on a 👎 or a failed reply | Replying from `/admin`, pausing the bot in a chat, flagging unhappy customers automatically |
 | Branding | Brand, contacts and product facts can be edited in `/admin` | Widget texts, hand-off cards, alert emails and two tools still name Local MCP |
@@ -28,7 +28,7 @@ Runs today for Local MCP. Not yet ready for other businesses; [docs/RELEASE-PLAN
 
 - **Single-Container Default:** One container (`support-agent`) + one volume (`/data/support-agent.db` with SQLite WAL, FTS5, NumPy vector search, and TTL KV). Optional `redis` profile for multi-replica deployments.
 - **Pre-Baked Local ONNX Embeddings ($0 Offline):** `intfloat/multilingual-e5-small` (384-dim, VI/EN) is downloaded via `fastembed` during `docker build` into `/app/.cache/fastembed`. Instant startup, zero embedding API cost. Optional `openai-compatible` and `gemini` embedding overrides supported.
-- **Zero Node.js in Runtime Image:** Serves the prebuilt `static/widget.js` directly from FastAPI.
+- **Zero Node.js in Runtime Image:** Serves the prebuilt `static/widget.js` directly from FastAPI. Its source is in `widget/`.
 - **Pluggable LLM & Tiered Fallback Router:** OpenAI-compatible (Chat Completions & Responses API), OpenAI, and Gemini with modality-aware cooldowns (`text` vs `vision`), `fast`/`closer`/`any` tier routing, transient retry, static-prefix prompt caching, and AES-256-GCM Secret Vault.
 - **Sales-Quality Suite (`cost-saver` vs `sales-pro`):** Defaults to `cost-saver` for backward compatibility; toggle `sales-pro` in `/admin` for Persona Studio, Decision Router (`heuristic` / `typesafe-jev`), Golden Q&A ("Dạy Bot"), async Lead Memory, Handoff Guard + Owner Lead Alerts, accent-insensitive Vietnamese FTS5 RAG, and SSE streaming (`POST /api/chat?stream=1`).
 - **Chat Channels & Custom Agents:** Connect Zalo Bot (or any channel, by adding one adapter file) in `/admin` -> **Bots & Channels**, and give each channel its own agent with its own knowledge bases. All chats appear in Conversations with a channel filter and customer names. See [docs/CHANNELS.md](docs/CHANNELS.md).
@@ -97,13 +97,14 @@ All sales-quality features stay disabled by default (`mode: "cost-saver"`) so ex
 
 ## Alerts and Flags
 
-Set `ADMIN_NOTIFY_EMAIL` before you set up Resend, SMTP or a webhook. Its default is the Local MCP address, so alerts holding your customers' messages would go there.
+Set `ADMIN_NOTIFY_EMAIL`: it has no default, and without it no email is sent. A webhook (`NOTIFY_WEBHOOK_URL`) works without it. While no alert can be sent, `/admin` shows a reminder.
 
 | What happens | Flagged in Conversations | Alert |
 |---|---|---|
 | 👎 on the website widget | Yes | Yes |
+| 👍 on the website widget | No | Only with `ADMIN_NOTIFY_ON_RATING=all` |
 | The bot sends a contact card (asks for a person, complains, wants to buy, leaves a phone number) | No | Yes, at most one an hour per chat and card type; always for a phone number |
-| A channel message the bot could not answer or deliver | Yes | Only if it holds a phone number |
+| A message the bot could not answer or deliver, on the website or a channel | Yes | Only if it holds a phone number |
 | The bot says it does not know, or the customer is unhappy without asking for a person | No | No |
 
 The bot keeps answering in every case. To take over, contact the customer outside `/admin`.
@@ -167,4 +168,7 @@ uv sync
 uv run ruff check app tests scripts
 uv run ruff format --check app tests scripts
 uv run pytest -q
+
+# Only after changing widget/widget.ts (needs Node.js); commit static/widget.js too
+npm ci --prefix widget && npm run build --prefix widget
 ```
