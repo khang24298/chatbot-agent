@@ -16,11 +16,10 @@ category: pricing
 - **What's included:**
   - **Dedicated high-speed HTTPS domain** ready out of the box (no need to buy a domain or configure your own tunnel).
   - **3–5× faster current build (Pro)** with ultra-light RAM footprint (~12 MB RAM in internal Local MCP Rust-vs-Node measurements).
-  - **Delegate — giao việc dài cho Agent chạy ngầm (`🔥 HOT · Pro-only`, v1.2.5):** From Gemini Web or mobile, hand off multi-step written plans to a local coding agent (`agy` / Antigravity) running in the background on your PC, with milestone updates, multi-turn Q&A (`needs_input`), and crash recovery.
-  - **Up to 3× token savings (v1.2.5):** Compact numbered outputs, batched ranged reads (up to 20 files), multi-file patching in one turn (up to 50 files, partial apply), smart head+tail output trimming, and self-healing error hints.
-  - **Full file & terminal sandbox lock (v1.2.5):** Enforces Allowed Roots, deny list, and secret-file blocking across read, write, copy, move, delete, and lexical shell-command checks (with symlink and subtree protections).
+  - **Delegate & up to 3× token savings (Pro-only):** Hand off long multi-step plans from web/mobile AI to local coding agents running in the background, paired with compact token-saving tool outputs.
+  - **Full file & terminal sandbox lock + visual localhost Setup & 1-command safe update:** Enforces Allowed Roots, deny list, and secret-file checks across file operations and terminal commands, with continuous updates.
   - **Image reading support** and smooth background process management.
-  - **1-command auto-update with `.env` auto-refresh (v1.2.5)** + streamlined 3-step Vietnamese-default Pro setup TUI, continuous feature updates, and 1-on-1 prompt tips to reduce AI token burn.
+  - *Live Pro feature matrix & latest release details:* {{hot:features}}
 - **Download link:** The Pro download link is **not public** (private Google Drive link provided after ordering, which also includes **installation tutorial videos** — open the Drive folder to watch and follow along, or message support if you need help). Do not share or look for a public Pro URL.
 - **How to buy Pro (manual QR — no automated checkout yet):**
   - Vietnamese (`vi`): Message **Zalo `@khangnguyen81`**.
@@ -43,11 +42,11 @@ category: pricing
 | Option | Price | HTTPS Domain | Image Reading | Delegate & Token Savings | Speed / RAM | Setup |
 | --- | --- | --- | --- | --- | --- | --- |
 | **Free** | 0đ / forever | Self-configured tunnel | No | No | Standard (slower, older build) | Self-setup (~15–30 min) |
-| **Pro** | 20.000đ / month / device | Dedicated high-speed domain included | Yes | **Delegate (Pro-only)** + up to **3× token savings** (v1.2.5) | Current optimized build (3–5× faster, ~12 MB RAM internal) | 3-step Pro TUI + optional 100k setup |
+| **Pro** | 20.000đ / month / device | Dedicated high-speed domain included | Yes | **Delegate (Pro-only)** + up to **3× token savings** | Current optimized build (3–5× faster, ~12 MB RAM internal) | Setup UI / TUI + optional 100k setup |
 | **Pro yearly** | 200.000đ / year / device (13 months) | Same as Pro | Yes | Same as Pro, plus Skill Memory pack | Same as Pro | Same as Pro |
 | **Setup Add-on** | 100.000đ / device (one-time) | N/A (works with Free or Pro) | N/A | N/A | N/A | Done-for-you (~10 min) |
 
 ## 5. Discounts & Billing Rules
-- Listed prices are the only published prices. The assistant cannot grant discounts, bulk coupons, lifetime deals, refunds, or free setup, and must not promise automated billing.
-- **Not confirmed either way — hóa đơn VAT, hợp đồng/báo giá chính thức, SLA/bồi thường (VAT invoices, contracts/formal quotes, SLA/compensation):** do not say they are available and do not say they are unavailable. Khang confirms these directly on Zalo/Telegram/Email.
-- Pro pricing is per month **per device**.
+- Do **not** promise unannounced discounts, bulk coupons, lifetime deals, or automated billing.
+- No refunds/SLA guarantees beyond what Khang confirms directly on Zalo/Telegram/Email.
+- Pro pricing is **per device**: monthly 20.000đ, or yearly 200.000đ for 13 months. These are the listed prices, not a negotiable discount.

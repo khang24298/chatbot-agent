@@ -23,7 +23,7 @@ DEFAULT_CF_REPO = ROOT.parent / "support-agent"
 _SUPPORT_DOC_RE = re.compile(r"^1\d-support-")
 
 
-def sync_assets(cf_repo: Path) -> None:
+def sync_assets(cf_repo: Path, *, skip_hot: bool = False) -> None:
     if not cf_repo.is_dir():
         raise SystemExit(f"Reference repo not found: {cf_repo}")
 
@@ -42,12 +42,33 @@ def sync_assets(cf_repo: Path) -> None:
     else:
         print(f"Warning: {src_kb} not found (skipping KB copy)")
 
+    if not skip_hot:
+        src_hot = cf_repo / "kb-hot"
+        dst_hot = ROOT / "kb-hot"
+        if src_hot.is_dir():
+            dst_hot.mkdir(parents=True, exist_ok=True)
+            copied_hot = 0
+            for item in sorted(src_hot.iterdir()):
+                if item.is_file() and item.suffix.lower() in (".md", ".markdown", ".txt"):
+                    shutil.copy2(item, dst_hot / item.name)
+                    copied_hot += 1
+            print(f"Copied {copied_hot} hot-data document(s) from {src_hot} -> {dst_hot}")
+        else:
+            print(f"Warning: {src_hot} not found (skipping kb-hot copy)")
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sync kb/*.md from CF reference repo.")
+    parser = argparse.ArgumentParser(
+        description="Sync kb/*.md and kb-hot/*.md from CF reference repo."
+    )
     parser.add_argument("--cf-repo", type=Path, default=DEFAULT_CF_REPO)
+    parser.add_argument(
+        "--skip-hot",
+        action="store_true",
+        help="Skip syncing kb-hot/*.md files",
+    )
     args = parser.parse_args()
-    sync_assets(args.cf_repo)
+    sync_assets(args.cf_repo, skip_hot=args.skip_hot)
 
 
 if __name__ == "__main__":

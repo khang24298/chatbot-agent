@@ -1,6 +1,6 @@
 # Workspace State — support-agent-docker
 
-- **Updated:** 2026-12-25
+- **Updated:** 2026-12-26 (Gemini Web)
 - **Status:** `FOUNDATION DONE — READY FOR RELEASE 1.1`
 - **Active Goal:** Make the product usable by small and medium businesses other than Local MCP.
 - **Active Plan:** `BM-106` (`docs/RELEASE-PLAN-SMB.md`; Q1 to Q3 decided 2026-12-25, section 3 done)
@@ -36,6 +36,7 @@
 - [x] **Channels + custom agents (2026-12-24):** ported the Zalo Bot channel and support mode of `af33c9f`/`12adf0f` as adapters (`app/channels/`), custom agents (`app/custom_agents/`, `SupportAgentInput.profile`) and knowledge bases (= document policies, migration `0007`), with the "Bots & Channels" tab. Developer guide: `docs/CHANNELS.md`. Tried with a real model (NVIDIA, text only); not yet with a real Zalo bot. Not ported: v1.2.6 product facts (`626b9d7`).
 
 - [x] **Foundation cleanup (2026-12-25, `chore/foundation-cleanup`):** persona per channel finished (migration `0008`, `app/channels/bot.py`, `GET/PUT /api/admin/channels/{id}/persona`, "Giọng điệu riêng" in Bots & Channels); no default alert address, plus a reminder in `/admin`; `ADMIN_NOTIFY_ON_RATING=all` works; failures on the website are flagged like on channels; widget source and CI added; file approval facts committed. 1037 tests pass, ruff clean, image built and started. Voice settings were not tried with a real model, and the workflow has not run on GitHub yet.
+- [x] **KB 3-Tier Volatility Architecture (2026-12-26, `BM-110`/`BM-111`):** Ported CF `af68eb1` to Docker — synced 10 `kb/` + `kb/support/` docs (`{{hot:...}}` bridges, incl. `13-support-dung-hieu-qua.md`) & 3 `kb-hot/` live docs, slimmed `app/agent/product_facts.py` to v1.2.7 (preserving `COMMERCIAL_TERMS_VI/EN`), added `--delta`/`--prune`/`--file`/`--dry-run`/`--db` to `scripts/ingest_kb.py`, added `scripts/push_hot_data.py` (`--local`/`--url`/`--dry-run`), updated `scripts/sync_assets_from_cf.py` & `Dockerfile`, and verified `ruff` + `1043/1043` pytest + temp SQLite CLI smoke checks.
 
 ## Blockers
 - None for release 1.1. Q4 to Q6 in the plan are open and block later releases.

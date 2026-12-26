@@ -18,11 +18,8 @@ Local MCP connects through that official MCP door — it **never** asks for your
 
 ## What is the difference between Free and Pro?
 - **Free ($0):** Official download from Google Drive (`https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`) with Windows, macOS, and Linux builds. Great for trying Local MCP first. Caveats: older standard build, slower, limited features, **no image reading**, **no dedicated high-speed HTTPS domain**, and requires self-setup of the HTTPS tunnel (~15–30 minutes if familiar).
-- **Pro (20,000đ / $1 per month per device):** Current optimized build (**3–5× faster** vs. Free, ~12 MB RAM in internal Local MCP Rust-vs-Node measurements), **dedicated high-speed HTTPS domain included**, **image reading support**, smooth background management, continuous feature updates, and token-saving prompt guidance. Starting with **v1.2.5**, Pro also includes:
-  - **Delegate (Pro-only — 🔥 HOT):** Hand off multi-step written plans from Gemini Web or mobile directly to a local coding agent (`agy` / Antigravity) running in the background on your PC, with milestone updates, multi-turn Q&A (`needs_input`), and crash recovery.
-  - **Up to 3× token savings:** Compact numbered outputs, batched ranged reads (up to 20 files), multi-file patching in one turn (up to 50 files, partial apply), smart head+tail output trimming, and self-healing error hints.
-  - **Full file & terminal sandbox lock:** Enforces Allowed Roots, deny list, and secret-file blocking across read, write, copy, move, delete, and lexical shell-command checks.
-  - **1-command update with automatic `.env` refresh** (backs up old `.env`) plus a streamlined 3-step Vietnamese-default Pro setup TUI.
+- **Pro (20,000đ / $1 per month per device):** Current optimized build (**3–5× faster** vs. Free, ~12 MB RAM in internal Local MCP Rust-vs-Node measurements), **dedicated high-speed HTTPS domain included**, **image reading support**, smooth background management, full file + terminal sandbox checks, 1-command safe updates preserving `.env` keys, and Pro-only **Delegate** + up to **3× token savings**.
+  - *Live Pro feature matrix & latest releases:* {{hot:features}} {{hot:changelog}}
 - **Done-for-you Setup Add-on (100,000đ / $5 per device, one-time):** Available independently for **both Free and Pro** (~10 minutes).
 
 ## Is there a yearly Pro plan? How much is it?
@@ -31,10 +28,11 @@ Yes. **Pro yearly is 200,000 VND ($10) per year per device**, paid once, for **1
 The Skill Memory pack has two systems: System 1 responds fast, System 2 keeps long-term documents and reasons through hard tasks. It comes with the yearly plan only and is sent manually after payment.
 
 ## How does Delegate work, and how does it save up to 3× tokens?
-Delegate is a **Pro-only** feature introduced in **v1.2.5**. Instead of keeping every tool step and large log inside your Gemini Web or mobile chat context, you hand off a written plan file to a local coding agent (`agy` / Antigravity) running in the background on your machine.
+Delegate is a **Pro-only** feature. Instead of keeping every tool step and large log inside your Gemini Web or mobile chat context, you hand off a written plan file to a local coding agent running in the background on your machine.
 
+- **Know this before turning it on:** Delegate is off by default. Once enabled, the background agent runs **without asking for approval at each step** and is **not limited by Local MCP's Allowed Roots or deny list**. Use it on a project you have backed up or committed to Git, and read the plan before handing it off.
 - The assistant polls milestone progress (`status`), asks you when the agent needs input (`needs_input` → `reply`), and can resume or check logs across chats.
-- Combined with v1.2.5's compact outputs (batched ranged reads, multi-file patches, smart log trimming), this cuts web chat token burn by **up to 3×**.
+- Combined with compact tool outputs (batched ranged reads, multi-file patches, smart log trimming), this cuts web chat token burn by **up to 3×**. See supported agents in {{hot:features}}.
 
 ## How do I purchase Pro or book setup? Is activation instant?
 There is **no automated checkout or instant activation flow yet**, and there is **no public download link for Pro**. To order Pro or book the 10-minute setup service:
@@ -55,13 +53,22 @@ Yes. **Installation tutorial videos are already included inside the Google Drive
 Simply open your edition's Google Drive link (Free: `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`; Pro: the private Drive link provided after ordering) to watch the video and follow along. If you need any extra help while setting up, just let us know via **Telegram `@khangnguyen81`** or **`contacts@vietclans.org`** (or book the optional 100,000đ / $5 done-for-you setup service).
 
 ## Can I use it from my phone?
-Yes. Paste the MCP URL **once** into your AI account on the web (e.g., Gemini or Claude), and it syncs automatically to the iOS/Android mobile app signed into the **same account**. Your host computer must remain **powered on and connected to the internet**.
+Yes. Paste the MCP URL (`https://<domain>/?key=<MCP_URL_API_KEY>`) **once** into your AI account on the web (e.g., Gemini or Claude), and it syncs automatically to the iOS/Android mobile app signed into the **same account**. Your host computer must remain **powered on and connected to the internet**.
+
+## Do I need a tunnel or domain if I only use AI on this computer?
+**No.** AI apps installed on the same computer that support MCP over **stdio** (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, LM Studio...) start Local MCP themselves and connect directly: no link, tunnel, domain or open network port. This works on both Free and Pro.
+
+- **Cannot use the direct connection:** Gemini web, ChatGPT web, Claude web and phone apps. They call from the provider's servers, so they still need an HTTPS address.
+- **Speed:** small file reads are slightly faster than over HTTP; searches and commands take about the same time.
+- **Data:** what the AI reads is still sent to your AI provider, unless you run a model on your own machine.
+- **Pro license:** still needs internet for checks, with up to 72 hours offline.
+- You can use both at once: direct for apps on the computer, the HTTPS link for web and phone.
 
 ## Are my files safe? Does it ask for approval before editing or running terminal commands?
 - Your files remain on your machine; Local MCP does not bulk-upload your drive to any relay server.
 - Access is restricted to **Allowed Roots** (defaults to Home if unconfigured). The wizard pre-checks deny rules for `.ssh`, `.aws`, and browser data (which you can uncheck).
 - **Important caveat:** Secret files are blocked across filesystem tools and (since **v1.2.5**) lexically inspected inside `run_command`. However, lexical shell inspection cannot guarantee blocking every obfuscated or indirect command — disable shell and screenshot tools if you want strict filesystem-only isolation.
-- **Approval before file changes and terminal commands:** this is **decided by the AI app you use** and its settings; Local MCP has no approval step of its own. Deleting files and running terminal commands are labelled as risky, so apps usually ask first, while creating and editing files usually runs without asking. To lower the risk, open only the folders you need, back up important files (or use git), and turn off the shell if you don't need it.
+- **Approval before file changes and terminal commands:** this is **decided by the AI app you use** and its settings; Local MCP has no approval step of its own. Deleting files and running terminal commands are labelled as risky, so apps usually ask first, while creating and editing files usually runs without asking. To stay safe, open only the folders you need, back up important files (or use git), and turn off the shell if you don't need it.
 
 ## Does Local MCP replace Antigravity or Claude Code?
 No. Local MCP gives web/mobile AI chats "hands" on your local computer; it does **not** replace dedicated agent harnesses like Antigravity or Claude Code. On Pro (`v1.2.5`), **Delegate** lets web/mobile chats **hand off** multi-step tasks directly to Antigravity running in the background on your PC.
@@ -70,6 +77,15 @@ No. Local MCP gives web/mobile AI chats "hands" on your local computer; it does 
 There are currently no public user counts, GitHub star counts, or revenue figures disclosed, and we do not fabricate testimonials or statistics.
 
 ## What about Linux requirements and offline grace?
-- Linux prebuilt binaries require **`glibc >= 2.38`** (e.g., Ubuntu 24.04 LTS / WSL2).
+- Linux prebuilt binaries (Pro v1.2.7+) require **`glibc >= 2.28`** (Ubuntu 20.04 LTS+, Debian 11+, RHEL 8+, or WSL2).
 - Screenshot capture depends on OS and permissions; macOS releases are optional in the build pipeline.
 - The prebuilt license guard allows up to **72 hours** of offline grace during temporary outages.
+
+## What can Local MCP actually do for my work?
+It depends on what you do by hand today. Tasks people can try right away:
+- **Office files:** "Read the CSV exports in this folder and list every row where the total does not match." Text and CSV files are read directly. Excel, Word and PDF files are not: export them to CSV or text first, or let the AI try to convert them with a terminal command if the computer has a tool such as Python. Photographed invoices need Pro, because Free cannot read images.
+- **Code:** "Find where the login error comes from, explain it, then fix it and run the tests."
+- **Content and SEO:** "Read these 20 articles and list the ones without a meta description."
+- **Tidying up:** "Look through my Downloads folder and suggest how to sort it. Do not move anything yet."
+
+Start with one real task on a copy of your files, using the Free plan. If the task runs in a desktop app such as Claude Desktop or Cursor, you do not need a tunnel or a domain.

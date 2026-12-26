@@ -125,7 +125,7 @@ class TestKnowledgeBases:
     def test_folders_become_bases(self) -> None:
         seeds = find_seed_files(Path(__file__).resolve().parents[1] / "kb")
         support = [s for s in seeds if "support" in s.path.name]
-        assert len(support) == 3
+        assert len(support) == 4
         assert all(s.base_id == "support" for s in support)
         assert all(s.source_id.startswith("seed:support:") for s in support)
         assert {s.base_id for s in seeds if s not in support} == {"public"}

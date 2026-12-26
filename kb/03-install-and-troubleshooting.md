@@ -15,10 +15,10 @@ category: troubleshooting
    - **Free edition:** `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing` (includes `local-mcp-free-windows.zip`, `local-mcp-free-macos.zip`, `local-mcp-free-linux.tar.gz`, and **installation tutorial videos**).
    - **Pro edition:** Open the private Pro Google Drive link provided after ordering (includes the Pro build and **installation tutorial videos**).
    - Watch the tutorial video inside the Drive folder and follow the steps; if you get stuck or need extra help, just let support know.
-2. Extract the archive and run the setup script/wizard for your OS.
+2. Extract the archive and run the setup wizard for your OS (`local-mcp-server setup`) to configure Allowed Roots, deny rules, tools, background auto-start, and copy your connection URL.
 3. Configure **Allowed Roots** (explicitly pick only the project/document folders AI should access) and review the pre-checked deny rules (`.ssh`, `.aws`, browser data). Optionally disable shell/screenshot tools if not needed.
 4. Start the local server and HTTPS tunnel (Pro includes a dedicated high-speed HTTPS domain; Free requires configuring your own tunnel, ~15–30 minutes if familiar).
-5. Copy the generated `/mcp?key=...` URL and paste it once into your AI client's official MCP Settings:
+5. Copy your connection URL (`https://<domain>/?key=<MCP_URL_API_KEY>`) and paste it once into your AI client's official MCP Settings:
    - **Gemini:** Settings → Connected Apps → `+ Add a custom app` → paste URL → keep **No authentication** (key is inside the URL) → Save & Connect. Mention `@Local MCP` in chat.
    - **Claude:** Settings → Custom Connectors (Remote MCP) → add your HTTPS MCP URL.
    - **ChatGPT:** Enable Developer Mode → add Custom MCP server over HTTPS.
@@ -32,7 +32,7 @@ category: troubleshooting
 
 ## 3. Troubleshooting: `auth_401_403`
 **Symptoms:** `HTTP 401 Unauthorized`, `HTTP 403 Forbidden`, or rejected connection.
-- Confirm the full URL including `?key=...` was copied without trailing spaces or line breaks.
+- Confirm the full URL (`https://<domain>/?key=<MCP_URL_API_KEY>`) was copied without trailing spaces or line breaks.
 - If your client uses headers instead of query params, pass `Authorization: Bearer <your-key>`.
 - Check if the key was rotated on the server — paste the updated URL into your AI client settings and reconnect.
 - Reminder: Local MCP uses `?key=` or `Bearer` token only; never paste your Google/OpenAI/Claude password or OAuth token.
@@ -44,18 +44,19 @@ category: troubleshooting
 - Never download Local MCP binaries from unofficial third-party mirrors or random GitHub repos.
 
 ## 5. Troubleshooting: `linux_glibc`
-**Symptoms:** `GLIBC_2.38 not found` (or similar libc error) on older Linux distros (e.g. Ubuntu 20.04/22.04, Debian 11/12).
-- The Linux prebuilt binary requires **`glibc >= 2.38`** (e.g. Ubuntu 24.04 LTS, recent Fedora/Arch, or WSL2 Ubuntu 24.04).
+**Symptoms:** `GLIBC_2.28 not found` (or `GLIBC_2.38 not found` on older builds) on very old Linux distros (e.g. Ubuntu 18.04, Debian 10, CentOS 7).
+- The Linux prebuilt binary (Pro v1.2.7+) requires **`glibc >= 2.28`** (runs on Ubuntu 20.04 LTS+, Debian 11+, RHEL 8+, recent Fedora/Arch, or WSL2).
 - Check your version with `ldd --version`.
-- Workarounds: upgrade the host/WSL distro to Ubuntu 24.04 LTS+, run inside a modern container/WSL2 environment, or contact support for guidance (Zalo `@khangnguyen81` / Telegram `@khangnguyen81`).
+- Workarounds: update Local MCP to v1.2.7+ (if hitting `GLIBC_2.38` on Ubuntu 20.04/22.04), upgrade the host/WSL distro to Ubuntu 20.04+ / 24.04 LTS, or contact support (Zalo `@khangnguyen81` / Telegram `@khangnguyen81`).
 
 ## 6. Troubleshooting: `path_denied`
 **Symptoms:** `ACCESS_DENIED` when AI tries to read/list a folder or file.
 - Verify the target path is inside your configured **Allowed Roots** (defaults to Home only if unconfigured).
 - Check if the path matches the deny list (`.ssh`, `.aws`, browser data, secret files like `.env`).
 - Keep sensitive folders out of Allowed Roots intentionally — `ACCESS_DENIED` confirms the boundary is working!
-- Security note: secret files are blocked in filesystem tools and (since `v1.2.5`) lexically inspected in `run_command` (plus symlink/subtree checks on `delete`, `move`, and `copy`). Because lexical shell inspection cannot catch every obfuscated command, disable the shell tool when you want strict filesystem-only isolation.
-- Updating Pro (`v1.2.5+`): the 1-command `update` verifies SHA-256, replaces the binary, auto-refreshes `.env` via the new binary's setup (backing up the old `.env`), and restarts automatically. Prebuilt builds `v1.2.3+` require `MCP_LICENSE_KEY`.
+- Security note: secret files are blocked in filesystem tools and lexically inspected in `run_command` (plus symlink/subtree checks on `delete`, `move`, and `copy`). Because lexical shell inspection cannot catch every obfuscated command, disable the shell tool when you want strict filesystem-only isolation.
+- Updating Pro: use `local-mcp-server update` (or the Setup UI update button) to verify SHA-256, replace the binary, refresh `.env` while preserving core keys, and restart automatically.
+- Active known issues & quick hotfixes: {{hot:known-issues}}
 
 ## 7. Troubleshooting: `mobile_sync`
 **Symptoms:** `@Local MCP` works on desktop browser but doesn't appear or fails on the phone app.

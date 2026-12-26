@@ -88,6 +88,7 @@ COPY --chown=appuser:appuser app ./app
 COPY --chown=appuser:appuser migrations ./migrations
 COPY --chown=appuser:appuser static ./static
 COPY --chown=appuser:appuser kb ./kb
+COPY --chown=appuser:appuser kb-hot ./kb-hot
 COPY --chown=appuser:appuser scripts ./scripts
 
 USER appuser

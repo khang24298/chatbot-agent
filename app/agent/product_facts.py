@@ -50,10 +50,10 @@ class LastKnownRelease:
     published_at: str
 
 
-# Latest confirmed release. Keep in sync with kb/00-product-truth.md.
+# Latest confirmed release. Keep in sync with kb-hot/changelog.md and kb/00-product-truth.md.
 LAST_KNOWN_RELEASE = LastKnownRelease(
-    version="1.2.5",
-    published_at="2026-12-19",
+    version="1.2.7",
+    published_at="2026-12-25",
 )
 
 
@@ -83,19 +83,15 @@ def build_vietnamese_product_facts(contacts: ProductFactContacts) -> str:
 - Gói Pro: 20.000đ/tháng/máy (tính theo từng máy; $1/tháng/máy). Đọc được ảnh, có sẵn domain HTTPS riêng, nhanh hơn Free 3–5 lần, khoảng 12 MB RAM (đo nội bộ). Link tải Pro là thư mục riêng tư, gửi sau khi đặt mua.
 - Gói Pro theo năm: 200.000đ/năm/máy ($10), trả một lần, dùng 13 tháng (12 tháng cộng 1 tháng tặng). So với trả theo tháng đủ 13 tháng (260.000đ, $13) thì lợi 60.000đ ($3). Đủ tính năng như Pro theo tháng, tặng kèm gói Skill Memory. Khách hỏi giá Pro thì nêu cả giá tháng và giá năm.
 - Gói Skill Memory (chỉ tặng khi mua gói năm): System 1 phản xạ nhanh cho việc cần trả lời ngay; System 2 nhớ lâu, nghĩ sâu, giữ tài liệu dài hạn và suy luận kỹ cho việc khó. Được gửi thủ công sau khi thanh toán. Không hứa thời điểm gửi và không tự thêm chi tiết nào khác về gói này.
-- Tính năng nổi bật chỉ có ở Pro (từ v1.2.5):
-  • Delegate (giao việc dài cho Agent chạy ngầm — chỉ có ở Pro): từ Gemini Web hoặc điện thoại, giao thẳng file kế hoạch cho agent cục bộ trên máy (Antigravity / `agy`) tự làm xuyên suốt trong nền, có báo tiến độ, hỏi lại khi cần (`needs_input`), tiếp tục sau khi gián đoạn và giúp tiết kiệm đến x3 token trên khung chat web.
-  • Tiết kiệm đến x3 token khi dùng AI: đầu ra siêu gọn (có số dòng), đọc gộp nhiều file theo khoảng dòng (tối đa 20 file), sửa hàng loạt nhiều file trong 1 lượt (tối đa 50 file), tự cắt gọn log/đầu ra dài (đọc file tối đa 800 dòng/64 KB; terminal trả LLM tối đa 48 KB gồm đầu + cuối) và gợi ý tự sửa lỗi.
-  • Khóa bảo mật cả file lẫn terminal: áp dụng Allowed Roots, danh sách chặn (kể cả thư mục dữ liệu nội bộ) và chặn file bí mật cho cả thao tác ghi, xóa, di chuyển, sao chép lẫn kiểm tra lệnh terminal (chặn cả thoát qua symlink và xóa/di chuyển đệ quy dính file bị chặn).
-  • Cập nhật 1 lệnh tự đồng bộ `.env` (sao lưu bản cũ) và trình cài đặt Pro TUI 3 bước mặc định tiếng Việt (bản dựng sẵn v1.2.3+ yêu cầu `MCP_LICENSE_KEY`).
+- Tính năng nổi bật chỉ có ở Pro: Delegate (giao việc dài cho agent cục bộ chạy nền, giúp tiết kiệm đến x3 token trên khung chat web), giao diện cài đặt & điều khiển trực quan trên localhost, tối ưu đầu ra siêu gọn (đọc gộp nhiều file, sửa nhiều file 1 lượt), khóa bảo mật cả file lẫn lệnh terminal, và cập nhật 1 lệnh an toàn giữ nguyên cấu hình `.env`. Chi tiết tính năng mới nhất, danh sách agent/profile và changelog luôn ưu tiên đọc từ `<hot_data_context>` (hoặc gọi `get_hot_data`).
 - Cài hộ: 100.000đ/máy, trả một lần, khoảng 10 phút, áp dụng cho cả Free lẫn Pro.
 - Tổng tháng đầu = số máy × 20.000đ + số máy cần cài × 100.000đ. Khi khách nêu số máy, luôn tính ra số tiền. Gói năm thì thay 20.000đ bằng 200.000đ.
 - Mua: nhắn Zalo {contacts.zalo}, Telegram {contacts.telegram} hoặc {contacts.email}, chuyển khoản QR thủ công. Chưa có thanh toán tự động hay kích hoạt tức thì.
-- Có đúng 20 tool MCP cốt lõi (21 khi bật `delegate` ở bản Pro). Giải nén zip/tar chạy qua terminal, không có tool giải nén riêng.
-- Chạy trên Windows, macOS, Linux (bản dựng sẵn cần glibc >= 2.38, ví dụ Ubuntu 24.04) và WSL. Chụp màn hình trên macOS cần quyền Screen Recording.
+- Có đúng 18 tool MCP cốt lõi (19 khi bật `delegate` ở bản Pro; hỗ trợ thêm profile `lite` 7 tool và `readonly` để tiết kiệm token). Giải nén zip/tar chạy qua terminal, không có tool giải nén riêng.
+- Chạy trên Windows (không cần cài Visual C++ Redistributable), macOS, Linux (bản dựng sẵn Pro v1.2.7+ cần glibc >= 2.28, ví dụ Ubuntu 20.04, Debian 11, RHEL 8 trở lên) và WSL. Chụp màn hình trên macOS cần quyền Screen Recording.
 - Nối được: Gemini (Web và App), ChatGPT (Developer Mode), Claude (Web, Desktop, Mobile), Perplexity, Cursor, VS Code Copilot, Windsurf, Antigravity. Dán MCP URL một lần, tự đồng bộ sang điện thoại cùng tài khoản. Máy tính phải đang bật và có mạng.
 - Mất mạng tạm thời: license Pro vẫn dùng offline tối đa 72 giờ.
-- An toàn file: ứng dụng AI quyết định có hỏi duyệt trước khi sửa, xóa file hoặc chạy lệnh terminal hay không, tùy cài đặt của ứng dụng; Local MCP không có bước hỏi duyệt riêng. Xóa file và chạy lệnh được gắn nhãn rủi ro nên thường được hỏi, còn tạo và sửa file thường chạy luôn. Mặc định Allowed Roots là thư mục Home; trình cài đặt chọn sẵn chặn .ssh, .aws và dữ liệu trình duyệt. Từ v1.2.5, Local MCP kiểm tra cả lệnh terminal theo Allowed Roots/deny/file bí mật, nhưng vì kiểm tra theo cú pháp lệnh không thể chặn mọi kiểu lách/mã hóa lệnh phức tạp, nên nếu bật shell thì vẫn có rủi ro lệnh shell đọc được file bí mật. Muốn an toàn hơn: chỉ cho phép một thư mục riêng, sao lưu trước, tắt shell nếu không cần.
+- An toàn file: ứng dụng AI quyết định có hỏi duyệt trước khi sửa, xóa file hoặc chạy lệnh terminal hay không, tùy cài đặt của ứng dụng; Local MCP không có bước hỏi duyệt riêng. Xóa file và chạy lệnh được gắn nhãn rủi ro nên thường được hỏi, còn tạo và sửa file thường chạy luôn. Mặc định Allowed Roots là thư mục Home; trình cài đặt chọn sẵn chặn .ssh, .aws và dữ liệu trình duyệt. Từ v1.2.5, Local MCP kiểm tra cả lệnh terminal theo Allowed Roots/deny/file bí mật, nhưng vì kiểm tra theo cú pháp lệnh không thể chặn mọi kiểu lách/mã hóa lệnh phức tạp, nên nếu bật shell thì vẫn có rủi ro lệnh shell đọc được file bí mật. Muốn an toàn hơn: chỉ cho phép một thư mục riêng, sao lưu trước, tắt shell nếu không cần. Riêng Delegate tắt sẵn; khi bật, agent chạy không hỏi duyệt và KHÔNG bị giới hạn bởi Allowed Roots, nên khách hỏi Delegate hay lo an toàn thì phải nói rõ điều này.
 - Tài khoản AI: dùng chuẩn Model Context Protocol mà các hãng hỗ trợ trong phần Cài đặt (Gemini: Connected Apps); không xin mật khẩu, cookie hay OAuth token. Không hứa 100% không bị khóa.
 - Phiên bản đã xác nhận gần nhất: v{release.version} ({release.published_at}). Nếu get_latest_release không lấy được bản mới thì nói số này kèm ngày, không kể lỗi hệ thống cho khách.
 {COMMERCIAL_TERMS_VI}

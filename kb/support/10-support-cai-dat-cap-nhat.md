@@ -10,7 +10,7 @@ category: support
 Yêu cầu đi qua 5 chặng, hỏng chặng nào thì sửa chặng đó:
 1. Server `local-mcp-server` chạy trên máy khách, mặc định ở `http://localhost:8123`.
 2. Tunnel (Cloudflare hoặc loại khác) đưa server ra địa chỉ public dạng `https://...`. Chỉ cần cho AI trên web và điện thoại. Ứng dụng trên máy (Claude Desktop, Cursor, VS Code) không cần tunnel.
-3. Key trong địa chỉ `?key=...` phải khớp `MCP_URL_API_KEY` trong `.env`.
+3. Địa chỉ kết nối có dạng `https://<domain>/?key=<MCP_URL_API_KEY>`, và key phải khớp `MCP_URL_API_KEY` trong `.env`.
 4. Ứng dụng AI đã thêm địa chỉ MCP và đã bật app/connector trong khung chat.
 5. Thư mục AI muốn mở phải nằm trong `MCP_ALLOWED_ROOTS`.
 
@@ -100,3 +100,4 @@ Kết quả lệnh `update`:
 - Lệnh `update` và `setup` ghi lại `.env` theo mẫu mới. Key, thư mục, cổng và tunnel được giữ, nhưng dòng tự thêm tay như `MCP_STATELESS`, `MCP_LOG_...`, `MCP_TLS_...` bị bỏ. Mở file `.env.bak-<ngày giờ>` mới nhất để chép lại dòng còn thiếu, rồi khởi động lại.
 - macOS: chụp màn hình trắng hoặc lỗi sau cập nhật thì tắt rồi bật lại quyền Screen Recording cho Local MCP.
 - Gemini không thấy tool mới: gỡ app trong Connected Apps rồi thêm lại cùng địa chỉ, sau đó mở chat mới.
+- Thay đổi mới nhất theo từng bản cập nhật và lỗi nóng gần đây: {{hot:changelog}} {{hot:known-issues}}

@@ -41,10 +41,12 @@ Token hỏng, mất token hoặc cần đổi địa chỉ public: chuyển ngư
 ## Tunnel tạm (quick tunnel): hôm qua được, hôm nay không
 Địa chỉ dạng `https://....trycloudflare.com` là tạm thời và đổi sau mỗi lần chạy lại tunnel. Lấy địa chỉ mới trong cửa sổ server hoặc log, ở dòng `Link dán vào AI Web`, rồi thay trong cài đặt của ứng dụng AI. Muốn địa chỉ không đổi thì dùng tunnel cố định: tên miền riêng trên Cloudflare, tên miền tĩnh của ngrok, hoặc địa chỉ đi kèm bản Pro.
 
-## Địa chỉ dán vào AI trên web
-`https://<địa chỉ public>/mcp?key=<MCP_URL_API_KEY>`
+## Địa chỉ kết nối dán vào ứng dụng AI
+Mặc định: `https://<domain>/?key=<MCP_URL_API_KEY>`
+Trên chính máy chạy Local MCP: `http://localhost:8123/?key=<MCP_URL_API_KEY>`
 - Chọn No authentication / None, vì key đã nằm trong địa chỉ. Không điền ô OAuth.
 - Dán cả địa chỉ, không thừa khoảng trắng hay xuống dòng. Không dùng `/sse`.
+- Địa chỉ dạng cũ có `/mcp?key=` vẫn chạy, khách đang dùng được thì không cần đổi.
 - Dùng `MCP_URL_API_KEY`, không phải `MCP_API_KEY`.
 
 Xem lại key trên máy khách (khách tự xem, không gửi qua chat):
@@ -63,6 +65,8 @@ Không thêm được hoặc app không phản hồi:
 
 Điện thoại không thấy app: thêm app trên web trước, dùng cùng tài khoản, đóng hẳn ứng dụng rồi mở lại.
 
+Developer Mode của Gemini: Gemini cũng có Developer Mode, ở `gemini.google.com/devmode`, khác với Developer mode của ChatGPT. Thêm app bình thường qua Connected Apps thì không cần tới nó. Nó có nút Sync schema để Gemini đọc lại danh sách tool sau khi cập nhật Local MCP, thay cho cách gỡ app rồi thêm lại. Tính năng được mở dần nên tài khoản này có mà tài khoản khác chưa thấy là bình thường.
+
 ## ChatGPT
 Cần gói trả phí có Developer mode.
 1. Settings, Apps, Advanced settings, bật Developer mode.
@@ -76,22 +80,35 @@ Cần gói trả phí có Developer mode.
 
 Claude gọi từ máy chủ của họ nên phải dùng địa chỉ public `https://`, không dùng `localhost`. Gói Free của Claude chỉ thêm được một connector tùy chỉnh. Tài khoản Team/Enterprise phải nhờ Owner thêm.
 
-## Claude Desktop chạy trực tiếp trên máy, không cần tunnel (Pro)
-Mở Settings, Developer, Edit Config, thêm vào `claude_desktop_config.json`:
+## Claude Desktop chạy trực tiếp trên máy (stdio), không cần tunnel
+Mẫu cho bản Pro trên Windows, bản Free xem mục dưới. Mở Settings, Developer, Edit Config, thêm vào `claude_desktop_config.json`:
 `{"mcpServers":{"local-filesystem":{"command":"C:\\local-mcp\\local-mcp-server.exe","args":["--stdio","--env-file","C:\\local-mcp\\.env"]}}}`
 macOS, Linux: đổi thành đường dẫn đầy đủ như `/Users/ten/local-mcp/local-mcp-server`, không dùng `~`.
-- Thiếu `--env-file` thì server không đọc được License Key và báo `LICENSE_MISSING`.
+- Thiếu `--env-file` hoặc sai đường dẫn `.env` thì server không đọc được License Key và báo `LICENSE_MISSING`; danh sách thư mục cho phép cũng quay về mặc định là cả thư mục Home.
 - Trên Windows, mỗi dấu `\` trong file JSON phải viết thành `\\`.
 - Sửa xong phải thoát hẳn Claude Desktop rồi mở lại.
 - Log của Claude Desktop: Windows `%APPDATA%\Claude\logs`, macOS `~/Library/Logs/Claude`.
 
+## Ứng dụng khác chạy trực tiếp trên máy (stdio)
+Cùng lệnh và tham số như Claude Desktop ở trên, chỉ khác file cấu hình:
+- Claude Code: `claude mcp add local-mcp -- <đường dẫn local-mcp-server> --stdio --env-file <đường dẫn .env>`
+- Cursor: file `~/.cursor/mcp.json`, khóa `mcpServers`, trường `command` và `args`.
+- VS Code: file `.vscode/mcp.json`, khóa `servers`, thêm `"type": "stdio"`.
+- Gemini CLI: file `~/.gemini/settings.json`, khóa `mcpServers`, trường `command` và `args`.
+Ứng dụng tự bật và tắt Local MCP, không cần chạy server trước. Gemini web, ChatGPT web, Claude web và app điện thoại không dùng được cách này.
+
+## Bản Free nối trực tiếp (stdio)
+Cần Node.js 20.12 trở lên. `command` là `node`, `args` lần lượt là: đường dẫn đầy đủ tới `app/server.mjs` trong thư mục bản Free, `--stdio`, `--env-file`, đường dẫn đầy đủ tới `.env`.
+- `start.ps1` và `start.sh` luôn chạy HTTP. Tùy chọn `--local-only` chỉ tắt tunnel, không chuyển sang stdio.
+- Luôn kèm `--env-file`. Thiếu nó thì danh sách thư mục nhạy cảm bị chặn (`MCP_DENY_PATHS`) không được áp dụng.
+
 ## Cursor, VS Code, Antigravity, Claude Code qua localhost
-Server đang chạy thì dùng địa chỉ `http://localhost:8123/mcp` với header `Authorization: Bearer <MCP_API_KEY>`. Ở đây dùng `MCP_API_KEY`, khác với key trong địa chỉ cho AI web. Tên trường khác nhau theo ứng dụng, sai tên là ứng dụng không nhận:
+Server đang chạy thì dùng địa chỉ `http://localhost:8123/?key=<MCP_URL_API_KEY>`, không cần header. Muốn để key ngoài địa chỉ thì dùng `http://localhost:8123/` với header `Authorization: Bearer <MCP_API_KEY>`; hai key này khác nhau. Tên trường khác nhau theo ứng dụng, sai tên là ứng dụng không nhận:
 - Cursor: file `~/.cursor/mcp.json`, trong `mcpServers`, trường `url`. Khởi động lại Cursor.
 - VS Code: file `.vscode/mcp.json`, khóa ngoài cùng là `servers` (không phải `mcpServers`), có `"type": "http"` và `url`.
 - Antigravity: file `~/.gemini/config/mcp_config.json`, trường `serverUrl`.
 - Gemini CLI: file `~/.gemini/settings.json`, trường `httpUrl`.
-- Claude Code: `claude mcp add --transport http local-fs http://localhost:8123/mcp --header "Authorization: Bearer <MCP_API_KEY>"`
+- Claude Code: `claude mcp add --transport http local-fs "http://localhost:8123/?key=<MCP_URL_API_KEY>"`
 
 ## AI hỏi quyền liên tục hoặc không hỏi quyền
 Việc hiện hộp hỏi Allow là do ứng dụng AI quyết định, dựa trên nhãn của từng tool. Ở bản 1.2.6, xóa file, chạy lệnh và giao việc cho agent được đánh dấu là có rủi ro nên ứng dụng thường hỏi. Đọc, tạo và sửa file thường chạy luôn không hỏi.

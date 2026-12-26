@@ -47,12 +47,13 @@ class TestVietnameseProductFactsInSalesProPrompt:
             OFFICIAL_FREE_GDRIVE_URL,
             "20.000đ/tháng/máy",
             "100.000đ/máy",
-            "đúng 20 tool",
+            "đúng 18 tool",
             "Delegate",
             "tiết kiệm đến x3 token",
+            "<hot_data_context>",
             "KHÔNG đọc được ảnh",
             "72 giờ",
-            "glibc >= 2.38",
+            "glibc >= 2.28",
             f"v{LAST_KNOWN_RELEASE.version}",
             OFFICIAL_ZALO_PHONE,
             "ứng dụng AI quyết định có hỏi duyệt",
@@ -115,15 +116,33 @@ class TestVietnameseProductFactsInSalesProPrompt:
     def test_matches_kb_files_for_version_and_pricing(self) -> None:
         kb_truth = (REPO_ROOT / "kb" / "00-product-truth.md").read_text(encoding="utf-8")
         kb_pricing = (REPO_ROOT / "kb" / "01-pricing-and-plans.md").read_text(encoding="utf-8")
+        kb_install = (REPO_ROOT / "kb" / "03-install-and-troubleshooting.md").read_text(
+            encoding="utf-8"
+        )
+        kb_support_err = (REPO_ROOT / "kb" / "support" / "12-support-tra-cuu-loi.md").read_text(
+            encoding="utf-8"
+        )
+        hot_changelog = (REPO_ROOT / "kb-hot" / "changelog.md").read_text(encoding="utf-8")
+        hot_features = (REPO_ROOT / "kb-hot" / "features.md").read_text(encoding="utf-8")
+        hot_issues = (REPO_ROOT / "kb-hot" / "known-issues.md").read_text(encoding="utf-8")
 
-        assert f"`v{LAST_KNOWN_RELEASE.version}`" in kb_truth
-        assert LAST_KNOWN_RELEASE.published_at in kb_truth
-        assert "20 core MCP tools" in kb_truth
-        assert "Delegate" in kb_truth
+        # Tier 1 static KB bridges to Tier 2 hot-data
+        assert "{{hot:changelog}}" in kb_truth
+        assert "{{hot:features}}" in kb_truth
+        assert "{{hot:features}}" in kb_pricing
+        assert "{{hot:known-issues}}" in kb_install
+        assert "{{hot:known-issues}}" in kb_support_err
         assert "20.000đ/tháng/máy" in kb_pricing
         assert "100.000đ/máy" in kb_pricing
-        assert "Delegate" in kb_pricing
-        assert "3× token savings" in kb_pricing
+
+        # Tier 2 hot-data owns live release/feature/known-issues details within char budget
+        assert f"v{LAST_KNOWN_RELEASE.version}" in hot_changelog
+        assert LAST_KNOWN_RELEASE.published_at in hot_changelog
+        assert "18 core MCP tools" in hot_features
+        assert "Delegate" in hot_features
+        assert "CONFIG_ERROR" in hot_issues
+        for doc in (hot_changelog, hot_features, hot_issues):
+            assert len(doc) <= 4000
 
     @pytest.mark.asyncio
     async def test_allows_admin_persona_overrides_for_product_facts_and_last_known_release(

@@ -7,7 +7,7 @@ category: support
 # Hỗ trợ kỹ thuật — Tra cứu thông báo lỗi
 
 ## Lỗi 401, 403 khi kết nối
-- `401 Missing Authorization header or key parameter`: địa chỉ bị mất phần `?key=...`. Dán lại cả địa chỉ. Có ứng dụng tự cắt phần sau dấu `?`, khi đó cần ứng dụng cho nhập header `Authorization: Bearer`.
+- `401 Missing Authorization header or key parameter`: địa chỉ bị mất phần `?key=...`. Dán lại cả địa chỉ, đúng dạng `https://<domain>/?key=<MCP_URL_API_KEY>`. Có ứng dụng tự cắt phần sau dấu `?`, khi đó cần ứng dụng cho nhập header `Authorization: Bearer`.
 - `403 Invalid API key`: có key nhưng sai. AI trên web dùng `MCP_URL_API_KEY` trong địa chỉ; ứng dụng gửi header dùng `MCP_API_KEY`. Hai key này khác nhau và hay bị nhầm. Kiểm tra thừa khoảng trắng, và khởi động lại server nếu vừa đổi `.env`.
 
 ## Lỗi 404 Session not found
@@ -65,8 +65,11 @@ Thường là một server Local MCP khác đang chạy. Tắt nó rồi bật l
 - "Smart App Control blocked an app", hoặc tác vụ tự chạy không lên mà log trống: Windows không có nút bỏ qua cho từng ứng dụng. Chuyển người phụ trách, không khuyên khách tắt Smart App Control.
 - macOS "cannot be opened": vào System Settings, Privacy & Security, bấm Open Anyway; hoặc chạy `xattr -dr com.apple.quarantine ~/local-mcp`. Từ macOS 15, cách chuột phải rồi Open không còn dùng được.
 
-## Linux báo GLIBC_2.38 hoặc GLIBC_2.39 not found
-Bản Linux cần hệ điều hành mới, tương đương Ubuntu 24.04 trở lên. Ubuntu 22.04, 20.04, Debian 12 và Alpine không chạy được. Kiểm tra bằng `ldd --version`. Cách xử lý: nâng lên Ubuntu 24.04; dùng WSL thì cài thêm bản Ubuntu 24.04, hoặc dùng luôn bản Windows.
+## Linux báo GLIBC_2.28 hoặc GLIBC_2.38/2.39 not found
+Từ bản Pro v1.2.7, bản Linux đã hạ yêu cầu xuống **glibc >= 2.28** (chạy được từ Ubuntu 20.04, Debian 11, RHEL 8 trở lên). Nếu đang dùng bản cũ báo `GLIBC_2.38`/`2.39` trên Ubuntu 20.04/22.04 hoặc Debian 12, hãy tải/cập nhật lên v1.2.7+. Nếu máy quá cũ (Ubuntu 18.04, Debian 10, Alpine, `ldd --version` dưới 2.28): nâng hệ điều hành, dùng WSL Ubuntu 20.04+/24.04, hoặc dùng bản Windows.
 
 ## Thông tin cần có khi chuyển người phụ trách
 Hệ điều hành và phiên bản; bản Free hay Pro và kết quả `local-mcp-server --version`; ứng dụng AI; lỗi nguyên văn; kết quả `/health` ở máy và ở địa chỉ public; những cách đã thử. Không bao giờ cần License Key, file `.env` hay địa chỉ có `?key=`.
+
+## Lỗi nóng và cách xử lý tạm mới nhất
+{{hot:known-issues}}
