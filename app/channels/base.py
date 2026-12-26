@@ -6,7 +6,7 @@ import json
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import httpx
 
@@ -116,6 +116,8 @@ class ChannelAdapter(ABC):
     setup_help: ClassVar[str] = ""
     # Longest text one message may hold; longer replies are split.
     max_text_chars: ClassVar[int] = 2000
+    # Formatting mode for the admin console composer ("plain", "markdown", or "zalo-markdown").
+    rich_format: ClassVar[Literal["plain", "markdown", "zalo-markdown"]] = "plain"
     # Added to a custom agent's prompt: how replies should be written for this channel.
     reply_notes: ClassVar[str] = ""
     # True when `connect` registers the webhook; otherwise the admin copies the address by hand.

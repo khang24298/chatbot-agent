@@ -423,7 +423,7 @@ class ChannelWorker:
             await self._give_up(turn)
             return True
         try:
-            await self._answer(turn, contact.limit_notice_at)
+            await self._answer(turn, contact.limit_notice_at, contact.bot_paused_until)
         except Exception:  # noqa: BLE001
             logger.exception("channels: %s failed (try %d)", turn.session_id, item.runs)
             if item.id not in self._sending:
@@ -443,8 +443,21 @@ class ChannelWorker:
 
     # -- Answering -------------------------------------------------------------------------
 
-    async def _answer(self, turn: _Turn, limit_notice_at: str | None) -> None:
+    async def _answer(
+        self,
+        turn: _Turn,
+        limit_notice_at: str | None,
+        bot_paused_until: str | None = None,
+    ) -> None:
         rt, message, connection = self.rt, turn.message, turn.connection
+        if bot_paused_until and rt.now_dt() < _parse_iso(bot_paused_until):
+            words = (message.text or "")[:MAX_QUERY_CHARS]
+            note = PHOTO_NOTE if message.images else (UNREADABLE_NOTE if not words else "")
+            logged = _logged_text(words, note)
+            if logged:
+                await self._record_unanswered(turn.item, connection, logged)
+            return
+
         if rt.now_dt() < _parse_iso(connection.paused_until):
             await self._keep_unanswered(
                 turn.item,

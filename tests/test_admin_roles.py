@@ -56,6 +56,8 @@ EXPECTED: dict[tuple[str, str], set[str]] = {
     ("GET", "/api/admin/conversations"): SUPPORT,
     ("GET", "/api/admin/conversations/{session_id}"): SUPPORT,
     ("PATCH", "/api/admin/conversations/{session_id}"): SUPPORT,
+    ("POST", "/api/admin/conversations/{session_id}/reply"): SUPPORT,
+    ("POST", "/api/admin/conversations/{session_id}/bot-pause"): SUPPORT,
     ("GET", "/api/admin/persona"): EDITING,
     ("PUT", "/api/admin/persona"): EDITING,
     ("GET", "/api/admin/decision-router"): EDITING,

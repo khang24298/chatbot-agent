@@ -114,6 +114,7 @@ class TestDatabaseMigrationsAndFTS5:
                 "0006_access_control.sql",
                 "0007_channels_and_agents.sql",
                 "0008_channel_persona.sql",
+                "0009_channel_human_takeover.sql",
             ]
 
             # Second run must be a no-op

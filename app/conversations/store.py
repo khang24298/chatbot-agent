@@ -516,7 +516,9 @@ def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
         "sessionId": row["session_id"],
         "channel": row["channel"],
         "connectionId": row["connection_id"],
+        "connectionName": row.get("connection_name"),
         "customerName": row["customer_name"],
+        "botPausedUntil": row.get("bot_paused_until"),
         "agentId": row["agent_id"],
         "agentName": row["agent_name"],
         "lang": row["lang"],
@@ -538,12 +540,14 @@ def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 _CONVERSATION_SELECT = """
-    SELECT c.session_id, c.channel, c.connection_id, c.customer_name, c.agent_id,
-           a.name AS agent_name, c.lang, c.status, c.flagged, c.flag_reason, c.last_rating,
-           c.message_count, c.last_user_message, c.last_model, c.last_provider, c.sales_stage,
-           c.lead_state_json, c.admin_notes, c.notified_at, c.created_at, c.updated_at
+    SELECT c.session_id, c.channel, c.connection_id, cc.name AS connection_name, c.customer_name,
+           c.agent_id, a.name AS agent_name, c.lang, c.status, c.flagged, c.flag_reason,
+           c.last_rating, c.message_count, c.last_user_message, c.last_model, c.last_provider,
+           c.sales_stage, c.lead_state_json, c.admin_notes, c.notified_at, c.created_at,
+           c.updated_at
     FROM conversations c
     LEFT JOIN agents a ON a.id = c.agent_id
+    LEFT JOIN channel_connections cc ON cc.id = c.connection_id
 """
 
 _STATUS_CONDITIONS = {
@@ -589,10 +593,12 @@ async def list_conversations_for_admin(
         (*params, clamped_limit, clamped_offset),
     )
 
+    conversations = [_map_conversation_row(r) for r in rows]
+    await _attach_bot_pause_state(db, conversations)
     return {
         "total": int((count_row or {}).get("count") or 0),
         "flaggedCount": int((flagged_row or {}).get("count") or 0),
-        "conversations": [_map_conversation_row(r) for r in rows],
+        "conversations": conversations,
     }
 
 
@@ -684,8 +690,10 @@ async def get_conversation_detail_for_admin(
             }
         )
 
+    conversation = _map_conversation_row(conv_row)
+    await _attach_bot_pause_state(db, [conversation])
     return {
-        "conversation": _map_conversation_row(conv_row),
+        "conversation": conversation,
         "messages": messages,
     }
 
@@ -732,3 +740,85 @@ async def patch_conversation_for_admin(
 
     detail = await get_conversation_detail_for_admin(db, session_id)
     return detail["conversation"] if detail else None
+
+
+async def _attach_bot_pause_state(db: Database, conversations: list[dict[str, Any]]) -> None:
+    """Populate `botPausedUntil` from `channel_contacts` for all non-website conversations."""
+    from app.channels.store import chat_id_from_session_id
+
+    pairs: list[tuple[str, str]] = []
+    index: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for conv in conversations:
+        conn_id = str(conv.get("connectionId") or "")
+        chat_id = chat_id_from_session_id(conn_id, str(conv.get("sessionId") or ""))
+        if chat_id is None:
+            continue
+        key = (conn_id, chat_id)
+        if key not in index:
+            pairs.append(key)
+            index[key] = []
+        index[key].append(conv)
+
+    if not pairs:
+        return
+
+    clauses = " OR ".join("(connection_id = ? AND chat_id = ?)" for _ in pairs)
+    params = [v for pair in pairs for v in pair]
+    rows = await db.fetchall(
+        f"SELECT connection_id, chat_id, bot_paused_until FROM channel_contacts WHERE {clauses}",
+        params,
+    )
+    for row in rows:
+        key = (str(row["connection_id"]), str(row["chat_id"]))
+        for conv in index.get(key, ()):
+            conv["botPausedUntil"] = row.get("bot_paused_until")
+
+
+async def record_admin_reply(
+    db: Database,
+    *,
+    session_id: str,
+    message_id: str,
+    content: str,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Record a live human-admin reply in `conversation_messages` and reopen if resolved."""
+    iso = iso_utc(now if now is not None else datetime.now(UTC))
+    trimmed = content[:8000]
+    async with db.transaction():
+        await db.execute(
+            f"""UPDATE conversations
+                SET message_count = message_count + 1,
+                    updated_at = ?,
+                    status = {_REOPENED_STATUS}
+                WHERE session_id = ?""",
+            (iso, session_id),
+        )
+        await db.execute(
+            """INSERT INTO conversation_messages
+                 (id, session_id, role, content, has_images, image_count, layer, provider, model,
+                  fallback_used, sources_json, tools_used_json, created_at)
+               VALUES (?, ?, 'assistant', ?, 0, 0, 'human_admin', 'human', 'admin', 0, '[]', '[]', ?)""",
+            (message_id, session_id, trimmed, iso),
+        )
+    return {
+        "id": message_id,
+        "sessionId": session_id,
+        "role": "assistant",
+        "content": trimmed,
+        "hasImages": False,
+        "imageCount": 0,
+        "layer": "human_admin",
+        "provider": "human",
+        "model": "admin",
+        "fallbackUsed": False,
+        "sources": [],
+        "toolsUsed": [],
+        "decision": None,
+        "tierUsed": None,
+        "estCostUsd": None,
+        "rating": None,
+        "feedbackNote": None,
+        "ratedAt": None,
+        "createdAt": iso,
+    }

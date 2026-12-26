@@ -1,6 +1,6 @@
 # Multi-Channel Live Admin Reply, Human Takeover & Rich Text — Design
 
-- **Status:** DRAFT (Awaiting Implementation Approval)
+- **Status:** IMPLEMENTED & VERIFIED LOCALLY (2026-12-26)
 - **Date:** 2026-12-26
 - **Reference:** Ported from `/home/khangnt/project/support-agent` (`e46b501` & `634b1fd`), generalized to `support-agent-docker`'s channel-agnostic `ChannelAdapter` architecture (`D-06`).
 - **Scope:** `migrations/0009_channel_human_takeover.sql` (new), `app/channels/base.py`, `app/channels/text.py`, `app/channels/adapters/zalo_bot.py`, `app/channels/store.py`, `app/channels/worker.py`, `app/conversations/store.py`, `app/routes/admin_conversations.py`, `app/admin/ui.py`, `tests/test_channel_admin_reply.py` (new)

@@ -443,11 +443,12 @@ async def prune_inbox(db: Database, *, now_ms: int) -> None:
 class Contact:
     disclosed_at: str | None = None
     limit_notice_at: str | None = None
+    bot_paused_until: str | None = None
 
 
 async def get_contact(db: Database, connection_id: str, chat_id: str) -> Contact:
     row = await db.fetchone(
-        """SELECT disclosed_at, limit_notice_at FROM channel_contacts
+        """SELECT disclosed_at, limit_notice_at, bot_paused_until FROM channel_contacts
            WHERE connection_id = ? AND chat_id = ?""",
         (connection_id, chat_id),
     )
@@ -469,10 +470,40 @@ async def mark_contact(
     )
 
 
+async def set_contact_bot_pause(
+    db: Database,
+    connection_id: str,
+    chat_id: str,
+    paused_until: str | None,
+) -> None:
+    await db.execute(
+        """INSERT INTO channel_contacts (connection_id, chat_id, bot_paused_until)
+           VALUES (?, ?, ?)
+           ON CONFLICT(connection_id, chat_id)
+           DO UPDATE SET bot_paused_until = excluded.bot_paused_until""",
+        (connection_id, chat_id, paused_until),
+        commit=True,
+    )
+
+
 _UNSAFE_SESSION_CHARS = re.compile(r"[^A-Za-z0-9._@+-]")
+_ESCAPED_SESSION_CHAR = re.compile(r"~([0-9a-fA-F]+)~")
 
 
 def session_id_for(connection_id: str, chat_id: str) -> str:
     """One conversation per chat. Used in URLs, so other characters are written as ~hex."""
     safe = _UNSAFE_SESSION_CHARS.sub(lambda m: f"~{ord(m.group()):x}~", chat_id)
     return f"{connection_id}:{safe}"
+
+
+def chat_id_from_session_id(connection_id: str, session_id: str) -> str | None:
+    """Inverse of `session_id_for`. Returns None for website or mismatched prefix."""
+    if not connection_id or connection_id == WEBSITE:
+        return None
+    prefix = f"{connection_id}:"
+    if not session_id.startswith(prefix):
+        return None
+    encoded = session_id[len(prefix) :]
+    if not encoded:
+        return None
+    return _ESCAPED_SESSION_CHAR.sub(lambda m: chr(int(m.group(1), 16)), encoded)

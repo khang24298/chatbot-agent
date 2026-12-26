@@ -14,6 +14,16 @@ def _plain_link(match: re.Match[str]) -> str:
     return url if not label or label == url else f"{label}: {url}"
 
 
+def to_zalo_markdown(markdown: str) -> str:
+    """Format Markdown for Zalo Bot `parse_mode="markdown"` rich text."""
+    text = markdown.replace("\r\n", "\n")
+    text = re.sub(r"^```.*$\n?", "", text, flags=re.MULTILINE)
+    text = _LINK_RE.sub(_plain_link, text)
+    text = re.sub(r"^#{5,6}\s+", "#### ", text, flags=re.MULTILINE)
+    text = re.sub(r"^([^\S\n]*)[*+][^\S\n]+", r"\1- ", text, flags=re.MULTILINE)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
 def to_plain_text(markdown: str) -> str:
     """For channels that show Markdown as raw characters."""
     text = markdown.replace("\r\n", "\n")

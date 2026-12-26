@@ -18,6 +18,7 @@ from app.channels.base import (
     WebhookResult,
 )
 from app.channels.media import download_image
+from app.channels.text import to_zalo_markdown
 from app.llm.types import ImageAttachment
 from app.security.middleware import constant_time_equal
 
@@ -135,12 +136,16 @@ class ZaloBotAdapter(ChannelAdapter):
         "Phần mô tả của bot nên ghi rõ đây là AI và tin nhắn được lưu lại."
     )
     max_text_chars = 2000
+    rich_format = "zalo-markdown"
     reply_notes = (
-        "- Zalo chỉ hiện chữ thường: không dùng bảng, tiêu đề, chữ đậm hay emoji. "
-        "Mỗi lệnh nằm riêng một dòng để khách dễ chép.\n"
+        "- Zalo hỗ trợ Markdown cơ bản (**đậm**, *nghiêng*, `mã`, danh sách `- `), "
+        "không dùng bảng hay khối code ```. Mỗi lệnh nằm riêng một dòng để khách dễ chép.\n"
         "- Ngắn gọn, thường dưới 900 ký tự."
     )
     can_connect = True
+
+    def format_reply(self, markdown: str) -> str:
+        return to_zalo_markdown(markdown)
 
     def receive(self, ctx: ChannelContext, request: WebhookRequest) -> WebhookResult:
         token = request.headers.get("x-bot-api-secret-token", "")
@@ -150,7 +155,11 @@ class ZaloBotAdapter(ChannelAdapter):
         return WebhookResult(messages=[message] if message else [])
 
     async def send_text(self, ctx: ChannelContext, chat_id: str, text: str) -> None:
-        await _call(ctx, "sendMessage", {"chat_id": chat_id, "text": text})
+        await _call(
+            ctx,
+            "sendMessage",
+            {"chat_id": chat_id, "text": text, "parse_mode": "markdown"},
+        )
 
     async def send_typing(self, ctx: ChannelContext, chat_id: str) -> None:
         await _call(ctx, "sendChatAction", {"chat_id": chat_id, "action": "typing"})

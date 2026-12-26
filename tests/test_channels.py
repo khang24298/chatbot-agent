@@ -572,7 +572,9 @@ class TestZaloBot:
         assert event.status_code == 200
         await h.worker.drain()
         sent = json.loads(h.http_requests[-1].content)
-        assert sent["chat_id"] == "c1" and sent["text"].endswith(PLAIN)
+        assert sent["chat_id"] == "c1"
+        assert sent["parse_mode"] == "markdown"
+        assert sent["text"].endswith("Dạ **bản Free** dùng được ngay ạ.")
         [conversation] = await h.conversations(connection=cid)
         assert conversation["customerName"] == "Ted"
 

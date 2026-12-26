@@ -2,7 +2,7 @@
 
 - **Design Doc:** `docs/MULTI-CHANNEL-REPLY-DESIGN.md`
 - **Track:** Track 2 (Architect + Direct — 3 Phases)
-- **Status:** AWAITING USER APPROVAL
+- **Status:** COMPLETED & VERIFIED LOCALLY (2026-12-26)
 - **Git State at Planning:** Clean working tree on `main` (`bf59ddd`).
 
 ---
@@ -78,4 +78,5 @@
 ---
 
 ## Checkpoint Log
-- `2026-12-26`: Audited `support-agent` (`e46b501`, `634b1fd`) and `support-agent-docker` (`bf59ddd`). Created `docs/MULTI-CHANNEL-REPLY-DESIGN.md` and `docs/MULTI-CHANNEL-REPLY-PLAN.md`. Awaiting user approval.
+- `2026-12-26`: Audited `support-agent` (`e46b501`, `634b1fd`) and `support-agent-docker` (`bf59ddd`). Created `docs/MULTI-CHANNEL-REPLY-DESIGN.md` and `docs/MULTI-CHANNEL-REPLY-PLAN.md`.
+- `2026-12-26`: Implemented Phases 1–2 (`migrations/0009_channel_human_takeover.sql`, `ChannelAdapter.rich_format`, `to_zalo_markdown`, `ZaloBotAdapter` `parse_mode: "markdown"`, `channel_contacts.bot_paused_until`, `ChannelWorker` pause gate, `record_admin_reply`, `POST /api/admin/conversations/{session_id}/reply` & `/bot-pause`, Admin UI Takeover Bar + Rich Text Editor + 8s polling, `tests/test_channel_admin_reply.py`). Verify Gate 2 passed: `ruff check`/`format` clean + `1047/1047` pytest passing.
