@@ -7,6 +7,8 @@
 - `BM-106` | `docs/RELEASE-PLAN-SMB.md` | `ALL` | `ACTIVE` - Releases 1.1 to 2.0 for small and medium businesses: all bots sell, shared inbox with human takeover, product catalog, channels, admin redesign. *Read when:* starting any new feature.
 - `BM-110` | `docs/KB-ARCHITECTURE-DESIGN.md` | `ALL` | `ACTIVE` - 3-Tier Volatility KB architecture (kb/ + kb/support/ + kb-hot/ + delta ingest + push_hot_data.py) for support-agent-docker. *Read when:* porting or updating KB volatility separation.
 - `BM-111` | `docs/KB-ARCHITECTURE-PLAN.md` | `ALL` | `ACTIVE` - Phased implementation plan & Verify Gates for 3-Tier KB architecture on support-agent-docker. *Read when:* executing or resuming the KB refactor.
+- `BM-112` | `docs/MULTI-CHANNEL-REPLY-DESIGN.md` | `ALL` | `DRAFT` - Channel-agnostic live admin push reply, human takeover pause, and rich text editor design (ports CF e46b501 + 634b1fd under D-06). *Read when:* building or extending multi-channel admin reply.
+- `BM-113` | `docs/MULTI-CHANNEL-REPLY-PLAN.md` | `ALL` | `DRAFT` - Phased implementation plan & Verify Gates for multi-channel admin reply and takeover. *Read when:* executing or resuming multi-channel reply work.
 - `BM-107` | `docs/CHATBOT-CORE-DESIGN.md` | `ALL` | `DRAFT` - Longer-term core design; its first table says what is built. *Read when:* checking the reasons behind the pipeline, access rules or evals.
 - `BM-108` | `docs/CHANNELS.md` | `ALL` | `ACTIVE` - Channel adapters, custom agents, knowledge bases. *Read when:* adding a channel.
 - `BM-109` | `docs/CHANNEL-PERSONA-PLAN.md` | `ALL` | `ACTIVE` - Persona per channel (built), then Telegram and Messenger design. *Read when:* adding those channels.
