@@ -7,7 +7,7 @@ category: troubleshooting
 # Installation & Troubleshooting Playbooks
 
 ## 0. Video hướng dẫn cài đặt / Installation Tutorial Videos
-- **Tiếng Việt:** Video hướng dẫn cài đặt đều đã có sẵn ngay trong **link Google Drive** của **cả bản Miễn phí (Free) lẫn bản Pro**. Bạn chỉ cần truy cập vào thư mục Drive của bản mình đang dùng để xem video và làm theo là được. Nếu trong quá trình cài đặt cần hỗ trợ thêm, cứ nhắn lại để em hỗ trợ qua **Zalo `@khangnguyen81`** (hoặc email `contacts@vietclans.org`).
+- **Tiếng Việt:** Video hướng dẫn cài đặt đều đã có sẵn ngay trong **link Google Drive** của **cả bản Miễn phí (Free) lẫn bản Pro**. Bạn chỉ cần truy cập vào thư mục Drive của bản mình đang dùng để xem video và làm theo là được. Nếu trong quá trình cài đặt cần hỗ trợ thêm, cứ nhắn lại để em hỗ trợ qua **Telegram `@khangnguyen81`** (hoặc email `contacts@vietclans.org`).
 - **English:** Step-by-step installation tutorial videos are already included inside the **Google Drive folder** for **both the Free and Pro editions**. Simply open the Drive link for your edition to watch and follow along — and if you need any extra help, reach out via **Telegram `@khangnguyen81`** or **`contacts@vietclans.org`**.
 
 ## 1. Quick Install Steps (Free & Pro Editions)
@@ -47,7 +47,7 @@ category: troubleshooting
 **Symptoms:** `GLIBC_2.28 not found` (or `GLIBC_2.38 not found` on older builds) on very old Linux distros (e.g. Ubuntu 18.04, Debian 10, CentOS 7).
 - The Linux prebuilt binary (Pro v1.2.7+) requires **`glibc >= 2.28`** (runs on Ubuntu 20.04 LTS+, Debian 11+, RHEL 8+, recent Fedora/Arch, or WSL2).
 - Check your version with `ldd --version`.
-- Workarounds: update Local MCP to v1.2.7+ (if hitting `GLIBC_2.38` on Ubuntu 20.04/22.04), upgrade the host/WSL distro to Ubuntu 20.04+ / 24.04 LTS, or contact support (Zalo `@khangnguyen81` / Telegram `@khangnguyen81`).
+- Workarounds: update Local MCP to v1.2.7+ (if hitting `GLIBC_2.38` on Ubuntu 20.04/22.04), upgrade the host/WSL distro to Ubuntu 20.04+ / 24.04 LTS, or contact support (Telegram `@khangnguyen81` / `contacts@vietclans.org`).
 
 ## 6. Troubleshooting: `path_denied`
 **Symptoms:** `ACCESS_DENIED` when AI tries to read/list a folder or file.
@@ -67,5 +67,5 @@ category: troubleshooting
 
 ## 8. When to Escalate to Human Support
 - Still stuck after trying the steps above, or want done-for-you 10-minute setup (100.000đ / $5 one-time):
-  - **Vietnamese:** Zalo `@khangnguyen81`
-  - **English:** Telegram `@khangnguyen81` or `contacts@vietclans.org`
+  - **Telegram:** `@khangnguyen81`
+  - **Email:** `contacts@vietclans.org`

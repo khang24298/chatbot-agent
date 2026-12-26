@@ -74,9 +74,13 @@ _SETUP_SERVICE_RE = re.compile(
 def is_official_phone(phone: str, own_contacts: Iterable[str] = ()) -> bool:
     """Match the shop's own numbers in any spacing, with or without the +84 prefix."""
     last_digits = re.sub(r"\D", "", phone)[-9:]
-    return any(
-        re.sub(r"\D", "", own)[-9:] == last_digits for own in (OFFICIAL_ZALO_PHONE, *own_contacts)
-    )
+    if not last_digits:
+        return False
+    for own in (OFFICIAL_ZALO_PHONE, *own_contacts):
+        own_digits = re.sub(r"\D", "", own)[-9:]
+        if own_digits and own_digits == last_digits:
+            return True
+    return False
 
 
 def contains_phone_number(text: str, own_contacts: Sequence[str] = ()) -> bool:

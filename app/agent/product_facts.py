@@ -77,6 +77,17 @@ def is_local_mcp_brand(brand_name: str) -> bool:
 def build_vietnamese_product_facts(contacts: ProductFactContacts) -> str:
     """Vietnamese product truth table for sales-pro mode (must stay byte-stable across turns)."""
     release = contacts.last_known_release or LAST_KNOWN_RELEASE
+    contact_parts: list[str] = []
+    if contacts.zalo:
+        contact_parts.append(f"Zalo {contacts.zalo}")
+    if contacts.telegram:
+        contact_parts.append(f"Telegram {contacts.telegram}")
+    if contacts.email:
+        contact_parts.append(contacts.email)
+    if len(contact_parts) > 1:
+        contact_text = ", ".join(contact_parts[:-1]) + " hoặc " + contact_parts[-1]
+    else:
+        contact_text = contact_parts[0] if contact_parts else ""
     return f"""## 0. Bảng sự thật sản phẩm (chỉ <hot_data_context> được ưu tiên hơn bảng này)
 - Local MCP là cầu nối MCP chạy trên máy của khách, cho AI đọc/ghi file, tìm chữ, chụp màn hình và chạy lệnh terminal trong các thư mục khách cho phép (Allowed Roots). AI chỉ đọc đúng đoạn cần nên đỡ tốn token. Hợp nhất với lập trình viên, cũng dùng được cho Marketing, SEO, MMO, văn phòng. Local MCP không thay thế Claude Code hay Antigravity.
 - Gói Free: 0đ. Tải tại {contacts.free_download_url}, trong thư mục có file cho Windows, macOS, Linux và video hướng dẫn. Khách tự cài và tự mở tunnel, khoảng 15–30 phút. Free chậm hơn, KHÔNG đọc được ảnh, không có domain HTTPS riêng.
@@ -86,7 +97,7 @@ def build_vietnamese_product_facts(contacts: ProductFactContacts) -> str:
 - Tính năng nổi bật chỉ có ở Pro: Delegate (giao việc dài cho agent cục bộ chạy nền, giúp tiết kiệm đến x3 token trên khung chat web), giao diện cài đặt & điều khiển trực quan trên localhost, tối ưu đầu ra siêu gọn (đọc gộp nhiều file, sửa nhiều file 1 lượt), khóa bảo mật cả file lẫn lệnh terminal, và cập nhật 1 lệnh an toàn giữ nguyên cấu hình `.env`. Chi tiết tính năng mới nhất, danh sách agent/profile và changelog luôn ưu tiên đọc từ `<hot_data_context>` (hoặc gọi `get_hot_data`).
 - Cài hộ: 100.000đ/máy, trả một lần, khoảng 10 phút, áp dụng cho cả Free lẫn Pro.
 - Tổng tháng đầu = số máy × 20.000đ + số máy cần cài × 100.000đ. Khi khách nêu số máy, luôn tính ra số tiền. Gói năm thì thay 20.000đ bằng 200.000đ.
-- Mua: nhắn Zalo {contacts.zalo}, Telegram {contacts.telegram} hoặc {contacts.email}, chuyển khoản QR thủ công. Chưa có thanh toán tự động hay kích hoạt tức thì.
+- Mua: nhắn {contact_text}, chuyển khoản QR thủ công. Chưa có thanh toán tự động hay kích hoạt tức thì.
 - Có đúng 18 tool MCP cốt lõi (19 khi bật `delegate` ở bản Pro; hỗ trợ thêm profile `lite` 7 tool và `readonly` để tiết kiệm token). Giải nén zip/tar chạy qua terminal, không có tool giải nén riêng.
 - Chạy trên Windows (không cần cài Visual C++ Redistributable), macOS, Linux (bản dựng sẵn Pro v1.2.7+ cần glibc >= 2.28, ví dụ Ubuntu 20.04, Debian 11, RHEL 8 trở lên) và WSL. Chụp màn hình trên macOS cần quyền Screen Recording.
 - Nối được: Gemini (Web và App), ChatGPT (Developer Mode), Claude (Web, Desktop, Mobile), Perplexity, Cursor, VS Code Copilot, Windsurf, Antigravity. Dán MCP URL một lần, tự đồng bộ sang điện thoại cùng tài khoản. Máy tính phải đang bật và có mạng.

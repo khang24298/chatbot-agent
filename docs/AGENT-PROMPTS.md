@@ -131,7 +131,7 @@ TASK — Execute Phase 5:
    - `reader.py`, `store.py`, `resolver.py`: SQLite `hot_data_sources` CRUD, `hot_version` zero-vector cache invalidation, `always` / `keyword` / `{{hot:tag}}` KB quick-attach / on-demand catalog resolution while keeping `STATIC_SYSTEM_PREFIX` byte-stable.
    - `webhook_adapters.py`: `generic`, `google-apps-script`, `github-release` (auto-prepend changelog), `X-Webhook-Secret` / `Authorization: Bearer` / `X-HotData-Signature: sha256=<hmac>` auth, SHA-256 idempotency.
 2. Implement 5 tools in `app/tools/`:
-   - `search_kb.py`, `get_latest_release.py` (5-min KV cache + platform filter + graceful network error), `diagnose_setup.py` (all 6 deterministic playbooks with OS & client notes), `build_handoff_card.py` (Zalo VI `@khangnguyen81` / Telegram EN `@khangnguyen81` / Email `contacts@vietclans.org` + `handoff_leads` SQLite insert), `get_hot_data.py`.
+   - `search_kb.py`, `get_latest_release.py` (5-min KV cache + platform filter + graceful network error), `diagnose_setup.py` (all 6 deterministic playbooks with OS & client notes), `build_handoff_card.py` (Telegram `@khangnguyen81` / Email `contacts@vietclans.org` + optional Zalo + `handoff_leads` SQLite insert), `get_hot_data.py`.
 3. Implement `app/agent/loop.py`:
    - Full 4-layer funnel (L0 -> L1 -> L2 reusing `query_vector` -> L3 max_steps=3), per-tool `asyncio.wait_for` timeout, Pydantic arg validation, escalation model retry on primary failure, daily budget degradation, image attachment bypass (L0/L1 read+write skipped; images attached only to current turn), image-only turns (skip L2 embedding/FTS + neutral instruction).
 4. Implement `app/conversations/store.py` and `app/notify/email.py` (Resend API + optional SMTP fallback, notify ONLY on negative rating `down`).

@@ -44,7 +44,7 @@ Delegate là tính năng **chỉ có ở bản Pro**. Thay vì để Gemini Web 
 - Kết hợp với tối ưu đầu ra siêu gọn (đọc gộp nhiều file theo dòng, sửa nhiều file 1 lượt, tự cắt gọn log dài), lượng token tiêu thụ trên chat web giảm đến **x3 lần** so với cách dùng cũ. Danh sách các agent hỗ trợ xem tại {{hot:features}}.
 
 ## Mua gói Pro và thanh toán như thế nào? Có kích hoạt tự động không?
-Hiện tại **chưa có thanh toán tự động hay kích hoạt tức thì**. Link tải bản Pro không công khai. Để đăng ký Pro (20k/tháng/máy, hoặc 200k/năm/máy dùng 13 tháng) hoặc đặt hỗ trợ setup (100k/máy một lần), bạn nhắn **Zalo `@khangnguyen81`** (hoặc email `contacts@vietclans.org`), thanh toán qua **QR thủ công**.
+Hiện tại **chưa có thanh toán tự động hay kích hoạt tức thì**. Link tải bản Pro không công khai. Để đăng ký Pro (20k/tháng/máy, hoặc 200k/năm/máy dùng 13 tháng) hoặc đặt hỗ trợ setup (100k/máy một lần), bạn nhắn **Telegram `@khangnguyen81`** (hoặc email `contacts@vietclans.org`), thanh toán qua **QR thủ công**.
 
 ## Tải bản Free ở đâu? Có link GitHub không?
 Link tải chính thức duy nhất của bản Free là thư mục **Google Drive**: `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`.
@@ -54,7 +54,7 @@ Repo mã nguồn của Local MCP là **private** và không có giấy phép mã
 ## Có video hướng dẫn cài đặt không?
 Có ạ. **Video hướng dẫn cài đặt đều đã có sẵn trong link Google Drive của cả bản Miễn phí (Free) lẫn bản Pro rồi.**
 
-Bạn chỉ cần truy cập vào link Drive tương ứng (bản Free: `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`; bản Pro: link Drive riêng nhận sau khi đăng ký) để xem video và làm theo là được. Nếu cần hỗ trợ thêm trong quá trình cài, bạn cứ báo lại để em hỗ trợ qua **Zalo `@khangnguyen81`** (hoặc đặt dịch vụ hỗ trợ setup riêng 100.000đ/máy nếu muốn cài A–Z).
+Bạn chỉ cần truy cập vào link Drive tương ứng (bản Free: `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`; bản Pro: link Drive riêng nhận sau khi đăng ký) để xem video và làm theo là được. Nếu cần hỗ trợ thêm trong quá trình cài, bạn cứ báo lại để em hỗ trợ qua **Telegram `@khangnguyen81`** hoặc `contacts@vietclans.org` (hoặc đặt dịch vụ hỗ trợ setup riêng 100.000đ/máy nếu muốn cài A–Z).
 
 ## Có dùng được trên điện thoại không?
 Được. Bạn chỉ cần dán link Local MCP (`https://<domain>/?key=<MCP_URL_API_KEY>`) **một lần** vào tài khoản AI trên web (ví dụ Gemini hoặc Claude), nó sẽ tự đồng bộ sang app điện thoại iOS/Android dùng cùng tài khoản đó. Điều kiện: máy tính cài Local MCP ở nhà hoặc công ty phải **đang bật và có mạng**.

@@ -856,7 +856,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       <div class="grid grid-3" style="margin-bottom:10px">
         <label class="field">
           Zalo Phone
-          <input id="personaZalo" placeholder="@khangnguyen81" />
+          <input id="personaZalo" placeholder="Optional Zalo phone" />
         </label>
         <label class="field">
           Telegram Handle

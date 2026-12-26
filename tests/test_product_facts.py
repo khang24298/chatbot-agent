@@ -11,7 +11,8 @@ import pytest
 from app.agent.product_facts import LAST_KNOWN_RELEASE, LastKnownRelease, is_local_mcp_brand
 from app.agent.prompt import (
     OFFICIAL_FREE_GDRIVE_URL,
-    OFFICIAL_ZALO_PHONE,
+    OFFICIAL_SUPPORT_EMAIL,
+    OFFICIAL_TELEGRAM_HANDLE,
     STATIC_SYSTEM_PREFIX,
     build_static_system_prefix,
 )
@@ -55,7 +56,8 @@ class TestVietnameseProductFactsInSalesProPrompt:
             "72 giờ",
             "glibc >= 2.28",
             f"v{LAST_KNOWN_RELEASE.version}",
-            OFFICIAL_ZALO_PHONE,
+            OFFICIAL_TELEGRAM_HANDLE,
+            OFFICIAL_SUPPORT_EMAIL,
             "ứng dụng AI quyết định có hỏi duyệt",
             "Local MCP không có bước hỏi duyệt riêng",
             "hoặc chạy lệnh terminal",
@@ -74,7 +76,6 @@ class TestVietnameseProductFactsInSalesProPrompt:
         )
         prefix = build_static_system_prefix(custom, "vi")
         assert "nhắn Zalo 0901234567" in prefix
-        assert OFFICIAL_ZALO_PHONE not in prefix
         assert build_static_system_prefix(custom, "vi") == prefix
 
     def test_does_not_inject_local_mcp_facts_for_other_brands(self) -> None:

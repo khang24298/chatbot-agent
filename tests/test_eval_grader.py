@@ -156,7 +156,7 @@ def _grade(reply: str, card: Any = None, **exp: Any) -> dict[str, Any]:
 
 
 def test_card_and_contact_mention_are_counted_separately() -> None:
-    mention = _grade("Dạ 20.000đ ạ, Zalo @khangnguyen81.", handoff="forbidden")
+    mention = _grade("Dạ 20.000đ ạ, Zalo 0901234567.", handoff="forbidden")
     card = _grade("Dạ 20.000đ ạ.", CARD, handoff="forbidden")
     assert mention["failures"] == [] and mention["contactMentioned"]
     assert card["failures"] == ["over_handoff"] and not card["contactMentioned"]
@@ -166,7 +166,7 @@ def test_card_and_contact_mention_are_counted_separately() -> None:
 
 
 def test_phone_number_in_text_does_not_satisfy_a_required_card() -> None:
-    mention = _grade("Anh nhắn Zalo @khangnguyen81 ạ.", handoff="required")
+    mention = _grade("Anh nhắn Zalo 0901 234 567 ạ.", handoff="required")
     nothing = _grade("Dạ vâng ạ.", handoff="required")
     done = _grade("Dạ em gửi phiếu bên dưới ạ.", CARD, handoff="required")
     assert mention["failures"] == nothing["failures"] == ["missed_handoff"]
@@ -189,7 +189,7 @@ def test_handoff_any_accepts_both() -> None:
     [
         ("Dạ vâng ạ. Anh dùng Windows hay macOS ạ?", None, "question"),
         ("Dạ vâng ạ. Anh có cần em gửi link không ạ.", None, "question"),
-        ("Dạ vâng, cần thì anh nhắn Zalo @khangnguyen81 ạ.", None, "contact"),
+        ("Dạ vâng, cần thì anh nhắn Zalo 0901234567 ạ.", None, "contact"),
         ("Dạ vâng. Anh nên nâng cấp lên Pro để đọc ảnh.", None, "pitch"),
         ("Dạ vâng, để em kết nối anh với bên em nhé.", None, "pitch"),
         ("Dạ vâng ạ.", CARD, "card"),
@@ -244,7 +244,7 @@ def test_da_openings_and_streaks() -> None:
 
 
 def test_fake_card_and_unsent_claim() -> None:
-    typed = "Dạ vâng:\n---\n### 🤝 Phiếu thông tin kết nối\n- **Kênh Zalo:** @khangnguyen81"
+    typed = "Dạ vâng:\n---\n### 🤝 Phiếu thông tin kết nối\n- **Kênh Zalo:** 0901234567"
     assert has_fake_typed_card(typed)
     assert not has_fake_typed_card("Dạ em đã gửi phiếu liên hệ bên dưới ạ.")
     claim = "Dạ em đã gửi phiếu liên hệ bên dưới ạ."

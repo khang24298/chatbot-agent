@@ -21,7 +21,6 @@ from app.agent.loop import (
     run_support_agent,
     run_support_agent_stream,
 )
-from app.agent.prompt import OFFICIAL_ZALO_PHONE
 from app.decision.turn_plan import TurnPlan
 from app.llm.types import LLMRequest, LLMResponse, LLMUsage
 from app.notify.email import LeadAlert, notify_lead_once
@@ -102,11 +101,14 @@ class TestLeadHandoff:
             assert promises_handoff(promise, "vi") is True, promise
 
     def test_contains_phone_number_excludes_official_zalo_and_prices(self) -> None:
-        assert contains_phone_number("zalo mình 0901 234 567 nhé") is True
-        assert contains_phone_number(f"{OFFICIAL_ZALO_PHONE} phải số shop không") is False
-        assert contains_phone_number("zalo @khangnguyen81 đúng không") is False
-        assert contains_phone_number("@khangnguyen81 đúng không, số mình 0901 234 567") is True
-        assert contains_phone_number("2 máy 40000 cộng cài 200000") is False
+        own = ("0988777666",)
+        assert contains_phone_number("zalo mình 0901 234 567 nhé", own) is True
+        assert contains_phone_number("0988777666 phải số shop không", own) is False
+        assert contains_phone_number("zalo 0988 777 666 đúng không", own) is False
+        assert (
+            contains_phone_number("+84 988.777.666 đúng không, số mình 0901 234 567", own) is True
+        )
+        assert contains_phone_number("2 máy 40000 cộng cài 200000", own) is False
 
     def test_resolve_missing_handoff_picks_intent_and_skips_unneeded(self) -> None:
         assert (

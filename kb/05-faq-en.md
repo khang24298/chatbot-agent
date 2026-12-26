@@ -36,9 +36,8 @@ Delegate is a **Pro-only** feature. Instead of keeping every tool step and large
 
 ## How do I purchase Pro or book setup? Is activation instant?
 There is **no automated checkout or instant activation flow yet**, and there is **no public download link for Pro**. To order Pro or book the 10-minute setup service:
-- **Telegram (English):** `@khangnguyen81`
+- **Telegram:** `@khangnguyen81`
 - **Email:** `contacts@vietclans.org`
-- **Zalo (Vietnamese):** `@khangnguyen81`
 
 Payment is handled manually via QR transfer after contacting support.
 

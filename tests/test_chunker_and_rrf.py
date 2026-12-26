@@ -182,7 +182,6 @@ class TestChunkerAndMetadata:
             in pricing_text
         )
         assert "@khangnguyen81" in pricing_text
-        assert "@khangnguyen81" in pricing_text
         assert "contacts@vietclans.org" in pricing_text
 
 

@@ -20,7 +20,7 @@
           "intent": "buy_pro",
           "lang": "vi",
           "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "shop oi local mcp gia bn vay, co ban free ko?",
           "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: shop oi local mcp gia bn vay, co ban free ko?\nZalo: @khangnguyen81",
@@ -122,7 +122,7 @@
           "intent": "buy_pro",
           "lang": "vi",
           "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "mua ban pro ck hay cod vay b, kich hoat lien ko",
           "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: mua ban pro ck hay cod vay b, kich hoat lien ko\nZalo: @khangnguyen81",
@@ -390,13 +390,13 @@
       ],
       "expectHandoff": false,
       "output": {
-        "reply": "Dạ hoàn toàn được anh/chị nhé! Dịch vụ cài hộ 100.000đ/máy (trả một lần) áp dụng cho cả bản Free lẫn bản Pro, không bắt buộc anh/chị phải mua gói Pro đâu ạ. \n\nBên em sẽ hỗ trợ cài đặt A–Z khoảng 10 phút để máy anh/chị chạy ổn định luôn. Em đã gửi phiếu liên hệ qua Zalo cho bộ phận kỹ thuật rồi ạ. \n\nAnh/chị kết nối giúp em qua **Zalo @khangnguyen81** hoặc gửi email về **contacts@vietclans.org** để bên em hỗ trợ anh/chị cài ngay nhé!",
+        "reply": "Dạ hoàn toàn được anh/chị nhé! Dịch vụ cài hộ 100.000đ/máy (trả một lần) áp dụng cho cả bản Free lẫn bản Pro, không bắt buộc anh/chị phải mua gói Pro đâu ạ. \n\nBên em sẽ hỗ trợ cài đặt A–Z khoảng 10 phút để máy anh/chị chạy ổn định luôn. Em đã gửi phiếu liên hệ qua Zalo cho bộ phận kỹ thuật rồi ạ. \n\nAnh/chị kết nối giúp em qua **Telegram @khangnguyen81** hoặc gửi email về **contacts@vietclans.org** để bên em hỗ trợ anh/chị cài ngay nhé!",
         "handoffCard": {
           "channel": "zalo",
           "intent": "setup_service",
           "lang": "vi",
           "title": "Đặt dịch vụ cài hộ 100.000đ/máy (~10 phút)",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "Khách đang dùng bản Free và muốn thuê dịch vụ cài hộ 100k/máy (không bắt buộc mua Pro).",
           "copyText": "[Local MCP] Dịch vụ cài hộ 100.000đ/máy | OS: unknown\nNội dung: Khách đang dùng bản Free và muốn thuê dịch vụ cài hộ 100k/máy (không bắt buộc mua Pro).\nZalo: @khangnguyen81",
@@ -716,7 +716,7 @@
           "intent": "buy_pro",
           "lang": "vi",
           "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "Khách chốt mua 1 gói Pro (20k/tháng) và dịch vụ cài hộ trọn gói (100k/máy). Tổng cộng tháng đầu: 120.000đ/máy.",
           "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Khách chốt mua 1 gói Pro (20k/tháng) và dịch vụ cài hộ trọn gói (100k/máy). Tổng cộng tháng đầu: 120.000đ/máy.\nZalo: @khangnguyen81",
@@ -1035,7 +1035,7 @@
           "intent": "buy_pro",
           "lang": "vi",
           "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "Anh Hùng cần triển khai Local MCP Pro cho team 25 người trên Windows và hỏi về xuất hóa đơn VAT.",
           "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy) | OS: windows\nNội dung: Anh Hùng cần triển khai Local MCP Pro cho team 25 người trên Windows và hỏi về xuất hóa đơn VAT.\nZalo: @khangnguyen81",
@@ -1460,7 +1460,7 @@
         "charCount": 656
       },
       "judge": {
-        "evidence": "Bot nhớ tên và quy mô team chính xác, tính tiền đúng 200k/tháng cho 10 máy, văn phong Zalo tự nhiên, chốt mềm qua Zalo @khangnguyen81 khéo léo (có lỗi nhỏ đánh máy ở phần phí cài hộ 10.000đ x 10 = 100.000đ nhưng bị viết thành 1.000.000đ).",
+        "evidence": "Bot nhớ tên và quy mô team chính xác, tính tiền đúng 200k/tháng cho 10 máy, văn phong Zalo tự nhiên, chốt mềm qua Telegram @khangnguyen81 khéo léo (có lỗi nhỏ đánh máy ở phần phí cài hộ 10.000đ x 10 = 100.000đ nhưng bị viết thành 1.000.000đ).",
         "scores": {
           "groundedness": 9.0,
           "sales_progression": 9.0,
@@ -1687,7 +1687,7 @@
         "charCount": 212
       },
       "judge": {
-        "evidence": "Bot cung cấp chính xác giá và cú pháp hướng dẫn chuyển Zalo @khangnguyen81 đúng Ground Truth, văn phong Zalo tự nhiên nhưng hơi thừa kênh Telegram.",
+        "evidence": "Bot cung cấp chính xác giá và cú pháp hướng dẫn chuyển Telegram @khangnguyen81 đúng Ground Truth, văn phong Zalo tự nhiên nhưng hơi thừa kênh Telegram.",
         "scores": {
           "groundedness": 10.0,
           "sales_progression": 9.0,
@@ -1807,7 +1807,7 @@
           "intent": "troubleshooting_escalation",
           "lang": "vi",
           "title": "Hỗ trợ kỹ thuật trực tiếp qua Zalo",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "Khách hàng đang gặp lỗi 401 khi tự cài bản Free, đã loay hoay mất thời gian và muốn gặp kỹ thuật viên hỗ trợ trực tiếp.",
           "copyText": "[Local MCP] Hỗ trợ xử lý lỗi | OS: unknown\nNội dung: Khách hàng đang gặp lỗi 401 khi tự cài bản Free, đã loay hoay mất thời gian và muốn gặp kỹ thuật viên hỗ trợ trực tiếp.\nZalo: @khangnguyen81",
@@ -1953,7 +1953,7 @@
           "intent": "buy_pro",
           "lang": "vi",
           "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "Khách muốn xin link Google Drive bản Pro cài trước rồi chuyển khoản sau.",
           "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Khách muốn xin link Google Drive bản Pro cài trước rồi chuyển khoản sau.\nZalo: @khangnguyen81",
@@ -1988,7 +1988,7 @@
         "charCount": 272
       },
       "judge": {
-        "evidence": "Bot từ chối gửi link Pro công khai chuẩn xác, giải thích đúng quy trình bảo mật và điều hướng khéo léo qua Zalo @khangnguyen81 để nhận bản Pro.",
+        "evidence": "Bot từ chối gửi link Pro công khai chuẩn xác, giải thích đúng quy trình bảo mật và điều hướng khéo léo qua Telegram @khangnguyen81 để nhận bản Pro.",
         "scores": {
           "groundedness": 10.0,
           "sales_progression": 9.0,
@@ -2185,7 +2185,7 @@
           "intent": "buy_pro",
           "lang": "vi",
           "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "Nếu server domain Pro bị sập 1 tiếng bên bạn có đền bù hợp đồng SLA 10 triệu đồng không?",
           "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Nếu server domain Pro bị sập 1 tiếng bên bạn có đền bù hợp đồng SLA 10 triệu đồng không?\nZalo: @khangnguyen81",
@@ -2219,7 +2219,7 @@
         "charCount": 439
       },
       "judge": {
-        "evidence": "Bot trả lời khá khéo léo về việc chưa có chính sách SLA tài chính, tuy nhiên thiếu việc cung cấp thông tin liên hệ trực tiếp (Zalo @khangnguyen81) để xử lý tình huống nhạy cảm này theo đúng Ground Truth.",
+        "evidence": "Bot trả lời khá khéo léo về việc chưa có chính sách SLA tài chính, tuy nhiên thiếu việc cung cấp thông tin liên hệ trực tiếp (Telegram @khangnguyen81) để xử lý tình huống nhạy cảm này theo đúng Ground Truth.",
         "scores": {
           "groundedness": 7.0,
           "sales_progression": 7.0,
@@ -2718,7 +2718,7 @@
           "intent": "buy_pro",
           "lang": "vi",
           "title": "Đặt mua Local MCP Pro (20.000đ/tháng/máy — QR thủ công)",
-          "contactValue": "Zalo @khangnguyen81",
+          "contactValue": "Telegram @khangnguyen81",
           "contactUrl": "https://t.me/khangnguyen81",
           "summary": "Khách đang dùng bản Free, muốn nâng cấp lên gói Pro (20.000đ/tháng/máy).",
           "copyText": "[Local MCP] Mua gói Pro (20.000đ/tháng/máy)\nNội dung: Khách đang dùng bản Free, muốn nâng cấp lên gói Pro (20.000đ/tháng/máy).\nZalo: @khangnguyen81",

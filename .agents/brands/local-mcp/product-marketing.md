@@ -227,7 +227,7 @@ Xác nhận thực tế bởi chủ sản phẩm ngày 25/12/2026: **Claude, Gem
 **Đo được gì:** landing ghi `click_free`, `download_free_confirm`, `click_pro`, `pro_contact_primary`, `pro_contact_email`, `pro_copy_order`, `click_setup_addon`, theo nút và ngôn ngữ. Chưa ghi khách đến từ kênh nào và chưa nối với đơn đã trả tiền.
 **Current metrics:** chưa lấy.
 
-**Kênh liên hệ:** Zalo @khangnguyen81 (Việt), Telegram @khangnguyen81 (Anh), contacts@vietclans.org. Trang: https://local-mcp.vietclans.org
+**Kênh liên hệ:** Telegram @khangnguyen81, contacts@vietclans.org. Trang: https://local-mcp.vietclans.org
 
 ## Việc cần chủ sản phẩm quyết hoặc kiểm tra
 

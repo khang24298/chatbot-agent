@@ -11,7 +11,6 @@ from app.agent.product_facts import FILE_APPROVAL_RULE_VI
 from app.agent.prompt import (
     OFFICIAL_SUPPORT_EMAIL,
     OFFICIAL_TELEGRAM_HANDLE,
-    OFFICIAL_ZALO_PHONE,
 )
 
 AgentMode = Literal["cost-saver", "sales-pro"]
@@ -217,7 +216,6 @@ DEFAULT_LOCAL_MCP_PERSONA_INPUT = AgentPersonaInput(
         max_paragraph_lines=4,
     ),
     contacts=PersonaContacts(
-        zalo_phone=OFFICIAL_ZALO_PHONE,
         telegram_handle=OFFICIAL_TELEGRAM_HANDLE,
         support_email=OFFICIAL_SUPPORT_EMAIL,
     ),
@@ -322,7 +320,7 @@ DEFAULT_ENTERPRISE_SALES_PRESET = AgentPersonaInput(
         max_paragraph_lines=4,
     ),
     contacts=PersonaContacts(
-        zalo_phone=OFFICIAL_ZALO_PHONE,
+        telegram_handle=OFFICIAL_TELEGRAM_HANDLE,
         support_email=OFFICIAL_SUPPORT_EMAIL,
     ),
     golden_dialogues_vi=[],

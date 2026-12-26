@@ -149,7 +149,7 @@ class TestAgenticTools:
             ),
             db=db,
         )
-        assert vi_card.channel == "zalo"
+        assert vi_card.channel == "telegram"
         assert vi_res["logged"] is True
 
         en_card, en_res = await execute_build_handoff_card(
@@ -450,7 +450,7 @@ class TestAgentLoopFunnel:
         assert res.layer == "l3"
         assert "build_handoff_card" in res.tools_used
         assert res.handoff_card is not None
-        assert res.handoff_card.channel == "zalo"
+        assert res.handoff_card.channel == "telegram"
         # build_handoff_card is non-cacheable
         assert res.cache_written is False
 

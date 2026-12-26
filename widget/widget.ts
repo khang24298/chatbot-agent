@@ -80,8 +80,6 @@ const MAX_IMAGES = 3;
 const MAX_IMG_EDGE = 1280;
 const ALLOWED_IMG_MIMES = new Set<string>(["image/png", "image/jpeg", "image/webp"]);
 
-const ZALO_PHONE = "@khangnguyen81";
-const ZALO_URL = "https://t.me/khangnguyen81";
 const TG_HANDLE = "@khangnguyen81";
 const TG_URL = "https://t.me/khangnguyen81";
 const EMAIL_ADDR = "contacts@vietclans.org";
@@ -109,7 +107,7 @@ const COPY: Record<Lang, WidgetCopy> = {
       "Hiện chưa kết nối được trợ lý. Bạn có thể liên hệ trực tiếp bên dưới để được hỗ trợ ngay.",
     errorRate:
       "Bạn gửi hơi nhanh rồi. Vui lòng thử lại sau ít phút hoặc liên hệ trực tiếp bên dưới.",
-    handoffFallbackTitle: "Hỗ trợ trực tiếp qua Zalo / Email",
+    handoffFallbackTitle: "Hỗ trợ trực tiếp qua Telegram / Email",
     handoffFallbackSummary: "Cần hỗ trợ Local MCP (mua Pro, cài hộ 100.000đ hoặc xử lý lỗi).",
     attachAria: "Đính kèm ảnh chụp màn hình",
     removeImgAria: "Xóa ảnh",
@@ -533,21 +531,6 @@ function detectInitialLang(script: HTMLScriptElement | null): Lang {
 
 function defaultHandoffCard(lang: Lang, summary?: string): HandoffCard {
   const t = COPY[lang];
-  if (lang === "vi") {
-    return {
-      channel: "zalo",
-      title: t.handoffFallbackTitle,
-      contactValue: `Zalo ${ZALO_PHONE}`,
-      contactUrl: ZALO_URL,
-      summary: summary || t.handoffFallbackSummary,
-      copyText: summary || t.handoffFallbackSummary,
-      secondaryChannel: {
-        channel: "email",
-        contactValue: EMAIL_ADDR,
-        contactUrl: EMAIL_URL,
-      },
-    };
-  }
   return {
     channel: "telegram",
     title: t.handoffFallbackTitle,
@@ -717,7 +700,6 @@ function mount(): void {
       </div>
       <div class="foot">
         <span data-el="contact"></span>
-        <a href="${ZALO_URL}" target="_blank" rel="noopener noreferrer">Zalo ${ZALO_PHONE}</a>·
         <a href="${TG_URL}" target="_blank" rel="noopener noreferrer">TG ${TG_HANDLE}</a>·
         <a href="${EMAIL_URL}">${EMAIL_ADDR}</a>
       </div>

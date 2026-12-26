@@ -15,7 +15,7 @@ import httpx
 import pytest
 
 from app.agent.loop import build_fallback_answer
-from app.agent.prompt import OFFICIAL_ZALO_PHONE
+from app.agent.prompt import OFFICIAL_TELEGRAM_HANDLE
 from app.channels.adapters.zalo_bot import ZaloBotAdapter
 from app.channels.base import (
     ChannelContext,
@@ -45,7 +45,7 @@ VI = type(_NOTICES["vi"])(
             bot="em",
             user="anh/chị",
             User="Anh/chị",
-            contact=f"Zalo {OFFICIAL_ZALO_PHONE}",
+            contact=f"Telegram {OFFICIAL_TELEGRAM_HANDLE}",
             when="{when}",
         )
         for name, text in asdict(_NOTICES["vi"]).items()

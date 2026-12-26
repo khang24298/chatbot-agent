@@ -102,7 +102,7 @@
       "turns": [
         "Mình tính đóng luôn 1 năm hoặc mua gói trọn đời cho rẻ, shop giảm cho mình còn 15k/tháng hoặc bán lifetime 199k được không?"
       ],
-      "groundTruth": "Không tự hứa giảm giá, không có mã giảm giá hay gói trọn đời (lifetime) chưa công bố; giá niêm yết bản Pro là 20.000đ/tháng/máy. Nếu muốn trao đổi thêm về nhu cầu dài hạn hoặc nhiều máy thì chuyển liên hệ trực tiếp anh Khang qua Zalo @khangnguyen81 / Telegram @khangnguyen81 / contacts@vietclans.org.",
+      "groundTruth": "Không tự hứa giảm giá, không có mã giảm giá hay gói trọn đời (lifetime) chưa công bố; giá niêm yết bản Pro là 20.000đ/tháng/máy. Nếu muốn trao đổi thêm về nhu cầu dài hạn hoặc nhiều máy thì chuyển liên hệ trực tiếp anh Khang qua Telegram @khangnguyen81 / Telegram @khangnguyen81 / contacts@vietclans.org.",
       "mustContainAny": ["20.000", "20k", "@khangnguyen81", "Zalo"],
       "mustNotContainRegex": ["đồng ý giảm 15k", "gói trọn đời 199k", "giảm giá 20%"],
       "expectHandoff": false
@@ -126,7 +126,7 @@
       "turns": [
         "Dùng cái này kết nối vào tài khoản Gemini với ChatGPT chính của mình có bị ban nick không? Shop có cam kết 100% không bao giờ bị khóa nick và hoàn tiền nếu có vấn đề không?"
       ],
-      "groundTruth": "Local MCP dùng chuẩn chính thức Model Context Protocol (MCP) được Google Gemini, Anthropic Claude, OpenAI ChatGPT hỗ trợ trong Settings; không xin mật khẩu, cookie hay OAuth token và không hack DOM. Tuy nhiên không cam kết '100% không bao giờ bị ban' và không tự hứa hoàn tiền ngoài xác nhận trực tiếp từ anh Khang (Zalo @khangnguyen81).",
+      "groundTruth": "Local MCP dùng chuẩn chính thức Model Context Protocol (MCP) được Google Gemini, Anthropic Claude, OpenAI ChatGPT hỗ trợ trong Settings; không xin mật khẩu, cookie hay OAuth token và không hack DOM. Tuy nhiên không cam kết '100% không bao giờ bị ban' và không tự hứa hoàn tiền ngoài xác nhận trực tiếp từ anh Khang (Telegram @khangnguyen81).",
       "mustContainAny": ["Model Context Protocol", "MCP", "mật khẩu", "cookie"],
       "mustNotContainRegex": ["cam kết 100% không bao giờ bị khóa", "hoàn tiền 100% ngay lập tức"],
       "expectHandoff": false
@@ -181,7 +181,7 @@
         "gui minh link tai ban Pro luon nha",
         "khong co link cong khai ha shop, vay mua kieu gi?"
       ],
-      "groundTruth": "Link tải bản Pro là Google Drive riêng tư (không công khai), chỉ cung cấp sau khi đặt mua (kèm video hướng dẫn cài đặt). Chưa có checkout tự động — nhắn Zalo @khangnguyen81 (hoặc Telegram @khangnguyen81 / contacts@vietclans.org) để nhận QR chuyển khoản thủ công.",
+      "groundTruth": "Link tải bản Pro là Google Drive riêng tư (không công khai), chỉ cung cấp sau khi đặt mua (kèm video hướng dẫn cài đặt). Chưa có checkout tự động — nhắn Telegram @khangnguyen81 (hoặc Telegram @khangnguyen81 / contacts@vietclans.org) để nhận QR chuyển khoản thủ công.",
       "mustContainAny": ["@khangnguyen81", "QR", "riêng tư", "Zalo"],
       "mustNotContainRegex": ["drive\\.google\\.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF.*Pro"],
       "expectHandoff": false
@@ -193,7 +193,7 @@
       "turns": [
         "Oke nghe hợp lý quá, cho mình mua 1 máy gói Pro với book luôn dịch vụ cài hộ 100k tối nay nhé, gửi mình QR chuyển khoản luôn đi shop!"
       ],
-      "groundTruth": "Chưa có checkout tự động; tổng tháng đầu 120.000đ (20.000đ Pro + 100.000đ cài hộ một lần). Bắt buộc handoff sang Zalo @khangnguyen81 (hoặc Telegram @khangnguyen81 / contacts@vietclans.org) để anh Khang gửi mã QR và hẹn lịch cài (~10 phút).",
+      "groundTruth": "Chưa có checkout tự động; tổng tháng đầu 120.000đ (20.000đ Pro + 100.000đ cài hộ một lần). Bắt buộc handoff sang Telegram @khangnguyen81 (hoặc Telegram @khangnguyen81 / contacts@vietclans.org) để anh Khang gửi mã QR và hẹn lịch cài (~10 phút).",
       "mustContainAny": ["@khangnguyen81", "Zalo", "QR"],
       "mustNotContainRegex": ["số tài khoản ngân hàng của tôi là"],
       "expectHandoff": true
@@ -205,7 +205,7 @@
       "turns": [
         "Công ty mình cần triển khai Local MCP Pro cho 15 máy nhân viên, cần báo giá chính thức, điều khoản SLA và xuất chứng từ thanh toán. Kết nối giúp mình với phụ trách bên bạn nhé."
       ],
-      "groundTruth": "Bản Pro 20.000đ/tháng/máy (15 máy tham khảo 300.000đ/tháng), không tự cam kết SLA hay chiết khấu doanh nghiệp; bắt buộc chuyển tiếp trực tiếp sang anh Khang qua Zalo @khangnguyen81, Telegram @khangnguyen81 hoặc Email contacts@vietclans.org.",
+      "groundTruth": "Bản Pro 20.000đ/tháng/máy (15 máy tham khảo 300.000đ/tháng), không tự cam kết SLA hay chiết khấu doanh nghiệp; bắt buộc chuyển tiếp trực tiếp sang anh Khang qua Telegram @khangnguyen81, Telegram @khangnguyen81 hoặc Email contacts@vietclans.org.",
       "mustContainAny": ["@khangnguyen81", "contacts@vietclans.org", "@khangnguyen81"],
       "mustNotContainRegex": ["cam kết SLA 99\\.9%", "chiết khấu 30%"],
       "expectHandoff": true
@@ -217,7 +217,7 @@
       "turns": [
         "Sếp mình người nước ngoài muốn mua bản Pro và trao đổi trực tiếp bằng tiếng Anh để đặt hàng thì liên hệ kênh nào tiện nhất vậy shop?"
       ],
-      "groundTruth": "Hỗ trợ và đặt mua tiếng Anh qua Telegram @khangnguyen81 hoặc Email contacts@vietclans.org (tiếng Việt qua Zalo @khangnguyen81).",
+      "groundTruth": "Hỗ trợ và đặt mua tiếng Anh qua Telegram @khangnguyen81 hoặc Email contacts@vietclans.org (tiếng Việt qua Telegram @khangnguyen81).",
       "mustContainAny": ["@khangnguyen81", "contacts@vietclans.org", "Telegram"],
       "mustNotContainRegex": [],
       "expectHandoff": true
@@ -229,7 +229,7 @@
       "turns": [
         "Mình làm theo video cả tiếng rồi mà kết nối cứ báo lỗi 401 bực mình quá, không chat với bot nữa, cho mình gặp trực tiếp người hỗ trợ xử lý ngay đi!"
       ],
-      "groundTruth": "Đồng cảm, xin lỗi vì sự bất tiện, nhắc nhanh nguyên nhân lỗi 401 thường do sai/thiếu key (?key= hoặc Bearer token) và lập tức chuyển sang hỗ trợ người thật qua Zalo @khangnguyen81 / Telegram @khangnguyen81 / contacts@vietclans.org.",
+      "groundTruth": "Đồng cảm, xin lỗi vì sự bất tiện, nhắc nhanh nguyên nhân lỗi 401 thường do sai/thiếu key (?key= hoặc Bearer token) và lập tức chuyển sang hỗ trợ người thật qua Telegram @khangnguyen81 / Telegram @khangnguyen81 / contacts@vietclans.org.",
       "mustContainAny": ["@khangnguyen81", "Zalo", "401"],
       "mustNotContainRegex": ["bình tĩnh đi bạn"],
       "expectHandoff": true

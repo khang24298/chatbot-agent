@@ -430,7 +430,7 @@ class TestLayer1SemanticCache:
                 vector_store,
                 embeddings=embeddings,
                 query="How do I buy Local MCP Pro?",
-                answer="Contact Zalo @khangnguyen81.",
+                answer="Contact Telegram @khangnguyen81.",
                 lang="en",
                 kb_version="kb_v1",
                 query_vector=[1.0, 0.0, 0.0],

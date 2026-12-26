@@ -44,7 +44,6 @@ It lets **Gemini (Web & Mobile App)**, **ChatGPT (Developer Mode)**, **Claude (W
 - **Free edition download (Google Drive only):** `https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing`
   - Includes: `local-mcp-free-windows.zip`, `local-mcp-free-macos.zip`, `local-mcp-free-linux.tar.gz`, and **installation tutorial videos**.
 - **Pro edition download:** Private Google Drive folder (not public; provided after ordering), which also includes **installation tutorial videos**. Contact support if you need extra setup help.
-- **Vietnamese support & orders (Zalo):** `@khangnguyen81`
-- **English support & orders (Telegram):** `@khangnguyen81`
+- **Support & orders (Telegram):** `@khangnguyen81`
 - **Email:** `contacts@vietclans.org`
 - **Public metrics policy:** There are currently no public user counts, GitHub star counts, or revenue/testimonial figures disclosed. Do not invent numbers.

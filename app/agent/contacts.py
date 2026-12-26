@@ -31,16 +31,27 @@ class OfficialContacts:
     telegram: str
     email: str
     hotline: str | None = None
-    # None: Zalo for Vietnamese, Telegram for English.
+    # None: Zalo for Vietnamese (if configured), otherwise Telegram.
     primary: ContactChannel | None = None
 
     def first(self, lang: SupportLang) -> ContactChannel:
-        return self.primary or ("zalo" if lang == "vi" else "telegram")
+        if self.primary and self.value(self.primary):
+            return self.primary
+        if lang == "vi" and self.zalo:
+            return "zalo"
+        if self.telegram:
+            return "telegram"
+        return "email"
 
     def second(self, lang: SupportLang) -> ContactChannel:
-        if self.first(lang) != "email":
+        primary = self.first(lang)
+        if primary != "email" and self.email:
             return "email"
-        return "zalo" if lang == "vi" else "telegram"
+        if lang == "vi" and self.zalo and primary != "zalo":
+            return "zalo"
+        if self.telegram and primary != "telegram":
+            return "telegram"
+        return "email"
 
     def value(self, channel: ContactChannel) -> str:
         return {"zalo": self.zalo, "telegram": self.telegram, "email": self.email}[channel]

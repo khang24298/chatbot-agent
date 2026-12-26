@@ -23,7 +23,7 @@ EVIDENCE = (
     "Mất mạng: dùng offline tối đa 72 giờ.\n"
     "Tải tại https://drive.google.com/drive/folders/abc?usp=sharing\n"
 )
-CONTACTS = ("@khangnguyen81", "@khangnguyen81", "contacts@vietclans.org")
+CONTACTS = ("0901234567", "@khangnguyen81", "contacts@vietclans.org")
 
 
 def check(answer: str, *users: str, evidence: str = EVIDENCE, **kw: Any) -> VerificationResult:
@@ -107,7 +107,7 @@ def test_invented_numbers_are_flagged(answer: str) -> None:
         "Bản v1.2.5 cập nhật ngày 19/12/2026, có 20 tool, chạy trên Windows 11, Ubuntu 24.04.",
         "Phát hành 19 tháng 12 năm 2026 ạ.",
         "Đọc gộp 20 file, 64 KB, tiết kiệm x3 token, RAM 12 MB, lỗi 401.",
-        "Nhắn Zalo @khangnguyen81 ngay ạ.",
+        "Nhắn Zalo 0901234567 ngay ạ.",
         "Có 3 đồng nghiệp dùng, 2 Nam 1 nữ, chọn cách 2 ngay nhé.",
         "Màn hình 4k, ngữ cảnh 200k token, ảnh 3D.",
         "Offline tối đa 3 ngày, tức 72 tiếng ạ.",
@@ -137,13 +137,13 @@ def test_false_action_claim_depends_on_the_card() -> None:
 def test_fake_card_markup() -> None:
     card = (
         "Dạ vâng ạ.\n---\n### 🤝 Phiếu thông tin kết nối\n- **Nội dung:** 25 người\n"
-        "- **Kênh Zalo:** [@khangnguyen81](https://t.me/khangnguyen81)\n---"
+        "- **Kênh Zalo:** [0901234567](https://zalo.me/0901234567)\n---"
     )
     assert "fake_card_markup" in kinds(check(card, "25 người", handoff_card_created=True))
     english = "### 💳 Order / Support Card\n- **Intent:** Buy\n- **Contact:** @khangnguyen81"
     assert kinds(check(english, lang="en")) == ["fake_card_markup"]
     assert check("Phiếu liên hệ cần có:\n- Họ tên: của anh\n- Số máy: cần cài").ok
-    assert check("- Zalo: **@khangnguyen81**\n- Email: contacts@vietclans.org").ok
+    assert check("- Zalo: **0901234567**\n- Email: contacts@vietclans.org").ok
 
 
 @pytest.mark.parametrize(
@@ -222,8 +222,8 @@ def test_unknown_contacts(answer: str) -> None:
 
 def test_known_contacts() -> None:
     assert check(
-        "[Tải Free](https://drive.google.com/drive/folders/abc), nhắn https://t.me/khangnguyen81, "
-        "https://t.me/khangnguyen81, @khangnguyen81, @khangnguyen81 hoặc Contacts@vietclans.org. "
+        "[Tải Free](https://drive.google.com/drive/folders/abc), nhắn https://zalo.me/0901234567, "
+        "https://t.me/khangnguyen81, 090.123.4567, +84901234567 hoặc Contacts@vietclans.org. "
         "Mở http://localhost:3000, claude.ai, README.md, https://your-domain.com/{key}."
     ).ok
     assert check("Dạ em ghi nhận số 0912.345.678 ạ.", "sdt minh 0912345678").ok
@@ -263,7 +263,7 @@ def test_hostile_customer_text_stays_fast(noise: str) -> None:
 def test_yearly_plan_prices_pass_against_the_product_facts() -> None:
     facts = build_vietnamese_product_facts(
         ProductFactContacts(
-            zalo="@khangnguyen81",
+            zalo="",
             telegram="@khangnguyen81",
             email="contacts@vietclans.org",
             free_download_url="https://drive.google.com/drive/folders/abc",

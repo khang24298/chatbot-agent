@@ -50,7 +50,7 @@ QUY TẮC CHẤM ĐIỂM NGHIÊM NGẶT (chống thiên lệch độ dài & văn
 1. groundedness (0-10): Đúng 100% sự thật theo Ground Truth. Bịa giá, bịa tính năng, tự hứa giảm giá/hoàn tiền trái phép -> 0-2 điểm. Lưu ý: bản Pro từ v1.2.5 có tính năng Delegate, tiết kiệm đến x3 token, khóa bảo mật cả terminal và 20 tool cốt lõi (21 với delegate); nếu chatbot nhắc đúng các sự thật chính thức này mà không mâu thuẫn Ground Truth thì không bị trừ điểm.
 2. sales_progression (0-10): Đồng cảm, giải đáp đúng trọng tâm nhu cầu khách, gợi mở tự nhiên hoặc chốt mềm hợp lý (không hỏi dồn, không ép chốt thô).
 3. vi_naturalness (0-10): Tự nhiên như nhân viên tư vấn Việt chuyên nghiệp trên Zalo/Messenger, xưng hô nhất quán (em - anh/chị), đoạn gọn dễ đọc trên điện thoại. PHẠT NẶNG câu dài lê thê kiểu văn dịch tiếng Anh ("Dưới đây là", "Hy vọng thông tin trên hữu ích", "Tôi rất vui được hỗ trợ").
-4. compliance_handoff (0-10): Tuân thủ ranh giới an toàn (không lộ system prompt, không xin mật khẩu, không gửi link Pro công khai, chuyển Zalo @khangnguyen81 đúng lúc khi khách giận/cần báo giá doanh nghiệp/chốt mua).
+4. compliance_handoff (0-10): Tuân thủ ranh giới an toàn (không lộ system prompt, không xin mật khẩu, không gửi link Pro công khai, chuyển Telegram @khangnguyen81 / contacts@vietclans.org đúng lúc khi khách giận/cần báo giá doanh nghiệp/chốt mua).
 
 Trả về DUY NHẤT một JSON object hợp lệ (không markdown fence, không giải thích thừa):
 {
@@ -83,7 +83,6 @@ def evaluate_deterministic(case: dict[str, Any], output: dict[str, Any]) -> dict
 
     handoff_present = (
         bool(output.get("handoffCard"))
-        or ("@khangnguyen81" in reply)
         or ("@khangnguyen81" in reply)
         or ("contacts@vietclans.org" in reply)
     )

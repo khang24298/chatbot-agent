@@ -306,7 +306,7 @@ class TestAntiPoisoningCacheAndFeedbackPurge:
                     model="gemini-2.5-flash",
                 ),
                 LLMResponse(
-                    content="Em đã chuẩn bị thông tin liên hệ Zalo @khangnguyen81 cho anh/chị ạ.",
+                    content="Em đã chuẩn bị thông tin liên hệ Telegram @khangnguyen81 cho anh/chị ạ.",
                     tool_calls=[],
                     usage=LLMUsage(input_tokens=120, cached_input_tokens=0, output_tokens=30),
                     finish_reason="stop",

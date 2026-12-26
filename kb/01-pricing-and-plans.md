@@ -22,9 +22,8 @@ category: pricing
   - *Live Pro feature matrix & latest release details:* {{hot:features}}
 - **Download link:** The Pro download link is **not public** (private Google Drive link provided after ordering, which also includes **installation tutorial videos** — open the Drive folder to watch and follow along, or message support if you need help). Do not share or look for a public Pro URL.
 - **How to buy Pro (manual QR — no automated checkout yet):**
-  - Vietnamese (`vi`): Message **Zalo `@khangnguyen81`**.
-  - English (`en`): Message **Telegram `@khangnguyen81`** or email **`contacts@vietclans.org`**.
-  - Payment is via **manual QR transfer** after contacting Khang. There is **no automated checkout or instant activation flow yet**.
+  - Message **Telegram `@khangnguyen81`** or email **`contacts@vietclans.org`**.
+  - Payment is via **manual QR transfer** after contacting support. There is **no automated checkout or instant activation flow yet**.
 
 ## 2b. Pro yearly — 200.000đ/năm/máy ($10/year/device)
 - **Paid once, 13 months of use** (12 months plus 1 free). Paying monthly for 13 months would cost 260.000đ ($13), so the customer saves 60.000đ ($3).
@@ -36,7 +35,7 @@ category: pricing
 - **Applies independently to BOTH Free and Pro plans.**
 - **Duration:** ~10 minutes.
 - **What's included:** A–Z installation on Windows/macOS/Linux/WSL, safe Allowed Roots and deny-list configuration, linking Local MCP into your AI account (Gemini/Claude/ChatGPT), and live test verification.
-- **How to book:** Contact **Zalo `@khangnguyen81`** (VI), **Telegram `@khangnguyen81`** (EN), or **`contacts@vietclans.org`**.
+- **How to book:** Contact **Telegram `@khangnguyen81`** or **`contacts@vietclans.org`**.
 
 ## 4. Honest Summary: Free vs. Pro vs. Setup
 | Option | Price | HTTPS Domain | Image Reading | Delegate & Token Savings | Speed / RAM | Setup |

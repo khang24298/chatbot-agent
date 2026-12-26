@@ -10,7 +10,6 @@ from app.agent.prompt import (
     OFFICIAL_FREE_GDRIVE_URL,
     OFFICIAL_SUPPORT_EMAIL,
     OFFICIAL_TELEGRAM_HANDLE,
-    OFFICIAL_ZALO_PHONE,
     V1_TOOL_DEFINITIONS,
     build_dynamic_user_turn,
     build_static_system_message,
@@ -93,7 +92,6 @@ class TestPromptCacheStability:
 
         # Official download & contacts
         assert OFFICIAL_FREE_GDRIVE_URL in prefix
-        assert OFFICIAL_ZALO_PHONE in prefix
         assert OFFICIAL_TELEGRAM_HANDLE in prefix
         assert OFFICIAL_SUPPORT_EMAIL in prefix
 

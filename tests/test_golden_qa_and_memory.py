@@ -451,12 +451,12 @@ class TestLeadSlots:
             ("0901234567", "0901234567"),
             ("mã 090123456789", None),
             ("giá 20000 với 100000", None),
-            ("@khangnguyen81 phải zalo shop không", None),
-            ("zalo @khangnguyen81 hả, số mình 0901 234 567", "0901234567"),
+            ("0988777666 phải zalo shop không", None),
+            ("zalo +84 988 777 666 hả, số mình 0901 234 567", "0901234567"),
         ],
     )
     def test_phone_formats(self, text: str, expected: str | None) -> None:
-        assert extract_lead_signals(text).contact_hint == expected
+        assert extract_lead_signals(text, own_contacts=("0988777666",)).contact_hint == expected
 
 
 class TestLeadPolicyState:

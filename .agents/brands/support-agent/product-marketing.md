@@ -198,7 +198,7 @@ Không dùng: 6/8 lần chuyển người thật (điểm yếu, chỉ nêu khi 
 ## Goals
 
 **Business goal:** chưa chốt: bán bản quyền, bán dịch vụ cài hộ, hay mở mã nguồn để kéo người dùng.
-**Conversion action:** đăng ký dùng thử sớm qua Zalo (`@khangnguyen81`) hoặc email (`contacts@vietclans.org`), kèm nút xem bot chạy thật trên `https://local-mcp.vietclans.org`. Đã gỡ nút chép `./setup.sh` khỏi landing trong lúc repo còn riêng tư.
+**Conversion action:** đăng ký dùng thử sớm qua Telegram (`@khangnguyen81`) hoặc email (`contacts@vietclans.org`), kèm nút xem bot chạy thật trên `https://local-mcp.vietclans.org`. Đã gỡ nút chép `./setup.sh` khỏi landing trong lúc repo còn riêng tư.
 **Current metrics:** landing chưa đo gì.
 
 Trong lúc chờ quyết, chỉ nên có một nút: để lại Zalo hoặc email để dùng thử sớm.

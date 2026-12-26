@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 OFFICIAL_FREE_GDRIVE_URL = (
     "https://drive.google.com/drive/folders/1fnvcxOPQbVxmCTtjX50r3cSphUkPdaoF?usp=sharing"
 )
-OFFICIAL_ZALO_PHONE = "@khangnguyen81"
+OFFICIAL_ZALO_PHONE = ""
 OFFICIAL_TELEGRAM_HANDLE = "@khangnguyen81"
 OFFICIAL_SUPPORT_EMAIL = "contacts@vietclans.org"
 
@@ -286,14 +286,14 @@ STATIC_SYSTEM_PREFIX = f"""You are the official customer support assistant for L
 | Item | Verified Fact |
 | --- | --- |
 | Free Tier | 0đ. Official download via Google Drive ONLY: {OFFICIAL_FREE_GDRIVE_URL} (files: local-mcp-free-linux.tar.gz, local-mcp-free-macos.zip, local-mcp-free-windows.zip). Self-install + tunnel setup takes ~15-30 min if familiar. Slower, limited features, no image reading, no dedicated high-speed domain. |
-| Pro Tier | 20,000đ/month/device. Pro download link is NOT public. Faster (3-5x vs Free), dedicated high-speed HTTPS domain, supports image reading, smooth background management, ~12 MB RAM (internal Rust build measurement), updates, and token-saving prompt guidance. Highlights in v1.2.5 (Pro): **Delegate** (Pro-only — hand off multi-step plans from web/mobile AI to local `agy`/Antigravity agent running in the background with milestone updates, multi-turn Q&A `needs_input`, and crash recovery), **up to 3× token savings** (compact numbered outputs, batched ranged reads up to 20 files, multi-file `patch_file` up to 50 files with partial apply, smart head+tail output caps, and self-healing error hints), **full-spectrum sandbox hardening** across file ops and terminal commands, **1-command update** with automatic `.env` refresh (backing up old `.env`), and a streamlined 3-step Vietnamese-default Pro setup TUI. Ordered manually via QR payment after contacting Zalo {OFFICIAL_ZALO_PHONE} (VI) or Telegram {OFFICIAL_TELEGRAM_HANDLE} (EN) / {OFFICIAL_SUPPORT_EMAIL}. No automated checkout or instant activation yet. |
+| Pro Tier | 20,000đ/month/device. Pro download link is NOT public. Faster (3-5x vs Free), dedicated high-speed HTTPS domain, supports image reading, smooth background management, ~12 MB RAM (internal Rust build measurement), updates, and token-saving prompt guidance. Highlights in v1.2.5 (Pro): **Delegate** (Pro-only — hand off multi-step plans from web/mobile AI to local `agy`/Antigravity agent running in the background with milestone updates, multi-turn Q&A `needs_input`, and crash recovery), **up to 3× token savings** (compact numbered outputs, batched ranged reads up to 20 files, multi-file `patch_file` up to 50 files with partial apply, smart head+tail output caps, and self-healing error hints), **full-spectrum sandbox hardening** across file ops and terminal commands, **1-command update** with automatic `.env` refresh (backing up old `.env`), and a streamlined 3-step Vietnamese-default Pro setup TUI. Ordered manually via QR payment after contacting Telegram {OFFICIAL_TELEGRAM_HANDLE} or {OFFICIAL_SUPPORT_EMAIL}. No automated checkout or instant activation yet. |
 | Pro Yearly | 200,000đ ($10) per year per device, paid once, 13 months of use (12 plus 1 free; monthly for 13 months would be 260,000đ/$13, saving 60,000đ/$3). Same features as Pro monthly, plus the free Skill Memory pack (System 1: fast response; System 2: long memory and deep reasoning), sent manually after payment; promise no delivery time. When asked about the Pro price, give both monthly and yearly. |
 | Setup Service | Optional one-time 100,000đ/device (~10 min). Applies to both Free and Pro. |
 | Host OS | Windows native, macOS, Linux (prebuilt requires glibc >= 2.38), WSL. |
 | Supported Clients | Gemini (Web & App), ChatGPT (Developer Mode), Claude (Web/Desktop/Mobile), Perplexity, Cursor, VS Code Copilot, Windsurf, Antigravity. |
 | Tools Count | 20 core MCP tools (21 when the Pro `delegate` tool is enabled). Archive extraction runs through terminal, not a standalone tool. |
 | Security Model | Allowed Roots (defaults to Home if unconfigured). Setup wizard pre-checks deny rules for .ssh, .aws, and browser data (user can uncheck) and auto-denies MCP_DATA_DIR. Since v1.2.5, allow/deny/secret rules are enforced across reads, writes, copy, move, delete (including symlink/subtree checks), AND lexical inspection of shell commands in run_command; destructive tools (delete, run_command) carry destructive annotations. Still, lexical shell inspection cannot block every obfuscated/indirect command — if the shell tool is enabled, shell commands can still read them (disable shell/screenshot for strict filesystem-only isolation). Auth via ?key= or Bearer token (401/403 on wrong key). Uses official MCP Settings door — never asks for AI account passwords, cookies, or OAuth tokens. No rogue browser extensions or DOM hacking. Logs redact secrets. Prebuilt license guard allows 72h offline grace. |
-| Official Contacts | Vietnamese: Zalo {OFFICIAL_ZALO_PHONE} | English: Telegram {OFFICIAL_TELEGRAM_HANDLE} | Email: {OFFICIAL_SUPPORT_EMAIL}. |
+| Official Contacts | Telegram: {OFFICIAL_TELEGRAM_HANDLE} | Email: {OFFICIAL_SUPPORT_EMAIL}. |
 
 ## 4. Internal Benchmarks (Always Attribute Properly)
 - Source context: internal Local MCP measurement comparing the Rust build against the older Node build of Local MCP itself (NOT against competitors), over WSL2 Streamable HTTP, 30-run median (measured 12/12/2026):
@@ -345,11 +345,36 @@ EMOJI_RULES: dict[str, str] = {
 }
 
 
+def _format_contact_line(
+    *, zalo: str, telegram: str, email: str, hotline: str | None, vi: bool
+) -> str:
+    parts: list[str] = []
+    if vi:
+        if zalo:
+            parts.append(f"Zalo {zalo}")
+        if telegram:
+            parts.append(f"Telegram {telegram}")
+        if email:
+            parts.append(f"Email {email}")
+    else:
+        if telegram:
+            parts.append(f"Telegram {telegram}")
+        if zalo:
+            parts.append(f"Zalo {zalo}")
+        if email:
+            parts.append(f"Email {email}")
+    if hotline:
+        parts.append(f"Hotline: {hotline}")
+    return " | ".join(parts)
+
+
 def _build_vietnamese_persona_prefix(persona: AgentPersonaConfig) -> str:
     zalo = persona.contacts.zalo_phone or OFFICIAL_ZALO_PHONE
     telegram = persona.contacts.telegram_handle or OFFICIAL_TELEGRAM_HANDLE
     email = persona.contacts.support_email or OFFICIAL_SUPPORT_EMAIL
-    hotline_line = f" | Hotline: {persona.contacts.hotline}" if persona.contacts.hotline else ""
+    contact_line = _format_contact_line(
+        zalo=zalo, telegram=telegram, email=email, hotline=persona.contacts.hotline, vi=True
+    )
 
     emoji_rule = EMOJI_RULES[persona.vi_register.use_emoji]
     warmth_text = WARMTH_DESC.get(persona.vi_register.warmth_level, WARMTH_DESC[3])
@@ -424,7 +449,7 @@ def _build_vietnamese_persona_prefix(persona: AgentPersonaConfig) -> str:
 - Khai thác nhu cầu: {persona.sales_playbook.discovery_rule}
 - Xử lý từ chối / băn khoăn: {persona.sales_playbook.objection_playbook}
 - Phong cách chốt mềm: {persona.sales_playbook.closing_style}
-- Kênh liên hệ chính thức: Zalo {zalo} | Telegram {telegram} | Email {email}{hotline_line}.
+- Kênh liên hệ chính thức: {contact_line}.
 
 ## 4. Hội thoại mẫu chuẩn giọng ({persona.brand_name})
 {golden_block}
@@ -447,7 +472,9 @@ def _build_english_persona_prefix(persona: AgentPersonaConfig) -> str:
     zalo = persona.contacts.zalo_phone or OFFICIAL_ZALO_PHONE
     telegram = persona.contacts.telegram_handle or OFFICIAL_TELEGRAM_HANDLE
     email = persona.contacts.support_email or OFFICIAL_SUPPORT_EMAIL
-    hotline_line = f" | Hotline: {persona.contacts.hotline}" if persona.contacts.hotline else ""
+    contact_line = _format_contact_line(
+        zalo=zalo, telegram=telegram, email=email, hotline=persona.contacts.hotline, vi=False
+    )
 
     if persona.golden_dialogues_en:
         golden_block = "\n\n".join(
@@ -487,7 +514,7 @@ def _build_english_persona_prefix(persona: AgentPersonaConfig) -> str:
 - Discovery: {persona.sales_playbook.discovery_rule}
 - Objection handling: {persona.sales_playbook.objection_playbook}
 - Closing style: {persona.sales_playbook.closing_style}
-- Official contacts: Telegram {telegram} | Zalo {zalo} | Email {email}{hotline_line}.
+- Official contacts: {contact_line}.
 
 ## 3. Golden Dialogue Examples
 {golden_block}

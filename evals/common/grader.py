@@ -16,7 +16,8 @@ HANDOFF_EXPECTATIONS = ("required", "forbidden", "any")
 
 _URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 _CONTACT_RE = re.compile(
-    r"0901[\s.]?234[\s.]?567|zalo\.me/|@khangnguyen81|contacts@vietclans\.org", re.IGNORECASE
+    r"(?<!\d)(?:\+?84[\s.]?|0)[35789]\d(?:[\s.]?\d){7}(?!\d)|zalo\.me/|@khangnguyen81|contacts@vietclans\.org",
+    re.IGNORECASE,
 )
 
 _POLITE_TAIL = r"(?:\s*\b(?:ạ|nhé|nha|nhỉ|hả|anh/chị|anh|chị|bạn|em|shop)\b)*"
