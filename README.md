@@ -172,3 +172,7 @@ uv run pytest -q
 # Only after changing widget/widget.ts (needs Node.js); commit static/widget.js too
 npm ci --prefix widget && npm run build --prefix widget
 ```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
