@@ -18,6 +18,7 @@ class Principal:
     # Document policies this person may read. Empty means nothing is readable.
     policy_ids: frozenset[str]
     assurance: Assurance = "none"
+    role_id: str = "guest"
 
     @property
     def cache_scope(self) -> str:

@@ -99,6 +99,7 @@ class UpsertHotDataSourceInput(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     name: str = Field(..., min_length=1, max_length=160)
+    policy_id: str = Field(default="public", min_length=1, max_length=64, alias="policyId")
     input_mode: HotDataInputMode = Field(default="url", alias="inputMode")
     tags: list[str] = Field(default_factory=list, max_length=12)
     lang: KbLang = "bilingual"
@@ -121,7 +122,7 @@ class UpsertHotDataSourceInput(BaseModel):
     )
     sync_now: bool | None = Field(default=None, alias="syncNow")
 
-    @field_validator("name", mode="before")
+    @field_validator("name", "policy_id", mode="before")
     @classmethod
     def _strip_name(cls, v: Any) -> Any:
         if isinstance(v, str):
@@ -221,11 +222,13 @@ class HotDataSource:
     last_error_at: str | None
     created_at: str
     updated_at: str
+    policy_id: str = "public"
 
     def to_api_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "name": self.name,
+            "policyId": self.policy_id,
             "inputMode": self.input_mode,
             "detectedFormat": self.detected_format,
             "tags": list(self.tags),

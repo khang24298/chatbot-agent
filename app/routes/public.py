@@ -23,8 +23,10 @@ from app.agent.loop import (
     run_support_agent,
     run_support_agent_stream,
 )
-from app.agent.profile import PROFILE_HISTORY_MESSAGES
-from app.cache.exact_cache import get_active_kb_version
+from app.agent.profile import PROFILE_HISTORY_MESSAGES, WEB_SEARCH_TOOL_NAME
+from app.cache.answer_version import resolve_answer_cache_version
+from app.cache.exact_cache import delete_exact_cache, get_active_kb_version
+from app.cache.semantic_cache import purge_semantic_cache_by_query
 from app.channels.bot import ResolvedBot, resolve_bot
 from app.channels.registry import WEBSITE
 from app.channels.store import Connection, get_connection
@@ -32,7 +34,6 @@ from app.conversations.store import (
     ConversationOrigin,
     get_recent_history,
     mark_conversation_notified,
-    purge_caches_on_negative_feedback,
     record_message_feedback,
 )
 from app.conversations.turns import (
@@ -274,11 +275,23 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         request.client.host if request.client else None,
         rt.config.trusted_proxies,
     )
+    website, bot = await _website_bot(rt, session.sid)
+    policy = bot.execution_policy
+    limit_10m = (
+        policy.rate_limit_per_10_min
+        if policy.rate_limit_per_10_min is not None
+        else rt.config.rate_limit_per_10_min
+    )
+    limit_day = (
+        policy.rate_limit_per_day
+        if policy.rate_limit_per_day is not None
+        else rt.config.rate_limit_per_day
+    )
     rl = await check_rate_limit(
         kv=rt.kv,
         ip=client_ip,
-        limit_per_10_min=rt.config.rate_limit_per_10_min,
-        limit_per_day=rt.config.rate_limit_per_day,
+        limit_per_10_min=limit_10m,
+        limit_per_day=limit_day,
         now_ms=rt.now_ms(),
     )
     if not rl.allowed:
@@ -310,8 +323,7 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         )
 
     lang: SupportLang = parsed.lang or session.lang
-    website, bot = await _website_bot(rt, session.sid)
-    origin = ConversationOrigin(agent_id=website.agent_id)
+    origin = ConversationOrigin(agent_id=website.agent_id, role_id=bot.role.id)
     own_contacts = official_contacts(bot.persona).all()
     history = to_chat_history(
         await get_recent_history(
@@ -319,6 +331,7 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
             session.sid,
             PROFILE_HISTORY_MESSAGES if bot.profile else MAX_HISTORY_MESSAGES,
             agent_id=website.agent_id,
+            policy_scope=bot.principal.cache_scope,
         )
     )
 
@@ -343,6 +356,7 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
         profile=bot.profile,
         persona=bot.persona,
         channel_notes=bot.channel_notes,
+        execution_policy=bot.execution_policy,
     )
 
     async def _send_lead_alert(result: SupportAgentResult) -> None:
@@ -372,6 +386,13 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
             image_count=len(images) if images else 0,
             own_contacts=own_contacts,
         )
+        with contextlib.suppress(Exception):
+            await rt.db.execute(
+                "UPDATE conversation_messages SET policy_scope = ? "
+                "WHERE id IN (?, ?) AND policy_scope IS NULL",
+                (bot.principal.cache_scope, user_msg_id, assistant_msg_id),
+                commit=True,
+            )
 
     async def _keep_unanswered() -> None:
         await keep_unanswered(
@@ -385,6 +406,13 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
             base_url=admin_base_url,
             own_contacts=own_contacts,
         )
+        with contextlib.suppress(Exception):
+            await rt.db.execute(
+                "UPDATE conversation_messages SET policy_scope = ? "
+                "WHERE id = ? AND policy_scope IS NULL",
+                (bot.principal.cache_scope, user_msg_id),
+                commit=True,
+            )
 
     def _build_chat_payload(result: SupportAgentResult) -> dict[str, Any]:
         return {
@@ -542,16 +570,38 @@ async def post_chat_feedback(request: Request) -> JSONResponse:
         purge_lang: SupportLang = "en" if res.lang == "en" else "vi"
         with contextlib.suppress(Exception):
             _, bot = await _website_bot(rt, session.sid)
-            await purge_caches_on_negative_feedback(
-                rt.db,
+            policy = bot.execution_policy
+            web_search_enabled = bool(await resolve_web_search_key(rt.db, rt.config)) and (
+                policy.allowed_tools is None or WEB_SEARCH_TOOL_NAME in policy.allowed_tools
+            )
+            cache_version = await resolve_answer_cache_version(
                 rt.kv,
-                rt.vector_store,
-                lang=purge_lang,
-                user_question=res.user_question,
-                web_search=bool(await resolve_web_search_key(rt.db, rt.config)),
+                rt.db,
+                bot.principal,
+                web_search=web_search_enabled,
                 persona=bot.persona,
                 channel_notes=bot.channel_notes,
+                role_version=policy.role_version,
+                agent_config_version=bot.profile.version if bot.profile is not None else None,
             )
+            question = res.user_question.strip()
+            if question:
+                await asyncio.gather(
+                    delete_exact_cache(
+                        rt.kv,
+                        kb_version=cache_version,
+                        lang=purge_lang,
+                        query=question,
+                    ),
+                    purge_semantic_cache_by_query(
+                        rt.db,
+                        rt.vector_store,
+                        kb_version=cache_version,
+                        lang=purge_lang,
+                        query=question,
+                    ),
+                    return_exceptions=True,
+                )
 
     notified = False
     if res.should_notify:

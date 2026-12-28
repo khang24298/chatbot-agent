@@ -354,6 +354,7 @@ async def test_upgrading_an_existing_database_keeps_its_data(tmp_path: Path) -> 
             "0007_channels_and_agents.sql",
             "0008_channel_persona.sql",
             "0009_channel_human_takeover.sql",
+            "0010_agent_config_and_chat_roles.sql",
         ]
         h = Harness(db)
         [conversation] = await h.conversations(connection="website")

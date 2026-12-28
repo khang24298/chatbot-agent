@@ -48,6 +48,17 @@ async def _require_base(db: Database, base_id: str) -> None:
         raise UnknownKnowledgeBase(f'Knowledge base "{base_id}" does not exist')
 
 
+async def get_kb_vector_namespace(db: Database, base_id: str) -> str:
+    """Return the configured vector_namespace for a knowledge base, defaulting to 'kb'."""
+    row = await db.fetchone(
+        "SELECT vector_namespace FROM knowledge_bases WHERE id = ?",
+        (base_id,),
+    )
+    if row is None or not row.get("vector_namespace"):
+        return KB_VECTOR_NAMESPACE
+    return str(row["vector_namespace"])
+
+
 def validate_kb_source_id(raw_source_id: str) -> str:
     source_id = raw_source_id.strip()
     if not _SOURCE_ID_RE.match(source_id):
@@ -334,13 +345,19 @@ async def upsert_kb_doc(
     content: str,
     access_policy: AccessPolicy | None = None,
     now: datetime | None = None,
-    namespace: str = KB_VECTOR_NAMESPACE,
+    namespace: str | None = None,
 ) -> UpsertKbDocResult:
     iso = iso_utc(now)
 
     existing_source = await db.fetchone(
         "SELECT provider, policy_id FROM kb_sources WHERE source_id = ?",
         (source_id,),
+    )
+    old_policy = str(existing_source["policy_id"]) if existing_source is not None else None
+    old_namespace = (
+        namespace or await get_kb_vector_namespace(db, old_policy)
+        if old_policy is not None
+        else None
     )
     if access_policy is not None and existing_source is not None:
         current = await get_kb_doc(db, source_id)
@@ -350,9 +367,13 @@ async def upsert_kb_doc(
             and (current.name, current.lang, current.category, current.content)
             == (name, lang, category, content)
         ):
-            return await _change_policy(
-                db, kv, vector_store, source_id, access_policy, now=now, namespace=namespace
-            )
+            new_namespace = namespace or await get_kb_vector_namespace(db, access_policy)
+            if old_namespace == new_namespace:
+                return await _change_policy(
+                    db, kv, vector_store, source_id, access_policy, now=now, namespace=new_namespace
+                )
+            # Moving across vector namespaces falls through to re-upsert into new_namespace
+            # and remove old vectors from old_namespace cleanly.
     old_chunk_rows = await db.fetchall(
         "SELECT id FROM kb_chunks WHERE source_id = ?",
         (source_id,),
@@ -451,10 +472,15 @@ async def upsert_kb_doc(
             )
     await publish_kb_version(db, kv)
 
-    new_id_set = {ch.id for ch in chunked.chunks}
-    stale_ids = [cid for cid in old_chunk_ids if cid not in new_id_set]
-    if stale_ids:
-        await vector_store.delete_by_ids(namespace, stale_ids)
+    target_namespace = namespace or await get_kb_vector_namespace(db, policy)
+    if old_namespace is not None and old_namespace != target_namespace:
+        if old_chunk_ids:
+            await vector_store.delete_by_ids(old_namespace, old_chunk_ids)
+    else:
+        new_id_set = {ch.id for ch in chunked.chunks}
+        stale_ids = [cid for cid in old_chunk_ids if cid not in new_id_set]
+        if stale_ids:
+            await vector_store.delete_by_ids(target_namespace, stale_ids)
 
     batch_size = 100
     for i in range(0, len(chunked.chunks), batch_size):
@@ -473,8 +499,8 @@ async def upsert_kb_doc(
             )
             for offset, ch in enumerate(chunked.chunks[i : i + batch_size])
         ]
-        await vector_store.upsert(namespace, batch)
-    await sync_vector_policies(db, vector_store, source_id, namespace)
+        await vector_store.upsert(target_namespace, batch)
+    await sync_vector_policies(db, vector_store, source_id, target_namespace)
 
     return UpsertKbDocResult(
         source_id=source_id,
@@ -555,23 +581,24 @@ async def delete_kb_doc(
     *,
     source_id: str,
     now: datetime | None = None,
-    namespace: str = KB_VECTOR_NAMESPACE,
+    namespace: str | None = None,
 ) -> DeleteKbDocResult:
     existing = await db.fetchone(
-        "SELECT source_id FROM kb_sources WHERE source_id = ?",
+        "SELECT source_id, policy_id FROM kb_sources WHERE source_id = ?",
         (source_id,),
     )
     if existing is None:
         kb_version = await recompute_and_bump_kb_version(db, kv, now=now)
         return DeleteKbDocResult(deleted=False, deleted_chunks=0, kb_version=kb_version)
 
+    target_namespace = namespace or await get_kb_vector_namespace(db, str(existing["policy_id"]))
     chunk_rows = await db.fetchall(
         "SELECT id FROM kb_chunks WHERE source_id = ?",
         (source_id,),
     )
     chunk_ids = [str(r["id"]) for r in chunk_rows]
     if chunk_ids:
-        await vector_store.delete_by_ids(namespace, chunk_ids)
+        await vector_store.delete_by_ids(target_namespace, chunk_ids)
 
     await retire_published_kb_version(kv)
     async with db.transaction():

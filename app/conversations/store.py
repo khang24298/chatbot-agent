@@ -113,20 +113,40 @@ class ConversationOrigin:
     customer_name: str | None = None
     # None is the default bot.
     agent_id: str | None = None
+    # External channel user ID (Zalo/Telegram/Messenger); None on anonymous website.
+    external_user_id: str | None = None
+    # Effective chat role ID for this turn.
+    role_id: str | None = None
 
-    def columns(self) -> tuple[str, str, str | None, str | None, str | None]:
+    def columns(
+        self,
+    ) -> tuple[str, str, str | None, str | None, str | None, str | None, str | None]:
         name = " ".join((self.customer_name or "").split())[:MAX_CUSTOMER_NAME_CHARS] or None
         folded = fold_vietnamese(name) if name else None
-        return self.channel, self.connection_id, name, folded, self.agent_id
+        ext_uid = (self.external_user_id or "").strip() or None
+        return (
+            self.channel,
+            self.connection_id,
+            name,
+            folded,
+            self.agent_id,
+            ext_uid,
+            self.role_id,
+        )
 
 
 WEBSITE_ORIGIN = ConversationOrigin()
 
-_ORIGIN_COLUMNS = "channel, connection_id, customer_name, customer_search, agent_id"
+_ORIGIN_COLUMNS = (
+    "channel, connection_id, customer_name, customer_search, agent_id, "
+    "external_user_id, last_role_id"
+)
 # A message without a name keeps the one we know.
 _ORIGIN_UPDATE = """customer_name = COALESCE(excluded.customer_name, conversations.customer_name),
                      customer_search = COALESCE(excluded.customer_search, conversations.customer_search),
-                     agent_id = excluded.agent_id"""
+                     agent_id = excluded.agent_id,
+                     external_user_id = COALESCE(excluded.external_user_id, conversations.external_user_id),
+                     last_role_id = COALESCE(excluded.last_role_id, conversations.last_role_id)"""
 
 
 @dataclass(slots=True)
@@ -142,28 +162,38 @@ async def get_recent_history(
     *,
     since: datetime | None = None,
     agent_id: str | None = None,
+    policy_scope: str | None = None,
 ) -> list[StoredMessage]:
     """Last `limit` non-empty messages of a session, oldest first; empty if the DB fails.
 
     Only the messages of this agent's time (None: the default bot): after a switch, the new agent
-    must not take over the voice and claims of the one before.
+    must not take over the voice and claims of the one before. When `policy_scope` is given,
+    messages recorded under a different scope are excluded to prevent role-downgrade leaks, while
+    legacy pre-0010 rows (NULL policy_scope) remain readable.
     """
     if not session_id or limit <= 0:
         return []
+    scope_clause = ""
+    params: list[Any] = [session_id, agent_id, iso_utc(since) if since else ""]
+    if policy_scope is not None:
+        scope_clause = "AND (policy_scope = ? OR policy_scope IS NULL)"
+        params.append(policy_scope)
+    params.append(limit)
     try:
         # rowid is insertion order: unlike created_at it never ties and keeps each turn together.
         rows = await db.fetchall(
-            """SELECT role, content, image_count
-               FROM conversation_messages
-               WHERE session_id = ?
-                 AND agent_id IS ?
-                 AND created_at >= ?
-                 AND role IN ('user', 'assistant')
-                 AND (TRIM(content, ' ' || char(9, 10, 13)) != ''
-                      OR (role = 'user' AND image_count > 0))
-               ORDER BY rowid DESC
-               LIMIT ?""",
-            (session_id, agent_id, iso_utc(since) if since else "", limit),
+            f"""SELECT role, content, image_count
+                FROM conversation_messages
+                WHERE session_id = ?
+                  AND agent_id IS ?
+                  AND created_at >= ?
+                  {scope_clause}
+                  AND role IN ('user', 'assistant')
+                  AND (TRIM(content, ' ' || char(9, 10, 13)) != ''
+                       OR (role = 'user' AND image_count > 0))
+                ORDER BY rowid DESC
+                LIMIT ?""",
+            params,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("conversations: failed to load history: %s", exc)
@@ -203,6 +233,8 @@ async def record_conversation_turn(
     sales_stage: str | None = None,
     lead_state_json: str | None = None,
     origin: ConversationOrigin = WEBSITE_ORIGIN,
+    role_id: str | None = None,
+    policy_scope: str | None = None,
     now: datetime | None = None,
 ) -> None:
     current = now if now is not None else datetime.now(UTC)
@@ -210,6 +242,19 @@ async def record_conversation_turn(
     assistant_iso = iso_utc(current + timedelta(milliseconds=1))
     preview = user_content.strip()[:300] or (
         _image_placeholder(image_count) if image_count > 0 else ""
+    )
+    effective_role_id = role_id if role_id is not None else origin.role_id
+    effective_origin = (
+        origin
+        if origin.role_id == effective_role_id
+        else ConversationOrigin(
+            channel=origin.channel,
+            connection_id=origin.connection_id,
+            customer_name=origin.customer_name,
+            agent_id=origin.agent_id,
+            external_user_id=origin.external_user_id,
+            role_id=effective_role_id,
+        )
     )
 
     try:
@@ -219,7 +264,7 @@ async def record_conversation_turn(
                      (session_id, lang, status, flagged, message_count, last_user_message,
                       last_model, last_provider, created_at, updated_at, sales_stage, lead_state_json,
                       {_ORIGIN_COLUMNS})
-                   VALUES (?, ?, 'open', 0, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   VALUES (?, ?, 'open', 0, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(session_id) DO UPDATE SET
                      lang = excluded.lang,
                      message_count = message_count + 2,
@@ -241,14 +286,15 @@ async def record_conversation_turn(
                     assistant_iso,
                     sales_stage,
                     lead_state_json,
-                    *origin.columns(),
+                    *effective_origin.columns(),
                 ),
             )
 
             await db.execute(
                 """INSERT OR IGNORE INTO conversation_messages
-                     (id, session_id, role, content, has_images, image_count, created_at, agent_id)
-                   VALUES (?, ?, 'user', ?, ?, ?, ?, ?)""",
+                     (id, session_id, role, content, has_images, image_count, created_at,
+                      agent_id, role_id, policy_scope)
+                   VALUES (?, ?, 'user', ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     user_message_id,
                     session_id,
@@ -256,7 +302,9 @@ async def record_conversation_turn(
                     1 if image_count > 0 else 0,
                     image_count,
                     user_iso,
-                    origin.agent_id,
+                    effective_origin.agent_id,
+                    effective_role_id,
+                    policy_scope,
                 ),
             )
 
@@ -264,8 +312,8 @@ async def record_conversation_turn(
                 """INSERT OR IGNORE INTO conversation_messages
                      (id, session_id, role, content, has_images, image_count, layer, provider, model,
                       fallback_used, sources_json, tools_used_json, created_at,
-                      decision_json, tier_used, est_cost_usd, agent_id)
-                   VALUES (?, ?, 'assistant', ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                      decision_json, tier_used, est_cost_usd, agent_id, role_id, policy_scope)
+                   VALUES (?, ?, 'assistant', ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     assistant_message_id,
                     session_id,
@@ -280,7 +328,9 @@ async def record_conversation_turn(
                     decision_json,
                     tier_used,
                     est_cost_usd,
-                    origin.agent_id,
+                    effective_origin.agent_id,
+                    effective_role_id,
+                    policy_scope,
                 ),
             )
     except Exception as exc:  # noqa: BLE001
@@ -295,36 +345,53 @@ async def record_unanswered_message(
     lang: SupportLang,
     content: str,
     origin: ConversationOrigin = WEBSITE_ORIGIN,
+    role_id: str | None = None,
+    policy_scope: str | None = None,
     flag_reason: str | None = None,
     now: datetime,
 ) -> None:
     """Log a customer message that got no answer. Never raises."""
     iso = iso_utc(now)
+    effective_role_id = role_id if role_id is not None else origin.role_id
+    effective_origin = (
+        origin
+        if origin.role_id == effective_role_id
+        else ConversationOrigin(
+            channel=origin.channel,
+            connection_id=origin.connection_id,
+            customer_name=origin.customer_name,
+            agent_id=origin.agent_id,
+            external_user_id=origin.external_user_id,
+            role_id=effective_role_id,
+        )
+    )
     try:
         async with db.transaction():
             await db.execute(
                 f"""INSERT INTO conversations
                      (session_id, lang, status, flagged, message_count, last_user_message,
                       created_at, updated_at, {_ORIGIN_COLUMNS})
-                   VALUES (?, ?, 'open', 0, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+                   VALUES (?, ?, 'open', 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(session_id) DO UPDATE SET
                      message_count = message_count + 1,
                      last_user_message = excluded.last_user_message,
                      updated_at = excluded.updated_at,
                      status = {_REOPENED_STATUS},
                      {_ORIGIN_UPDATE}""",
-                (session_id, lang, content.strip()[:300], iso, iso, *origin.columns()),
+                (session_id, lang, content.strip()[:300], iso, iso, *effective_origin.columns()),
             )
             await db.execute(
                 """INSERT OR IGNORE INTO conversation_messages
-                     (id, session_id, role, content, created_at, agent_id)
-                   VALUES (?, ?, 'user', ?, ?, ?)""",
+                     (id, session_id, role, content, created_at, agent_id, role_id, policy_scope)
+                   VALUES (?, ?, 'user', ?, ?, ?, ?, ?)""",
                 (
                     message_id or str(uuid.uuid4()),
                     session_id,
                     content[:4000],
                     iso,
-                    origin.agent_id,
+                    effective_origin.agent_id,
+                    effective_role_id,
+                    policy_scope,
                 ),
             )
             if flag_reason:
@@ -518,6 +585,8 @@ def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
         "connectionId": row["connection_id"],
         "connectionName": row.get("connection_name"),
         "customerName": row["customer_name"],
+        "externalUserId": row.get("external_user_id"),
+        "lastRoleId": row.get("last_role_id"),
         "botPausedUntil": row.get("bot_paused_until"),
         "agentId": row["agent_id"],
         "agentName": row["agent_name"],
@@ -541,6 +610,7 @@ def _map_conversation_row(row: dict[str, Any]) -> dict[str, Any]:
 
 _CONVERSATION_SELECT = """
     SELECT c.session_id, c.channel, c.connection_id, cc.name AS connection_name, c.customer_name,
+           c.external_user_id, c.last_role_id,
            c.agent_id, a.name AS agent_name, c.lang, c.status, c.flagged, c.flag_reason,
            c.last_rating, c.message_count, c.last_user_message, c.last_model, c.last_provider,
            c.sales_stage, c.lead_state_json, c.admin_notes, c.notified_at, c.created_at,

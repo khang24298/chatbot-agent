@@ -208,6 +208,15 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   .inset { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 10px; background: #f8fafc; }
   .check-list { display: grid; gap: 6px; max-height: 240px; overflow: auto; }
   .group-title { font-size: 12px; font-weight: 600; color: #334155; margin: 12px 0 6px; }
+  details.collapsible { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 10px; background: #f8fafc; }
+  details.collapsible > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #1e293b; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  details.collapsible > summary::-webkit-details-marker { display: none; }
+  details.collapsible > summary::after { content: "▸"; font-size: 12px; color: var(--muted); margin-left: auto; }
+  details.collapsible[open] > summary::after { content: "▾"; }
+  details.collapsible > .collapsible-body { margin-top: 10px; }
+  .preview-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 10px; }
+  .preview-box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #fff; font-size: 12.5px; }
+  .preview-box .muted { margin-bottom: 4px; }
 </style>
 </head>
 <body>
@@ -225,7 +234,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   <button class="active" data-tab="models" data-perm="models:read router:read">Model Fallback</button>
   <button data-tab="kb" data-perm="kb:read">Knowledge Base Docs</button>
   <button data-tab="conversations" data-perm="conversations:read">Conversations <span id="flaggedBadge" class="badge err" style="display:none">0</span></button>
-  <button data-tab="bots" data-perm="bots:read channels:read">Bots &amp; Channels</button>
+  <button data-tab="bots" data-perm="bots:read channels:read roles:read">Bots &amp; Channels</button>
   <button data-tab="persona" data-perm="persona:read golden:read">Persona &amp; Sales</button>
   <button data-tab="access" data-perm="access:manage audit:read">Access</button>
 </nav>
@@ -413,10 +422,30 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       </div>
       <div class="row" style="margin-top:10px">
         <label class="check">Kho tài liệu <select id="kbBaseFilter" class="inline"></select></label>
+        <span id="kbBaseNsBadge" class="badge muted" style="display:none"></span>
         <button class="btn sm" id="newBaseBtn" data-perm="kb:write">+ Kho mới</button>
         <button class="btn sm" id="renameBaseBtn" data-perm="kb:write">Đổi tên</button>
         <button class="btn sm danger" id="deleteBaseBtn" data-perm="kb:write">Xóa kho</button>
         <button class="btn sm" id="openCopyDocsBtn" data-perm="kb:write">Chép tài liệu từ kho khác</button>
+      </div>
+      <div id="newBaseBox" class="inset" style="display:none">
+        <div class="grid grid-3" style="align-items:end">
+          <label class="field">
+            Tên kho tài liệu mới
+            <input id="newBaseName" maxlength="80" placeholder="VD: Tài liệu VIP, Chính sách nội bộ" autocomplete="off" />
+          </label>
+          <label class="field">
+            Embedding Model (tuỳ chọn)
+            <input id="newBaseEmbedding" maxlength="120" placeholder="Để trống = dùng mặc định" autocomplete="off" />
+          </label>
+          <div style="padding-bottom:6px">
+            <label class="check"><input type="checkbox" id="newBaseIsolated" /> Tách riêng Vector Namespace (<code>kb:&lt;id&gt;</code>)</label>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm primary" id="createBaseConfirmBtn" type="button">Tạo kho</button>
+          <button class="btn sm" id="closeNewBaseBtn" type="button">Đóng</button>
+        </div>
       </div>
       <div id="copyDocsBox" class="inset" style="display:none">
         <div class="muted" style="margin-bottom:6px">Tạo bản sao riêng trong kho này. Sửa bản sao không ảnh hưởng bản gốc.</div>
@@ -555,6 +584,10 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
             <label class="field">
               Refresh Interval (min, 0 = manual)
               <input id="hotRefreshMin" type="number" min="0" max="10080" value="15" />
+            </label>
+            <label class="field">
+              Kho tài liệu (Policy)
+              <select id="hotPolicyId"></select>
             </label>
           </div>
 
@@ -696,11 +729,22 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
 
   <!-- TAB: BOTS & CHANNELS -->
   <section id="tab-bots" class="panel">
+    <div class="card" style="padding:10px 14px">
+      <div class="row between">
+        <div class="row">
+          <button class="btn sm primary" id="subTabBotsBtn" data-bots-sub="channels">Kênh &amp; Bot</button>
+          <button class="btn sm" id="subTabRolesBtn" data-bots-sub="roles" data-perm="roles:read">Vai trò &amp; Phân quyền dữ liệu</button>
+        </div>
+        <span class="muted" style="font-size:12px">Mặc định người dùng mang role <code>guest</code>. Gán role theo User ID để mở rộng dữ liệu &amp; công cụ theo từng khách.</span>
+      </div>
+    </div>
+
+    <div id="botsSubChannels">
     <div class="card" data-perm="channels:read">
       <div class="row between" style="margin-bottom:10px">
         <div>
           <strong>Kênh chat</strong>
-          <div class="muted">Mỗi kênh do một bot trả lời. "Bot mặc định" là bot trong tab Persona &amp; Sales.</div>
+          <div class="muted">Mỗi kênh chọn độc lập Bot trả lời và Role mặc định. "Bot mặc định" là bot trong tab Persona &amp; Sales.</div>
         </div>
         <div class="row">
           <button class="btn sm primary" id="newChannelBtn" data-perm="channels:write">+ Thêm kênh</button>
@@ -715,6 +759,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           <label class="field" id="channelTypeField">Loại kênh <select id="channelType"></select></label>
           <label class="field">Tên hiển thị <input id="channelName" maxlength="80" autocomplete="off" /></label>
           <label class="field">Bot trả lời <select id="channelAgent"></select></label>
+          <label class="field">Role mặc định <select id="channelDefaultRole"></select></label>
         </div>
         <div id="channelCredentials" class="grid grid-2" style="margin-top:10px"></div>
         <label class="field" style="margin-top:10px">
@@ -756,7 +801,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           </div>
           <label class="field">
             Hướng dẫn cho bot
-            <textarea id="agentInstructions" rows="14" maxlength="20000" placeholder="Bot là ai, giúp khách việc gì, xưng hô thế nào, khi nào chuyển cho người phụ trách..."></textarea>
+            <textarea id="agentInstructions" rows="12" maxlength="20000" placeholder="Bot là ai, giúp khách việc gì, xưng hô thế nào, khi nào chuyển cho người phụ trách..."></textarea>
           </label>
           <div class="muted" style="margin-top:4px">Hệ thống tự thêm quy tắc chỉ trả lời theo tài liệu và cách viết của từng kênh.</div>
 
@@ -776,11 +821,301 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
               <option value="after_attempts">Sau 3 lượt hỗ trợ, hoặc khi khách yêu cầu</option>
             </select>
           </label>
+
+          <details class="collapsible" id="agentModelDetails">
+            <summary><span>Models &amp; Routing</span> <span id="agentModelBadge" class="badge muted">Mặc định</span></summary>
+            <div class="collapsible-body">
+              <div class="muted" style="margin-bottom:6px">Chọn các Route ID được phép cho bot này (để trống = dùng chuỗi fallback toàn cục). Thứ tự trong ô văn bản quyết định độ ưu tiên.</div>
+              <div id="agentRouteChecks" class="check-list" style="margin-bottom:8px"></div>
+              <label class="field" style="margin-bottom:10px">
+                Route IDs theo thứ tự ưu tiên (phân tách bởi dấu phẩy)
+                <input id="agentRouteIdsInput" placeholder="VD: nim-nemotron, gemini-flash (để trống = toàn cục)" autocomplete="off" />
+              </label>
+              <div class="grid grid-2">
+                <label class="field">
+                  Preferred Tier
+                  <select id="agentPreferredTier">
+                    <option value="auto">auto (theo Decision Router)</option>
+                    <option value="fast">fast</option>
+                    <option value="closer">closer</option>
+                  </select>
+                </label>
+                <label class="field">
+                  Decision Router Mode
+                  <select id="agentDecisionRouterMode">
+                    <option value="inherit">inherit (theo cấu hình hệ thống)</option>
+                    <option value="heuristic">heuristic</option>
+                    <option value="typesafe-jev">typesafe-jev</option>
+                  </select>
+                </label>
+                <label class="field">
+                  Temperature (0.0 – 2.0, trống = mặc định)
+                  <input id="agentTemperature" type="number" step="0.1" min="0" max="2" placeholder="VD: 0.3" />
+                </label>
+                <label class="field">
+                  Max Tokens (64 – 32768, trống = mặc định)
+                  <input id="agentMaxTokens" type="number" min="64" max="32768" placeholder="VD: 1024" />
+                </label>
+              </div>
+            </div>
+          </details>
+
+          <details class="collapsible" id="agentRetrievalDetails">
+            <summary><span>Vector &amp; Retrieval</span> <span id="agentRetrievalBadge" class="badge muted">Mặc định</span></summary>
+            <div class="collapsible-body">
+              <div class="grid grid-3" style="margin-bottom:10px">
+                <label class="field">
+                  Top-K chunks (1 – 20)
+                  <input id="agentTopK" type="number" min="1" max="20" value="4" />
+                </label>
+                <label class="field">
+                  Max Context Tokens (200 – 8000)
+                  <input id="agentMaxContextTokens" type="number" min="200" max="8000" value="1200" />
+                </label>
+                <label class="field">
+                  Search Mode
+                  <select id="agentSearchMode">
+                    <option value="hybrid">hybrid (FTS5 + Vector)</option>
+                    <option value="vector">vector</option>
+                    <option value="fts">fts</option>
+                  </select>
+                </label>
+              </div>
+              <label class="check"><input type="checkbox" id="agentSemanticCache" checked /> Bật Semantic Cache cho bot này</label>
+            </div>
+          </details>
+
+          <details class="collapsible" id="agentPersonaDetails">
+            <summary><span>Persona mặc định của Bot</span> <span id="agentPersonaBadge" class="badge muted">Kế thừa toàn cục</span></summary>
+            <div class="collapsible-body">
+              <div class="muted" style="margin-bottom:8px">Ô để trống sẽ kế thừa từ tab Persona &amp; Sales toàn cục. Kênh gắn bot này vẫn có thể ghi đè riêng từng mục.</div>
+              <div class="grid grid-3" style="margin-bottom:8px">
+                <label class="field">Bot tự xưng <input id="apBotPronoun" maxlength="32" placeholder="em" /></label>
+                <label class="field">Gọi khách là <input id="apUserPronoun" maxlength="32" placeholder="anh/chị" /></label>
+                <label class="field">Độ thân mật
+                  <select id="apWarmthLevel">
+                    <option value="">Kế thừa toàn cục</option>
+                    <option value="1">1 - Trang trọng</option>
+                    <option value="2">2 - Lịch sự</option>
+                    <option value="3">3 - Tự nhiên</option>
+                    <option value="4">4 - Thân thiện</option>
+                    <option value="5">5 - Thân mật</option>
+                  </select>
+                </label>
+                <label class="field">Emoji
+                  <select id="apUseEmoji">
+                    <option value="">Kế thừa toàn cục</option>
+                    <option value="none">none</option>
+                    <option value="subtle">subtle</option>
+                    <option value="friendly">friendly</option>
+                  </select>
+                </label>
+                <label class="field">Số dòng tối đa / đoạn <input id="apMaxParagraphLines" type="number" min="1" max="10" placeholder="4" /></label>
+                <label class="field">Kênh liên hệ ưu tiên
+                  <select id="apPrimaryContact">
+                    <option value="">Kế thừa toàn cục</option>
+                    <option value="zalo">Zalo</option>
+                    <option value="telegram">Telegram</option>
+                    <option value="email">Email</option>
+                  </select>
+                </label>
+              </div>
+              <div class="grid grid-4" style="margin-bottom:8px">
+                <label class="field">Zalo Phone <input id="apZaloPhone" maxlength="40" /></label>
+                <label class="field">Telegram Handle <input id="apTelegramHandle" maxlength="64" /></label>
+                <label class="field">Support Email <input id="apSupportEmail" maxlength="120" /></label>
+                <label class="field">Hotline <input id="apHotline" maxlength="40" /></label>
+              </div>
+              <label class="field" style="margin-bottom:8px">Cách chốt (Closing Style) <textarea id="apClosingStyle" rows="2" maxlength="600"></textarea></label>
+              <div class="grid grid-2" style="margin-bottom:8px">
+                <label class="field">Cụm từ cấm (mỗi dòng hoặc phân tách dấu phẩy) <textarea id="apBannedPhrases" rows="3"></textarea></label>
+                <label class="field">Strict Guardrails (mỗi dòng 1 quy tắc) <textarea id="apStrictGuardrails" rows="3"></textarea></label>
+              </div>
+              <label class="field">Ghi chú Persona <textarea id="apNotes" rows="2" maxlength="1000"></textarea></label>
+            </div>
+          </details>
+
           <div class="row between" style="margin-top:14px">
             <button class="btn primary" id="saveAgentBtn" data-perm="bots:write">Lưu bot</button>
             <button class="btn danger" id="deleteAgentBtn" data-perm="bots:write">Xóa bot</button>
           </div>
         </div>
+      </div>
+    </div>
+    </div>
+
+    <!-- SUB-TAB 2: CHAT ROLES & DATA AUTHORIZATION -->
+    <div id="botsSubRoles" style="display:none" data-perm="roles:read">
+      <div class="split" style="margin-bottom:14px">
+        <div class="card" style="padding:12px">
+          <div class="row between" style="margin-bottom:10px">
+            <strong>Chat Roles</strong>
+            <div class="row" style="gap:6px">
+              <button class="btn sm primary" id="newRoleBtn" data-perm="roles:write">+ Vai trò mới</button>
+              <button class="btn sm" id="reloadRolesBtn">Reload</button>
+            </div>
+          </div>
+          <div id="roleList"></div>
+        </div>
+        <div class="card">
+          <div id="roleEmpty" class="muted">Chọn một vai trò bên trái hoặc bấm "+ Vai trò mới" để cấu hình quyền đọc KB / Hot-Data, công cụ, model và rate limit.</div>
+          <div id="roleForm" style="display:none">
+            <div class="grid grid-2" style="margin-bottom:10px">
+              <label class="field">
+                Role ID (slug: a-z, 0-9, -)
+                <input id="roleId" maxlength="40" placeholder="VD: vip, partner, staff" autocomplete="off" />
+              </label>
+              <label class="field">
+                Tên hiển thị
+                <input id="roleName" maxlength="80" placeholder="VD: Khách VIP" autocomplete="off" />
+              </label>
+            </div>
+            <label class="field" style="margin-bottom:10px">
+              Mô tả
+              <input id="roleDescription" maxlength="500" placeholder="Mô tả ngắn gọn về phạm vi quyền của vai trò này..." />
+            </label>
+
+            <div class="grid grid-2" style="margin-bottom:8px">
+              <label class="field">
+                Quyền đọc dữ liệu (KB &amp; Hot-Data)
+                <select id="roleKbAccessMode">
+                  <option value="all_agent_kbs">all_agent_kbs — Tất cả kho của Bot</option>
+                  <option value="allowlist">allowlist — Chỉ các kho được tick (giao với Bot)</option>
+                </select>
+              </label>
+              <label class="field">
+                Quyền dùng công cụ (Tools)
+                <select id="roleToolsMode">
+                  <option value="inherit_agent">inherit_agent — Kế thừa công cụ của Bot</option>
+                  <option value="allowlist">allowlist — Chỉ các công cụ được tick</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="roleBasesWrap" class="inset" style="margin-bottom:10px">
+              <div class="group-title" style="margin-top:0">Kho tài liệu được phép đọc (áp dụng chung cho RAG &amp; Hot-Data)</div>
+              <div id="roleBases" class="check-list"></div>
+            </div>
+
+            <div id="roleToolsWrap" class="inset" style="margin-bottom:10px">
+              <div class="group-title" style="margin-top:0">Công cụ được phép gọi</div>
+              <div id="roleTools" class="check-list"></div>
+            </div>
+
+            <div class="grid grid-2" style="margin-bottom:10px">
+              <label class="field">
+                Handoff Rule
+                <select id="roleHandoffRule">
+                  <option value="inherit">inherit (theo Bot)</option>
+                  <option value="always">always (chuyển ngay khi cần)</option>
+                  <option value="after_attempts">after_attempts (sau 3 lượt)</option>
+                  <option value="disabled">disabled (tắt chuyển người)</option>
+                </select>
+              </label>
+              <label class="field">
+                Preferred Tier
+                <select id="rolePreferredTier">
+                  <option value="inherit">inherit (theo Bot / Router)</option>
+                  <option value="fast">fast</option>
+                  <option value="closer">closer</option>
+                </select>
+              </label>
+              <label class="field">
+                Rate Limit / 10 phút (trống = mặc định)
+                <input id="roleRate10m" type="number" min="1" max="10000" placeholder="VD: 30" />
+              </label>
+              <label class="field">
+                Rate Limit / ngày (trống = mặc định)
+                <input id="roleRateDay" type="number" min="1" max="100000" placeholder="VD: 500" />
+              </label>
+            </div>
+
+            <div class="inset" style="margin-bottom:10px">
+              <div class="group-title" style="margin-top:0">Route IDs được phép (để trống = kế thừa Bot/Global)</div>
+              <div id="roleRouteChecks" class="check-list" style="margin-bottom:8px"></div>
+              <label class="field">
+                Allowed Route IDs (phân tách dấu phẩy)
+                <input id="roleRouteIdsInput" placeholder="VD: gemini-flash, openai-4o-mini" autocomplete="off" />
+              </label>
+            </div>
+
+            <div style="margin-bottom:10px">
+              <label class="check"><input type="checkbox" id="roleCanUseCache" checked /> Cho phép dùng Cache câu trả lời (<code>canUseCache</code>)</label>
+            </div>
+
+            <label class="field" style="margin-bottom:12px">
+              Hướng dẫn hành vi bổ sung cho Role (additive, không vượt qua System Guardrails)
+              <textarea id="roleInstructions" rows="3" maxlength="4000" placeholder="VD: Ưu tiên trả lời chi tiết về gói Enterprise, xưng hô trang trọng..."></textarea>
+            </label>
+
+            <div class="row between">
+              <button class="btn primary" id="saveRoleBtn" data-perm="roles:write">Lưu vai trò</button>
+              <button class="btn danger" id="deleteRoleBtn" data-perm="roles:write">Xóa vai trò</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="userRolesCard">
+        <div class="row between" style="margin-bottom:10px">
+          <div>
+            <strong>Gán Role theo User ID trên từng kênh</strong>
+            <span id="userRoleDefaultBadge" class="badge muted" style="margin-left:6px"></span>
+            <div class="muted">User chưa có trong danh sách sẽ tự động dùng Role mặc định của kênh.</div>
+          </div>
+          <div class="row" style="gap:6px">
+            <select id="userRoleChannel" class="inline" aria-label="Chọn kênh"></select>
+            <input id="userRoleSearch" class="inline" type="search" placeholder="Tìm User ID / tên..." autocomplete="off" />
+            <select id="userRoleFilter" class="inline" aria-label="Lọc theo Role"></select>
+            <button class="btn sm" id="reloadUserRolesBtn">Reload</button>
+          </div>
+        </div>
+
+        <div class="inset" style="margin-bottom:12px" data-perm="roles:write">
+          <div class="grid grid-4" style="align-items:end">
+            <label class="field">
+              User ID trên kênh
+              <input id="urUserId" maxlength="200" placeholder="VD: 123456789" autocomplete="off" />
+            </label>
+            <label class="field">
+              Role
+              <select id="urRoleId"></select>
+            </label>
+            <label class="field">
+              Tên gợi nhớ (tuỳ chọn)
+              <input id="urDisplayName" maxlength="120" placeholder="VD: Anh Minh - VIP" autocomplete="off" />
+            </label>
+            <label class="field">
+              Ghi chú (tuỳ chọn)
+              <input id="urNote" maxlength="500" placeholder="VD: Khách doanh nghiệp" autocomplete="off" />
+            </label>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn sm primary" id="saveUserRoleBtn" type="button">Lưu phân quyền User</button>
+            <button class="btn sm" id="clearUserRoleFormBtn" type="button">Xóa trắng</button>
+          </div>
+        </div>
+
+        <div id="userRolesTableWrap" style="overflow:auto"><div class="muted">Chọn một kênh để xem danh sách phân quyền User.</div></div>
+      </div>
+
+      <div class="card" id="rolePreviewCard">
+        <div style="margin-bottom:10px">
+          <strong>Kiểm tra quyền thực tế (Access Preview Simulator)</strong>
+          <div class="muted">Mô phỏng chính xác KB, Hot-Data, Tools, Model Routes và Rate Limit mà hệ thống sẽ áp dụng cho một lượt chat.</div>
+        </div>
+        <div class="row" style="align-items:end;gap:10px">
+          <label class="field" style="min-width:220px">
+            Kênh
+            <select id="previewChannel"></select>
+          </label>
+          <label class="field" style="flex:1;min-width:220px">
+            User ID (để trống = khách ẩn danh / mặc định kênh)
+            <input id="previewUserId" maxlength="200" placeholder="VD: 123456789 hoặc để trống" autocomplete="off" />
+          </label>
+          <button class="btn primary" id="runRolePreviewBtn" type="button">Kiểm tra quyền</button>
+        </div>
+        <div id="rolePreviewOut" style="margin-top:10px"></div>
       </div>
     </div>
   </section>
@@ -1373,6 +1708,8 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     renderKeyEnvs();
     renderRoutes();
     renderCodexConnection(data.codexConnection);
+    renderAgentRouteChecks();
+    renderRoleRouteChecks();
   }
 
   // OpenAI / ChatGPT account for openai-codex routes
@@ -1582,8 +1919,10 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("kbBaseFilter").innerHTML = options(
       [["", "Tất cả"], ...kbBases.map((b) => [b.id, b.name + " (" + b.docCount + ")"])], filter);
     fillDocAccess($("docAccess").value || newDocBase());
+    fillHotPolicyOptions($("hotPolicyId").value || "public");
     updateBaseButtons();
     renderAgentBases();
+    renderRoleBases();
   }
 
   function updateBaseButtons() {
@@ -1591,6 +1930,15 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("renameBaseBtn").disabled = !base;
     $("deleteBaseBtn").disabled = !base || base.builtin;
     $("openCopyDocsBtn").disabled = !base;
+    const nsBadge = $("kbBaseNsBadge");
+    if (base) {
+      const ns = base.vectorNamespace || "kb";
+      nsBadge.textContent = "ns: " + ns + (base.embeddingModel ? " · " + base.embeddingModel : "");
+      nsBadge.className = "badge " + (ns !== "kb" ? "ok" : "muted");
+      nsBadge.style.display = "inline-flex";
+    } else {
+      nsBadge.style.display = "none";
+    }
     if (!base) $("copyDocsBox").style.display = "none";
   }
 
@@ -1727,15 +2075,34 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     renderKbList();
     if (!selectedDocId) fillDocAccess(newDocBase());
   });
-  $("newBaseBtn").addEventListener("click", async () => {
-    const name = (prompt("Tên kho tài liệu mới") || "").trim();
-    if (!name) return;
+  $("newBaseBtn").addEventListener("click", () => {
+    $("copyDocsBox").style.display = "none";
+    const box = $("newBaseBox");
+    const opening = box.style.display === "none";
+    box.style.display = opening ? "block" : "none";
+    if (opening) {
+      $("newBaseName").value = "";
+      $("newBaseEmbedding").value = "";
+      $("newBaseIsolated").checked = false;
+      $("newBaseName").focus();
+    }
+  });
+  $("closeNewBaseBtn").addEventListener("click", () => { $("newBaseBox").style.display = "none"; });
+  $("createBaseConfirmBtn").addEventListener("click", async () => {
+    const name = $("newBaseName").value.trim();
+    if (!name) return toast("Nhập tên kho tài liệu mới.", true);
+    const isolatedVector = $("newBaseIsolated").checked;
+    const embeddingModel = $("newBaseEmbedding").value.trim() || null;
     try {
-      const res = await api("/api/admin/kb/bases", { method: "POST", body: JSON.stringify({ name }) });
+      const res = await api("/api/admin/kb/bases", {
+        method: "POST",
+        body: JSON.stringify({ name, isolatedVector, embeddingModel }),
+      });
+      $("newBaseBox").style.display = "none";
       await loadKbBases();
       $("kbBaseFilter").value = res.id;
       $("kbBaseFilter").dispatchEvent(new Event("change"));
-      toast('Đã tạo kho "' + name + '".');
+      toast('Đã tạo kho "' + name + '"' + (isolatedVector ? " (vector namespace riêng: kb:" + res.id + ")" : "") + ".");
     } catch (err) { toast(err.message, true); }
   });
   $("renameBaseBtn").addEventListener("click", async () => {
@@ -1840,6 +2207,17 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     });
   }
 
+  function fillHotPolicyOptions(selected) {
+    const el = $("hotPolicyId");
+    if (!el) return;
+    const target = selected || "public";
+    const items = kbBases.length
+      ? kbBases.filter((b) => b.assignable).map((b) => [b.id, b.name])
+      : [["public", "Kho chung (public)"]];
+    if (!items.some(([id]) => id === target)) items.push([target, target]);
+    el.innerHTML = options(items, target);
+  }
+
   function renderHotList() {
     const box = $("hotList");
     const filtered = activeHotTagFilter
@@ -1850,14 +2228,16 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       return;
     }
     box.innerHTML = filtered.map((s) => {
-      const active = s.id === selectedHotId ? " active" : "";
+      const active = s.id === selectedHotId ? " selected" : "";
       const errBadge = s.lastError ? ' <span class="badge err">ERR</span>' : "";
       const modeBadge = '<span class="badge ' + (s.enabled ? "ok" : "muted") + '">' + esc(s.injectMode) + '</span>';
+      const policyId = s.policyId || "public";
+      const policyBadge = '<span class="badge ' + (policyId !== "public" ? "warn" : "muted") + '">KB: ' + esc(baseName(policyId)) + '</span>';
       const tagsHtml = (s.tags || []).map((t) => '<span class="badge muted">#' + esc(t) + '</span>').join(" ");
       return '<div class="list-item' + active + '" data-hot-id="' + esc(s.id) + '">' +
         '<div><strong>' + esc(s.name) + '</strong>' + errBadge + '</div>' +
         '<div class="muted" style="font-size:12px">' + esc(s.id) + ' · ' + esc(s.inputMode) + '/' + esc(s.detectedFormat) + ' · ' + s.cachedChars + ' chars</div>' +
-        '<div style="margin-top:4px">' + modeBadge + ' ' + tagsHtml + '</div>' +
+        '<div style="margin-top:4px">' + modeBadge + ' ' + policyBadge + ' ' + tagsHtml + '</div>' +
       '</div>';
     }).join("");
     box.querySelectorAll("[data-hot-id]").forEach((el) => {
@@ -1879,6 +2259,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       $("hotCachePolicy").value = s.cachePolicy;
       $("hotLang").value = s.lang;
       $("hotRefreshMin").value = s.refreshIntervalMinutes;
+      fillHotPolicyOptions(s.policyId || "public");
       $("hotKeywords").value = (s.triggerKeywords || []).join(", ");
       $("hotMaxChars").value = s.maxChars;
       $("hotEnabled").checked = Boolean(s.enabled);
@@ -1908,6 +2289,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("hotCachePolicy").value = "versioned";
     $("hotLang").value = "bilingual";
     $("hotRefreshMin").value = "15";
+    fillHotPolicyOptions("public");
     $("hotKeywords").value = "";
     $("hotMaxChars").value = "4000";
     $("hotEnabled").checked = true;
@@ -1996,6 +2378,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     try {
       const body = {
         name: $("hotName").value.trim(),
+        policyId: $("hotPolicyId").value || "public",
         inputMode: mode,
         tags,
         lang: $("hotLang").value,
@@ -2243,6 +2626,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           <strong>${esc(c.customerName || c.sessionId.slice(0, 10))}</strong>
           <div class="row" style="gap:4px">
             ${channelBadge(c)}
+            ${c.effectiveRoleId && c.effectiveRoleId !== "guest" ? '<span class="badge ok">' + esc(c.effectiveRoleId) + "</span>" : ""}
             ${isBotPaused(c.botPausedUntil) ? '<span class="badge warn">Tạm dừng AI</span>' : ""}
             ${c.salesStage ? '<span class="badge warn">' + esc(c.salesStage) + "</span>" : ""}
             <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? (c.lastRating === "down" ? "FLAGGED 👎" : "FLAGGED") : c.status)}</span>
@@ -2350,16 +2734,28 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           </div>
         </div>
       ` : "";
+      const canEditConvRole = Boolean(c.connectionId && c.connectionId !== "website" && c.externalUserId && can("roles:write"));
+      const convRoleInlineHtml = canEditConvRole
+        ? '<div class="row" style="gap:6px;margin-top:6px">' +
+            '<span class="muted">Đổi Role User:</span>' +
+            '<select class="inline" id="convRoleSelect" aria-label="Role của user">' + roleOptions(c.effectiveRoleId || "guest") + "</select>" +
+            '<button class="btn sm primary" id="convSaveRoleBtn" type="button">Lưu Role</button>' +
+            '<button class="btn sm" id="convResetRoleBtn" type="button">Về mặc định</button>' +
+          "</div>"
+        : "";
       pane.innerHTML = `
         <div class="row between" style="margin-bottom:10px">
           <div>
             ${c.customerName ? "<strong>" + esc(c.customerName) + "</strong>" : ""}
             ${channelBadge(c)}
             ${c.agentId ? '<span class="badge muted">Bot: ' + esc(c.agentName || c.agentId) + "</span>" : ""}
+            <span class="badge ${c.effectiveRoleId && c.effectiveRoleId !== "guest" ? "ok" : "muted"}">Role: ${esc(c.effectiveRoleId || "guest")}</span>
+            ${c.externalUserId ? '<span class="badge muted">User ID: <code>' + esc(c.externalUserId) + "</code></span>" : ""}
             <div class="muted">Session <code>${esc(c.sessionId)}</code></div>
             ${c.salesStage ? '<span class="badge warn">' + esc(c.salesStage) + "</span>" : ""}
             <span class="badge ${c.flagged ? "err" : c.status === "resolved" ? "ok" : "muted"}">${esc(c.flagged ? "FLAGGED" : c.status)}</span>
             ${c.flagReason ? '<div class="muted" style="color:#dc2626;margin-top:4px">Flag reason: ' + esc(c.flagReason) + "</div>" : ""}
+            ${convRoleInlineHtml}
           </div>
           <div class="row">
             <button class="btn sm primary" id="resolveConvBtn">Mark Resolved</button>
@@ -2440,6 +2836,44 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           toast("Notes saved.");
         } catch (err) { toast(err.message, true); }
       });
+
+      if (canEditConvRole) {
+        $("convSaveRoleBtn").addEventListener("click", async () => {
+          const roleId = $("convRoleSelect").value;
+          try {
+            await api(
+              "/api/admin/channels/" + encodeURIComponent(c.connectionId) + "/user-roles/" + encodeURIComponent(c.externalUserId),
+              {
+                method: "PUT",
+                body: JSON.stringify({
+                  roleId,
+                  displayName: c.customerName || undefined,
+                }),
+              }
+            );
+            toast('Đã gán role "' + roleId + '" cho user ' + c.externalUserId + ".");
+            await Promise.all([
+              loadConversationDetail(sessionId),
+              loadConversations(),
+              can("roles:read") ? loadRoles() : Promise.resolve(),
+            ]);
+          } catch (err) { toast(err.message, true); }
+        });
+        $("convResetRoleBtn").addEventListener("click", async () => {
+          try {
+            await api(
+              "/api/admin/channels/" + encodeURIComponent(c.connectionId) + "/user-roles/" + encodeURIComponent(c.externalUserId),
+              { method: "DELETE" }
+            );
+            toast("Đã gỡ role riêng — user quay về role mặc định của kênh.");
+            await Promise.all([
+              loadConversationDetail(sessionId),
+              loadConversations(),
+              can("roles:read") ? loadRoles() : Promise.resolve(),
+            ]);
+          } catch (err) { toast(err.message, true); }
+        });
+      }
 
       if (canReply) {
         const editor = $("channelRteEditor");
@@ -2630,9 +3064,10 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   $("reloadConvBtn").addEventListener("click", () => loadConversations().catch((e) => toast(e.message, true)));
 
   // ---------------------------------------------------------------------------
-  // Tab: Bots & Channels
+  // Tab: Bots & Channels (+ Chat Roles & Per-Channel User Roles)
   // ---------------------------------------------------------------------------
   const TOOL_LABELS = {
+    search_kb: "Tra cứu tài liệu nội bộ (search_kb)",
     build_handoff_card: "Chuyển khách cho người phụ trách (kèm thông tin liên hệ)",
     get_hot_data: "Đọc dữ liệu sống (Hot-Data)",
     get_latest_release: "Tra phiên bản Local MCP mới nhất",
@@ -2649,19 +3084,57 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   let editingAgentId = null;
   let agentBaseIds = new Set();
 
+  let chatRoles = [];
+  let roleToolNames = ["search_kb", "build_handoff_card", "get_hot_data", "get_latest_release", "diagnose_setup", "web_search"];
+  let editingRoleId = null;
+  let roleBaseIds = new Set();
+  let channelUserRoles = [];
+
   const checkedValues = (id) => [...$(id).querySelectorAll("input:checked")].map((el) => el.value);
   const agentOptions = (selected) => options([["", "Bot mặc định"], ...agents.map((a) => [a.id, a.name])], selected || "");
+  const roleOptions = (selected) => {
+    const target = selected || "guest";
+    const items = chatRoles.length
+      ? chatRoles.map((r) => [r.id, r.name + " (" + r.id + ")"])
+      : [["guest", "Khách (guest)"]];
+    if (!items.some(([id]) => id === target)) items.push([target, target]);
+    return options(items, target);
+  };
+  const roleName = (id) => (chatRoles.find((r) => r.id === id) || { name: id }).name;
   const adapterOf = (type) => channelAdapters.find((a) => a.type === type);
+  const parseCsvIds = (val) => Array.from(new Set(String(val || "").split(",").map((s) => s.trim()).filter(Boolean)));
+  const parseLines = (val) => String(val || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const parsePhrases = (val) => String(val || "").split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
+
+  function switchBotsSubTab(sub) {
+    $("botsSubChannels").style.display = sub === "channels" ? "block" : "none";
+    $("botsSubRoles").style.display = sub === "roles" ? "block" : "none";
+    $("subTabBotsBtn").classList.toggle("primary", sub === "channels");
+    $("subTabRolesBtn").classList.toggle("primary", sub === "roles");
+    if (sub === "roles" && can("roles:read")) {
+      loadRoles().catch((e) => toast(e.message, true));
+    }
+  }
+  $("subTabBotsBtn").addEventListener("click", () => switchBotsSubTab("channels"));
+  $("subTabRolesBtn").addEventListener("click", () => switchBotsSubTab("roles"));
 
   async function loadBots() {
-    const [botData, channelData] = await Promise.all([api("/api/admin/agents"), api("/api/admin/channels")]);
-    agents = botData.agents;
-    agentTemplates = botData.templates;
-    agentToolNames = botData.tools;
-    channels = channelData.connections;
-    channelAdapters = channelData.adapters;
+    const [botData, channelData] = await Promise.all([
+      can("bots:read") ? api("/api/admin/agents") : Promise.resolve(null),
+      can("channels:read") ? api("/api/admin/channels") : Promise.resolve(null),
+    ]);
+    if (botData) {
+      agents = botData.agents || [];
+      agentTemplates = botData.templates || [];
+      agentToolNames = botData.tools || [];
+    }
+    if (channelData) {
+      channels = channelData.connections || [];
+      channelAdapters = channelData.adapters || [];
+    }
     renderChannels();
     renderAgentList();
+    renderUserRoleSelectors();
   }
 
   function channelStatus(c) {
@@ -2671,20 +3144,25 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     if (!c.enabled) return '<span class="badge muted">Đang tắt</span>';
     const badges = [];
     if (c.pausedUntil && new Date(c.pausedUntil) > new Date()) badges.push('<span class="badge err">Hết hạn mức tin nhắn</span>');
-    if (adapter.canConnect && !c.webhookConnectedAt) badges.push('<span class="badge warn">Chưa kết nối webhook</span>');
+    if (adapter && adapter.canConnect && !c.webhookConnectedAt) badges.push('<span class="badge warn">Chưa kết nối webhook</span>');
     if (c.lastError) badges.push('<span class="badge err">Lỗi gửi tin</span><div class="muted">' + esc(c.lastError) + " · " + fmtTime(c.lastErrorAt) + "</div>");
     return badges.join(" ") || '<span class="badge ok">Hoạt động</span>';
   }
 
   function renderChannels() {
+    if (!channels.length && !can("channels:read")) return;
     const editable = can("channels:write");
-    $("channelsWrap").innerHTML = '<table class="gqa-table"><thead><tr><th>Kênh</th><th>Bot trả lời</th><th>Trạng thái</th><th>Tin gần nhất</th><th></th></tr></thead><tbody>' +
+    const canRoles = can("roles:read");
+    $("channelsWrap").innerHTML = '<table class="gqa-table"><thead><tr><th>Kênh</th><th>Bot trả lời</th><th>Role mặc định</th><th>Trạng thái</th><th>Tin gần nhất</th><th></th></tr></thead><tbody>' +
       channels.map((c) => {
         const adapter = adapterOf(c.adapter);
-        const own = c.personaOverrides.length;
+        const own = (c.personaOverrides || []).length;
+        const defRole = c.defaultRoleId || "guest";
         const voice = can("persona:read")
           ? '<button class="btn sm" data-voice="' + esc(c.id) + '">Giọng điệu riêng' + (own ? " (" + own + ")" : "") + "</button>" : "";
-        const actions = '<div class="row" style="gap:6px">' + voice + (!editable || c.id === "website" ? "" :
+        const userRolesBtn = canRoles && c.id !== "website"
+          ? '<button class="btn sm" data-user-roles="' + esc(c.id) + '">Phân quyền User</button>' : "";
+        const actions = '<div class="row" style="gap:6px">' + voice + userRolesBtn + (!editable || c.id === "website" ? "" :
           (adapter && adapter.canConnect ? '<button class="btn sm" data-connect="' + esc(c.id) + '">Kết nối webhook</button>' : "") +
           '<button class="btn sm" data-edit="' + esc(c.id) + '">Sửa</button>' +
           '<button class="btn sm danger" data-delete="' + esc(c.id) + '">Xóa</button>') + "</div>";
@@ -2693,6 +3171,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
             ? '<div class="muted">' + esc(adapter ? adapter.label : c.adapter) + " · Webhook: <code>" + esc(c.webhookPath) + "</code></div>"
             : '<div class="muted">Khung chat trên website</div>') + "</td>" +
           '<td><select class="inline" data-agent-for="' + esc(c.id) + '" aria-label="Bot trả lời ' + esc(c.name) + '"' + (editable ? "" : " disabled") + ">" + agentOptions(c.agentId) + "</select></td>" +
+          '<td><div class="row" style="gap:6px"><span class="badge ' + (defRole !== "guest" ? "ok" : "muted") + '">' + esc(defRole) + '</span><select class="inline" data-role-for="' + esc(c.id) + '" aria-label="Role mặc định ' + esc(c.name) + '"' + (editable ? "" : " disabled") + ">" + roleOptions(defRole) + "</select></div></td>" +
           "<td>" + channelStatus(c) + "</td>" +
           "<td>" + fmtTime(c.lastMessageAt) + "</td><td>" + actions + "</td></tr>";
       }).join("") + "</tbody></table>";
@@ -2705,11 +3184,44 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       try {
         await api("/api/admin/channels/" + encodeURIComponent(c.id), {
           method: "PUT",
-          body: JSON.stringify({ name: c.name, agentId: el.value || null, enabled: c.enabled, disclosure: c.disclosure }),
+          body: JSON.stringify({
+            name: c.name,
+            agentId: el.value || null,
+            defaultRoleId: c.defaultRoleId || "guest",
+            enabled: c.enabled,
+            disclosure: c.disclosure,
+          }),
         });
         toast("Đã đổi bot trả lời trên " + c.name + ".");
       } catch (err) { toast(err.message, true); }
       await loadBots().catch((e) => toast(e.message, true));
+    }));
+    wrap.querySelectorAll("[data-role-for]").forEach((el) => el.addEventListener("change", async () => {
+      const c = byId(el.dataset.roleFor);
+      try {
+        await api("/api/admin/channels/" + encodeURIComponent(c.id), {
+          method: "PUT",
+          body: JSON.stringify({
+            name: c.name,
+            agentId: c.agentId || null,
+            defaultRoleId: el.value || "guest",
+            enabled: c.enabled,
+            disclosure: c.disclosure,
+          }),
+        });
+        toast("Đã đổi Role mặc định trên " + c.name + " thành " + (el.value || "guest") + ".");
+      } catch (err) { toast(err.message, true); }
+      await Promise.all([
+        loadBots().catch((e) => toast(e.message, true)),
+        can("roles:read") ? loadRoles().catch(() => {}) : Promise.resolve(),
+      ]);
+    }));
+    wrap.querySelectorAll("[data-user-roles]").forEach((el) => el.addEventListener("click", () => {
+      const connId = el.dataset.userRoles;
+      switchBotsSubTab("roles");
+      $("userRoleChannel").value = connId;
+      loadChannelUserRoles().catch((e) => toast(e.message, true));
+      $("userRolesCard").scrollIntoView({ behavior: "smooth", block: "start" });
     }));
     wrap.querySelectorAll("[data-edit]").forEach((el) => el.addEventListener("click", () => openChannelForm(byId(el.dataset.edit))));
     wrap.querySelectorAll("[data-voice]").forEach((el) => el.addEventListener("click", () =>
@@ -2758,6 +3270,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     $("channelType").innerHTML = options(channelAdapters.map((a) => [a.type, a.label]), channel ? channel.adapter : "");
     $("channelName").value = channel ? channel.name : (channelAdapters[0] || { label: "" }).label;
     $("channelAgent").innerHTML = agentOptions(channel && channel.agentId);
+    $("channelDefaultRole").innerHTML = roleOptions(channel ? channel.defaultRoleId : "guest");
     $("channelDisclosure").value = channel ? channel.disclosure : "";
     $("channelEnabled").checked = channel ? channel.enabled : true;
     renderChannelAdapter(channel ? channel.adapter : $("channelType").value, channel && channel.credentials);
@@ -2784,6 +3297,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     const body = {
       name: $("channelName").value.trim(),
       agentId: $("channelAgent").value || null,
+      defaultRoleId: $("channelDefaultRole").value || "guest",
       enabled: $("channelEnabled").checked,
       disclosure: $("channelDisclosure").value.trim(),
       credentials,
@@ -2798,6 +3312,7 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       }
       closeChannelForm();
       await loadBots();
+      if (can("roles:read")) loadRoles().catch(() => {});
       toast(existing ? "Đã lưu kênh." : 'Đã thêm kênh. Bấm "Kết nối webhook" để nhận tin nhắn.');
     } catch (err) { toast(err.message, true); }
   });
@@ -2927,18 +3442,166 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
   }
   $("agentBases").addEventListener("change", () => { agentBaseIds = new Set(checkedValues("agentBases")); });
 
-  function fillAgent(a) {
-    $("agentName").value = a.name;
-    $("agentInstructions").value = a.instructions;
-    $("agentHandoff").value = a.handoffRule;
-    agentBaseIds = new Set(a.knowledgeBaseIds);
-    $("agentTools").innerHTML = agentToolNames.map((name) =>
-      '<label class="check"><input type="checkbox" value="' + esc(name) + '"' + (a.tools.includes(name) ? " checked" : "") + " /> " +
-      esc(TOOL_LABELS[name] || name) + "</label>").join("");
-    renderAgentBases();
+  function renderRouteCheckboxes(containerId, inputId) {
+    const box = $(containerId);
+    const inp = $(inputId);
+    if (!box || !inp) return;
+    const selected = parseCsvIds(inp.value);
+    const routes = modelsState.routes || [];
+    if (!routes.length) {
+      box.innerHTML = '<div class="muted">Chưa tải danh sách route toàn cục (hoặc nhập trực tiếp Route ID bên dưới).</div>';
+      return;
+    }
+    box.innerHTML = routes.map((r) =>
+      '<label class="check"><input type="checkbox" value="' + esc(r.id) + '"' + (selected.includes(r.id) ? " checked" : "") + " /> " +
+      "<code>" + esc(r.id) + "</code> " + esc(r.label || r.model || "") +
+      ' <span class="badge ' + (r.enabled ? "ok" : "muted") + '">' + esc(r.tier || "any") + "</span></label>"
+    ).join("");
+    box.querySelectorAll("input[type=checkbox]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const cur = parseCsvIds(inp.value);
+        const next = cb.checked
+          ? (cur.includes(cb.value) ? cur : [...cur, cb.value])
+          : cur.filter((id) => id !== cb.value);
+        inp.value = next.join(", ");
+      });
+    });
   }
 
-  const BLANK_AGENT = { name: "", instructions: "", handoffRule: "always", knowledgeBaseIds: [], tools: ["build_handoff_card"] };
+  function renderAgentRouteChecks() {
+    if (editingAgentId === null) return;
+    renderRouteCheckboxes("agentRouteChecks", "agentRouteIdsInput");
+  }
+
+  function renderRoleRouteChecks() {
+    if (editingRoleId === null) return;
+    renderRouteCheckboxes("roleRouteChecks", "roleRouteIdsInput");
+  }
+
+  $("agentRouteIdsInput").addEventListener("input", renderAgentRouteChecks);
+  $("roleRouteIdsInput").addEventListener("input", renderRoleRouteChecks);
+
+  function fillAgent(a) {
+    $("agentName").value = a.name || "";
+    $("agentInstructions").value = a.instructions || "";
+    $("agentHandoff").value = a.handoffRule || "always";
+    agentBaseIds = new Set(a.knowledgeBaseIds || []);
+    $("agentTools").innerHTML = agentToolNames.map((name) =>
+      '<label class="check"><input type="checkbox" value="' + esc(name) + '"' + ((a.tools || []).includes(name) ? " checked" : "") + " /> " +
+      esc(TOOL_LABELS[name] || name) + "</label>").join("");
+    renderAgentBases();
+
+    // Models & Routing
+    const mc = a.modelConfig || {};
+    $("agentRouteIdsInput").value = (mc.routeIds || []).join(", ");
+    $("agentPreferredTier").value = mc.preferredTier || "auto";
+    $("agentDecisionRouterMode").value = mc.decisionRouterMode || "inherit";
+    $("agentTemperature").value = mc.temperature != null ? String(mc.temperature) : "";
+    $("agentMaxTokens").value = mc.maxTokens != null ? String(mc.maxTokens) : "";
+    renderAgentRouteChecks();
+    const hasModelCustom = Boolean(
+      (mc.routeIds && mc.routeIds.length) ||
+      (mc.preferredTier && mc.preferredTier !== "auto") ||
+      (mc.decisionRouterMode && mc.decisionRouterMode !== "inherit") ||
+      mc.temperature != null ||
+      mc.maxTokens != null
+    );
+    $("agentModelBadge").textContent = hasModelCustom ? "Tùy chỉnh" : "Mặc định";
+    $("agentModelBadge").className = "badge " + (hasModelCustom ? "ok" : "muted");
+    $("agentModelDetails").open = hasModelCustom;
+
+    // Vector & Retrieval
+    const rc = a.retrievalConfig || {};
+    $("agentTopK").value = String(rc.topK ?? 4);
+    $("agentMaxContextTokens").value = String(rc.maxContextTokens ?? 1200);
+    $("agentSearchMode").value = rc.searchMode || "hybrid";
+    $("agentSemanticCache").checked = rc.semanticCacheEnabled !== false;
+    const hasRetrievalCustom = Boolean(
+      (rc.topK != null && rc.topK !== 4) ||
+      (rc.maxContextTokens != null && rc.maxContextTokens !== 1200) ||
+      (rc.searchMode && rc.searchMode !== "hybrid") ||
+      rc.semanticCacheEnabled === false
+    );
+    $("agentRetrievalBadge").textContent = hasRetrievalCustom ? "Tùy chỉnh" : "Mặc định";
+    $("agentRetrievalBadge").className = "badge " + (hasRetrievalCustom ? "ok" : "muted");
+    $("agentRetrievalDetails").open = hasRetrievalCustom;
+
+    // Agent Persona Override
+    const p = a.persona || {};
+    $("apBotPronoun").value = p.botPronoun || "";
+    $("apUserPronoun").value = p.userPronoun || "";
+    $("apWarmthLevel").value = p.warmthLevel != null ? String(p.warmthLevel) : "";
+    $("apUseEmoji").value = p.useEmoji || "";
+    $("apMaxParagraphLines").value = p.maxParagraphLines != null ? String(p.maxParagraphLines) : "";
+    $("apPrimaryContact").value = p.primaryContact || "";
+    $("apZaloPhone").value = p.zaloPhone || "";
+    $("apTelegramHandle").value = p.telegramHandle || "";
+    $("apSupportEmail").value = p.supportEmail || "";
+    $("apHotline").value = p.hotline || "";
+    $("apClosingStyle").value = p.closingStyle || "";
+    $("apBannedPhrases").value = (p.bannedPhrases || []).join("\n");
+    $("apStrictGuardrails").value = (p.strictGuardrails || []).join("\n");
+    $("apNotes").value = p.notes || "";
+    const hasPersonaCustom = Object.keys(p).length > 0;
+    $("agentPersonaBadge").textContent = hasPersonaCustom ? "Tùy chỉnh (" + Object.keys(p).length + ")" : "Kế thừa toàn cục";
+    $("agentPersonaBadge").className = "badge " + (hasPersonaCustom ? "ok" : "muted");
+    $("agentPersonaDetails").open = hasPersonaCustom;
+  }
+
+  function collectAgentModelConfig() {
+    const tempRaw = $("agentTemperature").value.trim();
+    const maxTokRaw = $("agentMaxTokens").value.trim();
+    return {
+      routeIds: parseCsvIds($("agentRouteIdsInput").value),
+      preferredTier: $("agentPreferredTier").value || "auto",
+      decisionRouterMode: $("agentDecisionRouterMode").value || "inherit",
+      temperature: tempRaw === "" ? null : Number(tempRaw),
+      maxTokens: maxTokRaw === "" ? null : Number(maxTokRaw),
+    };
+  }
+
+  function collectAgentRetrievalConfig() {
+    return {
+      topK: Number($("agentTopK").value) || 4,
+      maxContextTokens: Number($("agentMaxContextTokens").value) || 1200,
+      searchMode: $("agentSearchMode").value || "hybrid",
+      semanticCacheEnabled: $("agentSemanticCache").checked,
+    };
+  }
+
+  function collectAgentPersona() {
+    const out = {};
+    const strFields = [
+      ["botPronoun", "apBotPronoun"],
+      ["userPronoun", "apUserPronoun"],
+      ["useEmoji", "apUseEmoji"],
+      ["primaryContact", "apPrimaryContact"],
+      ["zaloPhone", "apZaloPhone"],
+      ["telegramHandle", "apTelegramHandle"],
+      ["supportEmail", "apSupportEmail"],
+      ["hotline", "apHotline"],
+      ["closingStyle", "apClosingStyle"],
+      ["notes", "apNotes"],
+    ];
+    for (const [key, id] of strFields) {
+      const v = $(id).value.trim();
+      if (v) out[key] = v;
+    }
+    const warmth = $("apWarmthLevel").value.trim();
+    if (warmth) out.warmthLevel = Number(warmth);
+    const maxLines = $("apMaxParagraphLines").value.trim();
+    if (maxLines) out.maxParagraphLines = Number(maxLines);
+    const banned = parsePhrases($("apBannedPhrases").value);
+    if (banned.length) out.bannedPhrases = banned;
+    const guardrails = parseLines($("apStrictGuardrails").value);
+    if (guardrails.length) out.strictGuardrails = guardrails;
+    return out;
+  }
+
+  const BLANK_AGENT = {
+    name: "", instructions: "", handoffRule: "always", knowledgeBaseIds: [], tools: ["build_handoff_card"],
+    modelConfig: {}, retrievalConfig: {}, persona: {},
+  };
   function openAgentForm(agent) {
     editingAgentId = agent ? agent.id : "";
     $("agentTemplateField").style.display = agent ? "none" : "";
@@ -2981,6 +3644,9 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
           handoffRule: $("agentHandoff").value,
           // A template may name a base that was never loaded here.
           knowledgeBaseIds: [...agentBaseIds].filter((id) => existing.has(id)),
+          modelConfig: collectAgentModelConfig(),
+          retrievalConfig: collectAgentRetrievalConfig(),
+          persona: collectAgentPersona(),
         }),
       });
       await loadBots();
@@ -2997,6 +3663,339 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
       await loadBots();
       toast("Đã xóa bot.");
     } catch (err) { toast(err.message, true); }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Tab: Bots & Channels — Sub-tab 2: Chat Roles, User Overrides & Simulator
+  // ---------------------------------------------------------------------------
+  async function loadRoles() {
+    const data = await api("/api/admin/roles");
+    chatRoles = data.roles || [];
+    if (Array.isArray(data.tools) && data.tools.length) roleToolNames = data.tools;
+    renderRoleList();
+    renderChannels();
+    renderUserRoleSelectors();
+    if ($("channelForm").style.display !== "none") {
+      $("channelDefaultRole").innerHTML = roleOptions($("channelDefaultRole").value || "guest");
+    }
+  }
+
+  function renderRoleList() {
+    const wrap = $("roleList");
+    if (!wrap) return;
+    wrap.innerHTML = chatRoles.map((r) => {
+      const usage = r.usage || { channels: 0, users: 0 };
+      const sysBadge = r.isSystem ? ' <span class="badge warn">Hệ thống</span>' : "";
+      const modeBadge = r.kbAccessMode === "allowlist"
+        ? '<span class="badge ok">allowlist (' + (r.knowledgeBaseIds || []).length + " KB)</span>"
+        : '<span class="badge muted">all_agent_kbs</span>';
+      return '<div class="list-item ' + (r.id === editingRoleId ? "selected" : "") + '" data-role-id="' + esc(r.id) + '">' +
+        '<div class="row between"><strong>' + esc(r.name) + sysBadge + "</strong>" + modeBadge + "</div>" +
+        '<div class="muted"><code>' + esc(r.id) + "</code> · " + usage.channels + " kênh · " + usage.users + " user</div>" +
+      "</div>";
+    }).join("") || '<div class="muted">Chưa có vai trò nào.</div>';
+    wrap.querySelectorAll("[data-role-id]").forEach((el) =>
+      el.addEventListener("click", () => openRoleForm(chatRoles.find((r) => r.id === el.dataset.roleId))));
+  }
+
+  function renderRoleBases() {
+    if (editingRoleId === null) return;
+    const bases = kbBases.filter((b) => b.assignable);
+    $("roleBases").innerHTML = bases.map((b) =>
+      '<label class="check"><input type="checkbox" value="' + esc(b.id) + '"' + (roleBaseIds.has(b.id) ? " checked" : "") + " /> " +
+      esc(b.name) + ' <span class="muted">(' + esc(b.id) + " · " + b.docCount + " tài liệu)</span></label>"
+    ).join("") || '<div class="muted">Chưa có kho tài liệu nào.</div>';
+    syncRoleModeVisibility();
+  }
+  $("roleBases").addEventListener("change", () => { roleBaseIds = new Set(checkedValues("roleBases")); });
+
+  function syncRoleModeVisibility() {
+    const kbAllow = $("roleKbAccessMode").value === "allowlist";
+    $("roleBasesWrap").style.opacity = kbAllow ? "1" : "0.55";
+    $("roleBases").querySelectorAll("input").forEach((el) => { el.disabled = !kbAllow || !can("roles:write"); });
+    const toolsAllow = $("roleToolsMode").value === "allowlist";
+    $("roleToolsWrap").style.opacity = toolsAllow ? "1" : "0.55";
+    $("roleTools").querySelectorAll("input").forEach((el) => { el.disabled = !toolsAllow || !can("roles:write"); });
+  }
+  $("roleKbAccessMode").addEventListener("change", syncRoleModeVisibility);
+  $("roleToolsMode").addEventListener("change", syncRoleModeVisibility);
+
+  const BLANK_ROLE = {
+    id: "", name: "", description: "", isSystem: false,
+    kbAccessMode: "allowlist", knowledgeBaseIds: ["public"],
+    toolsMode: "inherit_agent", allowedTools: [],
+    handoffRule: "inherit", preferredTier: "inherit", allowedRouteIds: [],
+    rateLimitPer10Min: null, rateLimitPerDay: null, canUseCache: true, instructions: "",
+  };
+
+  function openRoleForm(role) {
+    const r = role || BLANK_ROLE;
+    editingRoleId = role ? role.id : "";
+    $("roleId").value = r.id || "";
+    $("roleId").readOnly = Boolean(role);
+    $("roleName").value = r.name || "";
+    $("roleDescription").value = r.description || "";
+    $("roleKbAccessMode").value = r.kbAccessMode || "allowlist";
+    roleBaseIds = new Set(r.knowledgeBaseIds || []);
+    $("roleToolsMode").value = r.toolsMode || "inherit_agent";
+    $("roleTools").innerHTML = roleToolNames.map((name) =>
+      '<label class="check"><input type="checkbox" value="' + esc(name) + '"' + ((r.allowedTools || []).includes(name) ? " checked" : "") + " /> " +
+      esc(TOOL_LABELS[name] || name) + "</label>"
+    ).join("");
+    $("roleHandoffRule").value = r.handoffRule || "inherit";
+    $("rolePreferredTier").value = r.preferredTier || "inherit";
+    $("roleRouteIdsInput").value = (r.allowedRouteIds || []).join(", ");
+    $("roleRate10m").value = r.rateLimitPer10Min != null ? String(r.rateLimitPer10Min) : "";
+    $("roleRateDay").value = r.rateLimitPerDay != null ? String(r.rateLimitPerDay) : "";
+    $("roleCanUseCache").checked = r.canUseCache !== false;
+    $("roleInstructions").value = r.instructions || "";
+
+    $("deleteRoleBtn").style.display = role ? "" : "none";
+    $("deleteRoleBtn").disabled = Boolean(r.isSystem);
+    $("deleteRoleBtn").title = r.isSystem ? "Không thể xóa role hệ thống (guest)" : "";
+
+    renderRoleBases();
+    renderRoleRouteChecks();
+    syncRoleModeVisibility();
+    $("roleEmpty").style.display = "none";
+    $("roleForm").style.display = "block";
+    renderRoleList();
+  }
+
+  function closeRoleForm() {
+    editingRoleId = null;
+    $("roleForm").style.display = "none";
+    $("roleEmpty").style.display = "block";
+  }
+
+  $("newRoleBtn").addEventListener("click", () => openRoleForm(null));
+  $("reloadRolesBtn").addEventListener("click", () => loadRoles().catch((e) => toast(e.message, true)));
+
+  $("saveRoleBtn").addEventListener("click", async () => {
+    const rate10Raw = $("roleRate10m").value.trim();
+    const rateDayRaw = $("roleRateDay").value.trim();
+    const payload = {
+      name: $("roleName").value.trim(),
+      description: $("roleDescription").value.trim(),
+      kbAccessMode: $("roleKbAccessMode").value,
+      knowledgeBaseIds: $("roleKbAccessMode").value === "allowlist" ? [...roleBaseIds] : [],
+      toolsMode: $("roleToolsMode").value,
+      allowedTools: $("roleToolsMode").value === "allowlist" ? checkedValues("roleTools") : [],
+      handoffRule: $("roleHandoffRule").value,
+      preferredTier: $("rolePreferredTier").value,
+      allowedRouteIds: parseCsvIds($("roleRouteIdsInput").value),
+      rateLimitPer10Min: rate10Raw === "" ? null : Number(rate10Raw),
+      rateLimitPerDay: rateDayRaw === "" ? null : Number(rateDayRaw),
+      canUseCache: $("roleCanUseCache").checked,
+      instructions: $("roleInstructions").value.trim(),
+    };
+    if (!editingRoleId) {
+      const rawId = $("roleId").value.trim();
+      if (rawId) payload.id = rawId;
+    }
+    try {
+      const res = await api("/api/admin/roles" + (editingRoleId ? "/" + encodeURIComponent(editingRoleId) : ""), {
+        method: editingRoleId ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      });
+      await loadRoles();
+      openRoleForm(chatRoles.find((r) => r.id === res.role.id));
+      toast('Đã lưu vai trò "' + res.role.name + '".');
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("deleteRoleBtn").addEventListener("click", async () => {
+    const role = chatRoles.find((r) => r.id === editingRoleId);
+    if (!role || role.isSystem) return;
+    if (!confirm('Xóa vai trò "' + role.name + '" (' + role.id + ")?")) return;
+    try {
+      await api("/api/admin/roles/" + encodeURIComponent(role.id), { method: "DELETE" });
+      closeRoleForm();
+      await loadRoles();
+      toast("Đã xóa vai trò.");
+    } catch (err) { toast(err.message, true); }
+  });
+
+  function renderUserRoleSelectors() {
+    const chSel = $("userRoleChannel");
+    const pvSel = $("previewChannel");
+    const urRoleSel = $("urRoleId");
+    const urFilterSel = $("userRoleFilter");
+    if (!chSel || !pvSel) return;
+
+    const nonWeb = channels.filter((c) => c.id !== "website");
+    const chItems = nonWeb.length
+      ? nonWeb.map((c) => [c.id, c.name + " (" + c.adapter + ")"])
+      : channels.map((c) => [c.id, c.name]);
+    const prevCh = chSel.value;
+    chSel.innerHTML = options(chItems, chItems.some(([id]) => id === prevCh) ? prevCh : (chItems[0] ? chItems[0][0] : ""));
+
+    const allChItems = channels.map((c) => [c.id, c.name + " (" + c.id + ")"]);
+    const prevPv = pvSel.value;
+    pvSel.innerHTML = options(allChItems, allChItems.some(([id]) => id === prevPv) ? prevPv : (allChItems[0] ? allChItems[0][0] : ""));
+
+    if (urRoleSel) urRoleSel.innerHTML = roleOptions(urRoleSel.value || (chatRoles[0] ? chatRoles[0].id : "guest"));
+    if (urFilterSel) {
+      urFilterSel.innerHTML = options(
+        [["", "Tất cả Role"], ...chatRoles.map((r) => [r.id, r.name + " (" + r.id + ")"])],
+        urFilterSel.value
+      );
+    }
+
+    if (chSel.value && $("botsSubRoles").style.display !== "none" && can("roles:read")) {
+      loadChannelUserRoles().catch(() => {});
+    }
+  }
+
+  async function loadChannelUserRoles() {
+    const connId = $("userRoleChannel").value;
+    const wrap = $("userRolesTableWrap");
+    if (!connId) {
+      $("userRoleDefaultBadge").textContent = "";
+      wrap.innerHTML = '<div class="muted">Chưa có kênh nào được chọn.</div>';
+      return;
+    }
+    const params = new URLSearchParams();
+    const q = $("userRoleSearch").value.trim();
+    const rf = $("userRoleFilter").value;
+    if (q) params.set("q", q);
+    if (rf) params.set("roleId", rf);
+    const qs = params.toString();
+    const data = await api("/api/admin/channels/" + encodeURIComponent(connId) + "/user-roles" + (qs ? "?" + qs : ""));
+    channelUserRoles = data.assignments || [];
+    $("userRoleDefaultBadge").textContent = "Mặc định kênh: " + (data.defaultRoleId || "guest");
+    renderUserRolesTable(connId);
+  }
+
+  function renderUserRolesTable(connId) {
+    const wrap = $("userRolesTableWrap");
+    const editable = can("roles:write");
+    if (!channelUserRoles.length) {
+      wrap.innerHTML = '<div class="muted">Chưa có user nào được gán role riêng trên kênh này.</div>';
+      return;
+    }
+    wrap.innerHTML = '<table class="gqa-table"><thead><tr><th>User ID</th><th>Tên gợi nhớ</th><th>Role</th><th>Ghi chú</th><th>Cập nhật</th>' +
+      (editable ? "<th></th>" : "") + "</tr></thead><tbody>" +
+      channelUserRoles.map((a) =>
+        "<tr><td><code>" + esc(a.userId) + "</code></td>" +
+        "<td>" + esc(a.displayName || "-") + "</td>" +
+        '<td><span class="badge ok">' + esc(roleName(a.roleId)) + " (" + esc(a.roleId) + ")</span></td>" +
+        "<td>" + esc(a.note || "") + "</td>" +
+        "<td>" + fmtTime(a.updatedAt) + (a.updatedBy ? '<div class="muted">' + esc(a.updatedBy) + "</div>" : "") + "</td>" +
+        (editable ? '<td><div class="row" style="gap:6px">' +
+          '<button type="button" class="btn sm" data-ur-edit="' + esc(a.userId) + '">Sửa</button>' +
+          '<button type="button" class="btn sm danger" data-ur-del="' + esc(a.userId) + '">Gỡ về mặc định</button>' +
+        "</div></td>" : "") + "</tr>"
+      ).join("") + "</tbody></table>";
+
+    wrap.querySelectorAll("[data-ur-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = channelUserRoles.find((x) => x.userId === btn.dataset.urEdit);
+        if (!item) return;
+        $("urUserId").value = item.userId;
+        $("urRoleId").value = item.roleId;
+        $("urDisplayName").value = item.displayName || "";
+        $("urNote").value = item.note || "";
+        $("urUserId").focus();
+      });
+    });
+    wrap.querySelectorAll("[data-ur-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const uid = btn.dataset.urDel;
+        if (!confirm('Gỡ role riêng của user "' + uid + '" để quay về role mặc định của kênh?')) return;
+        try {
+          await api("/api/admin/channels/" + encodeURIComponent(connId) + "/user-roles/" + encodeURIComponent(uid), { method: "DELETE" });
+          toast("Đã gỡ role riêng của user " + uid + ".");
+          await Promise.all([loadChannelUserRoles(), loadRoles()]);
+        } catch (err) { toast(err.message, true); }
+      });
+    });
+  }
+
+  $("userRoleChannel").addEventListener("change", () => loadChannelUserRoles().catch((e) => toast(e.message, true)));
+  $("userRoleFilter").addEventListener("change", () => loadChannelUserRoles().catch((e) => toast(e.message, true)));
+  $("userRoleSearch").addEventListener("input", (e) => {
+    clearTimeout(e.target._t);
+    e.target._t = setTimeout(() => loadChannelUserRoles().catch((err) => toast(err.message, true)), 300);
+  });
+  $("reloadUserRolesBtn").addEventListener("click", () => loadChannelUserRoles().catch((e) => toast(e.message, true)));
+  $("clearUserRoleFormBtn").addEventListener("click", () => {
+    $("urUserId").value = "";
+    $("urDisplayName").value = "";
+    $("urNote").value = "";
+  });
+  $("saveUserRoleBtn").addEventListener("click", async () => {
+    const connId = $("userRoleChannel").value;
+    const userId = $("urUserId").value.trim();
+    const roleId = $("urRoleId").value;
+    if (!connId) return toast("Chọn kênh trước.", true);
+    if (!userId) return toast("Nhập User ID trên kênh.", true);
+    try {
+      await api("/api/admin/channels/" + encodeURIComponent(connId) + "/user-roles/" + encodeURIComponent(userId), {
+        method: "PUT",
+        body: JSON.stringify({
+          roleId,
+          displayName: $("urDisplayName").value.trim() || null,
+          note: $("urNote").value.trim(),
+        }),
+      });
+      $("urUserId").value = "";
+      $("urDisplayName").value = "";
+      $("urNote").value = "";
+      toast('Đã gán role "' + roleId + '" cho user ' + userId + ".");
+      await Promise.all([loadChannelUserRoles(), loadRoles()]);
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $("runRolePreviewBtn").addEventListener("click", async () => {
+    const connectionId = $("previewChannel").value;
+    const userId = $("previewUserId").value.trim() || null;
+    if (!connectionId) return toast("Chọn một kênh để kiểm tra.", true);
+    const out = $("rolePreviewOut");
+    out.innerHTML = '<div class="muted">Đang mô phỏng quyền thực tế...</div>';
+    try {
+      const res = await api("/api/admin/roles/preview", {
+        method: "POST",
+        body: JSON.stringify({ connectionId, userId }),
+      });
+      const ep = res.executionPolicy || {};
+      const pr = res.principal || {};
+      const agentObj = agents.find((a) => a.id === res.agentId);
+      const agentLabel = res.agentId ? (agentObj ? agentObj.name + " (" + res.agentId + ")" : res.agentId) : "Bot mặc định";
+      const kbs = (ep.effectivePolicyIds || []).map((id) => '<span class="badge ok">' + esc(baseName(id)) + " (" + esc(id) + ")</span>").join(" ") || '<span class="badge err">Không được đọc kho nào</span>';
+      const hots = (res.effectiveHotDataIds || []).map((id) => '<span class="badge warn">' + esc(id) + "</span>").join(" ") || '<span class="muted">Không có Hot-Data nào khớp</span>';
+      const tools = ep.effectiveTools == null
+        ? '<span class="badge muted">Kế thừa toàn bộ tools của Bot mặc định</span>'
+        : (ep.effectiveTools.length
+            ? ep.effectiveTools.map((t) => '<span class="badge muted">' + esc(t) + "</span>").join(" ")
+            : '<span class="badge err">Không có tool nào</span>');
+      const routes = (ep.effectiveRouteIds && ep.effectiveRouteIds.length)
+        ? ep.effectiveRouteIds.map((r) => '<span class="badge muted">' + esc(r) + "</span>").join(" ")
+        : '<span class="muted">Chuỗi fallback toàn cục</span>';
+      const srcBadge = res.roleSource === "override"
+        ? '<span class="badge ok">override (gán riêng)</span>'
+        : '<span class="badge muted">channel_default</span>';
+      out.innerHTML = '<div class="preview-grid">' +
+        '<div class="preview-box"><div class="muted">Agent &amp; Vai trò</div>' +
+          "<div><strong>Bot:</strong> " + esc(agentLabel) + "</div>" +
+          "<div><strong>Role:</strong> " + esc((res.role && res.role.name) || pr.roleId) + " (<code>" + esc(pr.roleId) + "</code>) " + srcBadge + "</div>" +
+          '<div class="muted">Subject: <code>' + esc(pr.subject) + "</code> · assurance: <code>" + esc(pr.assurance) + "</code></div>" +
+        "</div>" +
+        '<div class="preview-box"><div class="muted">Kho dữ liệu hiệu lực (KB)</div><div class="row" style="gap:4px">' + kbs + "</div></div>" +
+        '<div class="preview-box"><div class="muted">Hot-Data hiệu lực</div><div class="row" style="gap:4px">' + hots + "</div></div>" +
+        '<div class="preview-box"><div class="muted">Tools hiệu lực</div><div class="row" style="gap:4px">' + tools + "</div></div>" +
+        '<div class="preview-box"><div class="muted">Models &amp; Handoff</div>' +
+          "<div><strong>Routes:</strong> " + routes + "</div>" +
+          "<div><strong>Tier:</strong> <code>" + esc(ep.preferredTier || "auto") + "</code> · <strong>Handoff:</strong> <code>" + esc(ep.effectiveHandoffRule || "default") + "</code></div>" +
+        "</div>" +
+        '<div class="preview-box"><div class="muted">Rate Limits &amp; Cache</div>' +
+          "<div><strong>10 phút:</strong> " + esc(ep.rateLimitPer10Min ?? "mặc định") + " · <strong>Ngày:</strong> " + esc(ep.rateLimitPerDay ?? "mặc định") + "</div>" +
+          "<div><strong>Cache:</strong> " + (ep.canUseCache ? '<span class="badge ok">Bật</span>' : '<span class="badge warn">Tắt</span>') + ' · scope: <code>' + esc(pr.cacheScope || "-") + "</code></div>" +
+        "</div>" +
+      "</div>";
+    } catch (err) {
+      out.innerHTML = '<div class="badge err">' + esc(err.message) + "</div>";
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -3389,11 +4388,14 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
     hideNewToken();
     stopCodexLogin();
     renderCodexConnection(null);
-    ["accessKeysWrap", "auditWrap", "convList", "vaultKeysWrap", "kbList", "gqaTableWrap", "channelsWrap", "agentList", "convChannel"].forEach((id) => { $(id).innerHTML = ""; });
+    ["accessKeysWrap", "auditWrap", "convList", "vaultKeysWrap", "kbList", "gqaTableWrap", "channelsWrap", "agentList", "convChannel", "roleList", "userRolesTableWrap", "rolePreviewOut"].forEach((id) => { $(id).innerHTML = ""; });
     $("convDetailPane").innerHTML = '<div class="muted">Select a conversation on the left to inspect transcript and resolve flagged issues.</div>';
     $("flaggedBadge").style.display = "none";
     closeChannelForm();
     closeAgentForm();
+    closeRoleForm();
+    chatRoles = [];
+    channelUserRoles = [];
     $("agentInstructions").value = "";
     $("docContent").value = "";
     selectedDocId = null;
@@ -3418,12 +4420,16 @@ _ADMIN_PAGE_HTML = r"""<!doctype html>
         ["kb:read", loadKbDocs],
         ["conversations:read", loadConversations],
         ["bots:read", loadBots],
+        ["roles:read", loadRoles],
         ["persona:read", loadPersona],
         ["golden:read", loadGoldenQa],
         ["access:manage", loadAccessKeys],
         ["audit:read", () => loadAudit()],
       ];
-      await Promise.all(loaders.filter(([perm]) => can(perm)).map(([, load]) => load()));
+      const ranBots = can("bots:read");
+      const toRun = loaders.filter(([perm]) => can(perm)).map(([, load]) => load());
+      if (!ranBots && can("channels:read")) toRun.push(loadBots());
+      await Promise.all(toRun);
       authStatus.textContent = "Connected";
       authStatus.className = "badge ok";
       toast("Connected to Admin API.");

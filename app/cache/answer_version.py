@@ -30,12 +30,16 @@ async def resolve_answer_cache_version(
     web_search: bool = False,
     persona: AgentPersonaConfig | None = None,
     channel_notes: str = "",
+    role_version: str | None = None,
+    agent_config_version: str | None = None,
 ) -> str:
     """Combine everything that shapes an answer into one KV-key-safe version.
 
     `web_search`: whether that tool is offered, which changes the prompt.
     `persona`, `channel_notes`: as used where the customer writes. Channels with other pronouns
     or contacts must not share answers. Without a persona it is the saved one.
+    `role_version`, `agent_config_version`: hashed into the version when non-empty so answers are
+    never shared across different chat role policies or custom agent configurations.
     """
     scope = (principal or public_visitor()).cache_scope
     data_version = compose_cache_version(
@@ -47,13 +51,21 @@ async def resolve_answer_cache_version(
     except Exception as exc:  # noqa: BLE001
         logger.warning("answer-version: persona lookup failed: %s", exc)
         persona_version = "unknown"
+    clean_role_version = role_version.strip() if role_version else ""
+    clean_agent_version = agent_config_version.strip() if agent_config_version else ""
     return _UNSAFE_KEY_CHARS_RE.sub(
         "_",
         f"{data_version}:p{persona_version}:r{ANSWER_REVISION}:a{scope}"
         + (":web" if web_search else "")
-        + (f":c{channel_notes_version(channel_notes)}" if channel_notes else ""),
+        + (f":c{channel_notes_version(channel_notes)}" if channel_notes else "")
+        + (f":rv{_short_hash(clean_role_version)}" if clean_role_version else "")
+        + (f":ag{_short_hash(clean_agent_version)}" if clean_agent_version else ""),
     )
 
 
+def _short_hash(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()[:8]
+
+
 def channel_notes_version(channel_notes: str) -> str:
-    return hashlib.sha256(channel_notes.encode()).hexdigest()[:8]
+    return _short_hash(channel_notes)

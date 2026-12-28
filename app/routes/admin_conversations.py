@@ -30,8 +30,10 @@ from app.conversations.store import (
     record_admin_reply,
 )
 from app.notify.email import get_email_notification_status
+from app.roles.types import DEFAULT_GUEST_ROLE_ID
 from app.routes import authorize_admin, get_runtime
 from app.routes.channels import get_worker
+from app.storage.db import Database
 
 router = APIRouter()
 
@@ -61,6 +63,71 @@ def _enrich_conversation_capabilities(registry: Any, conv: dict[str, Any]) -> No
     conv["richFormat"] = adapter.rich_format if adapter is not None else "plain"
 
 
+async def _attach_effective_roles(db: Database, conversations: list[dict[str, Any]]) -> None:
+    """Resolve current effectiveRoleId in bulk without N+1 queries."""
+    if not conversations:
+        return
+
+    conn_ids = sorted(
+        {
+            str(conv["connectionId"]).strip()
+            for conv in conversations
+            if conv.get("connectionId") and str(conv["connectionId"]).strip()
+        }
+    )
+    conn_defaults: dict[str, str] = {}
+    if conn_ids:
+        placeholders = ",".join("?" for _ in conn_ids)
+        rows = await db.fetchall(
+            f"SELECT id, default_role_id FROM channel_connections WHERE id IN ({placeholders})",
+            conn_ids,
+        )
+        conn_defaults = {
+            str(row["id"]): str(row.get("default_role_id") or DEFAULT_GUEST_ROLE_ID) for row in rows
+        }
+
+    override_conn_ids: set[str] = set()
+    override_user_ids: set[str] = set()
+    for conv in conversations:
+        conn_id = str(conv.get("connectionId") or "").strip()
+        raw_user_id = conv.get("externalUserId")
+        user_id = raw_user_id.strip() if isinstance(raw_user_id, str) else ""
+        if conn_id and user_id:
+            override_conn_ids.add(conn_id)
+            override_user_ids.add(user_id)
+
+    overrides: dict[tuple[str, str], str] = {}
+    if override_conn_ids and override_user_ids:
+        c_list = sorted(override_conn_ids)
+        u_list = sorted(override_user_ids)
+        c_ph = ",".join("?" for _ in c_list)
+        u_ph = ",".join("?" for _ in u_list)
+        override_rows = await db.fetchall(
+            f"""SELECT connection_id, user_id, role_id
+                FROM channel_user_roles
+                WHERE connection_id IN ({c_ph}) AND user_id IN ({u_ph})""",
+            (*c_list, *u_list),
+        )
+        overrides = {
+            (str(row["connection_id"]), str(row["user_id"])): str(row["role_id"])
+            for row in override_rows
+        }
+
+    for conv in conversations:
+        conv.setdefault("externalUserId", None)
+        conv.setdefault("lastRoleId", None)
+        conn_id = str(conv.get("connectionId") or "").strip()
+        raw_user_id = conv.get("externalUserId")
+        user_id = raw_user_id.strip() if isinstance(raw_user_id, str) else ""
+        if conn_id and user_id and (conn_id, user_id) in overrides:
+            effective = overrides[(conn_id, user_id)]
+        elif conn_id in conn_defaults:
+            effective = conn_defaults[conn_id]
+        else:
+            effective = str(conv.get("lastRoleId") or DEFAULT_GUEST_ROLE_ID)
+        conv["effectiveRoleId"] = effective
+
+
 @router.get("/api/admin/conversations")
 async def api_admin_list_conversations(
     request: Request,
@@ -85,6 +152,7 @@ async def api_admin_list_conversations(
         offset=offset,
     )
     registry = get_worker(request).registry
+    await _attach_effective_roles(rt.db, listing["conversations"])
     for conv in listing["conversations"]:
         _enrich_conversation_capabilities(registry, conv)
     return JSONResponse(
@@ -110,6 +178,7 @@ async def api_admin_get_conversation(request: Request, session_id: str) -> JSONR
     if detail is None:
         return JSONResponse({"error": "Conversation not found"}, status_code=404)
 
+    await _attach_effective_roles(rt.db, [detail["conversation"]])
     _enrich_conversation_capabilities(get_worker(request).registry, detail["conversation"])
     return JSONResponse(detail)
 
@@ -136,6 +205,7 @@ async def api_admin_patch_conversation(request: Request, session_id: str) -> JSO
     if updated is None:
         return JSONResponse({"error": "Conversation not found"}, status_code=404)
 
+    await _attach_effective_roles(rt.db, [updated])
     _enrich_conversation_capabilities(get_worker(request).registry, updated)
     return JSONResponse({"ok": True, "conversation": updated})
 

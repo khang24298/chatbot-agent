@@ -22,6 +22,7 @@ from app.llm.secret_vault import (
     resolve_vault_master_secret,
 )
 from app.persona.channel_override import ChannelPersonaOverride, read_override
+from app.roles.types import DEFAULT_GUEST_ROLE_ID
 from app.storage.db import Database
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,7 @@ class Connection:
     last_message_at: str | None
     last_error: str | None
     last_error_at: str | None
+    default_role_id: str = DEFAULT_GUEST_ROLE_ID
     persona_override: ChannelPersonaOverride = field(default_factory=ChannelPersonaOverride)
     encrypted: dict[str, EncryptedVaultEntry] = field(default_factory=dict)
 
@@ -59,6 +61,7 @@ class Connection:
             "adapter": self.adapter,
             "name": self.name,
             "agentId": self.agent_id,
+            "defaultRoleId": self.default_role_id,
             "enabled": self.enabled,
             "disclosure": self.disclosure,
             "publicUrl": self.public_url,
@@ -94,6 +97,7 @@ def _read_connection(row: Mapping[str, Any]) -> Connection:
         last_message_at=row["last_message_at"],
         last_error=row["last_error"],
         last_error_at=row["last_error_at"],
+        default_role_id=row.get("default_role_id") or DEFAULT_GUEST_ROLE_ID,
         persona_override=read_override(row["persona_override_json"]),
         encrypted={
             name: EncryptedVaultEntry.from_dict(entry)
@@ -148,6 +152,11 @@ async def _check_agent(db: Database, agent_id: str | None) -> None:
         raise ConnectionInputError("Agent not found")
 
 
+async def _check_role(db: Database, role_id: str) -> None:
+    if not role_id or not await db.fetchone("SELECT 1 FROM chat_roles WHERE id = ?", (role_id,)):
+        raise ConnectionInputError("Role not found")
+
+
 async def create_connection(
     db: Database,
     config: AppConfig,
@@ -159,6 +168,7 @@ async def create_connection(
     credentials: Mapping[str, str],
     disclosure: str,
     now: datetime,
+    default_role_id: str = DEFAULT_GUEST_ROLE_ID,
 ) -> Connection:
     adapter = registry.get(adapter_type)
     if adapter is None:
@@ -172,15 +182,18 @@ async def create_connection(
     iso = iso_utc(now)
     async with db.transaction():
         await _check_agent(db, agent_id)
+        await _check_role(db, default_role_id)
         await db.execute(
             """INSERT INTO channel_connections
-                 (id, adapter, name, agent_id, credentials_json, disclosure, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                 (id, adapter, name, agent_id, default_role_id, credentials_json, disclosure,
+                  created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 connection_id,
                 adapter_type,
                 name,
                 agent_id,
+                default_role_id,
                 _dump(_encrypt(config, values, now)),
                 disclosure,
                 iso,
@@ -204,6 +217,7 @@ async def update_connection(
     credentials: Mapping[str, str],
     disclosure: str,
     now: datetime,
+    default_role_id: str = DEFAULT_GUEST_ROLE_ID,
 ) -> Connection | None:
     """Credentials left out or empty keep their stored value."""
     async with db.transaction():
@@ -211,8 +225,9 @@ async def update_connection(
         if connection is None:
             return None
         await _check_agent(db, agent_id)
+        await _check_role(db, default_role_id)
         if connection.id == WEBSITE:
-            # The widget has nothing to configure but who answers.
+            # The widget only configures who answers (agent_id) and its default chat role.
             name, enabled, disclosure, credentials = connection.name, True, "", {}
         encrypted = dict(connection.encrypted)
         if any(value.strip() for value in credentials.values()):
@@ -222,12 +237,13 @@ async def update_connection(
             encrypted |= _encrypt(config, _clean_credentials(adapter, credentials), now)
         await db.execute(
             """UPDATE channel_connections
-               SET name = ?, agent_id = ?, enabled = ?, credentials_json = ?, disclosure = ?,
-                   updated_at = ?
+               SET name = ?, agent_id = ?, default_role_id = ?, enabled = ?,
+                   credentials_json = ?, disclosure = ?, updated_at = ?
                WHERE id = ?""",
             (
                 name,
                 agent_id,
+                default_role_id,
                 int(enabled),
                 _dump(encrypted),
                 disclosure,

@@ -398,7 +398,11 @@ class ChannelWorker:
         # Read once, so one reply never mixes the settings from before and after a change.
         try:
             bot = await resolve_bot(
-                self.rt.db, connection, session_id=session_id, reply_notes=adapter.reply_notes
+                self.rt.db,
+                connection,
+                session_id=session_id,
+                external_user_id=item.message.user_id,
+                reply_notes=adapter.reply_notes,
             )
         except Exception:  # noqa: BLE001
             logger.exception("channels: the bot of %s cannot be loaded", connection.id)
@@ -415,7 +419,7 @@ class ChannelWorker:
             ctx=ctx,
             session_id=session_id,
             disclosed=contact.disclosed_at is not None,
-            origin=self._origin(item, connection),
+            origin=self._origin(item, connection, role_id=bot.role.id),
             bot=bot,
         )
         # More runs than allowed: the process stopped during the last one.
@@ -433,12 +437,16 @@ class ChannelWorker:
         return True
 
     @staticmethod
-    def _origin(item: InboxItem, connection: Connection) -> ConversationOrigin:
+    def _origin(
+        item: InboxItem, connection: Connection, *, role_id: str | None = None
+    ) -> ConversationOrigin:
         return ConversationOrigin(
             channel=connection.adapter,
             connection_id=connection.id,
             customer_name=item.message.display_name,
             agent_id=connection.agent_id,
+            external_user_id=item.message.user_id,
+            role_id=role_id,
         )
 
     # -- Answering -------------------------------------------------------------------------
@@ -455,7 +463,13 @@ class ChannelWorker:
             note = PHOTO_NOTE if message.images else (UNREADABLE_NOTE if not words else "")
             logged = _logged_text(words, note)
             if logged:
-                await self._record_unanswered(turn.item, connection, logged)
+                await self._record_unanswered(
+                    turn.item,
+                    connection,
+                    logged,
+                    role_id=turn.bot.role.id,
+                    policy_scope=turn.bot.principal.cache_scope,
+                )
             return
 
         if rt.now_dt() < _parse_iso(connection.paused_until):
@@ -464,6 +478,8 @@ class ChannelWorker:
                 connection,
                 "Kênh hết hạn mức tin nhắn, bot chưa trả lời khách.",
                 own_contacts=turn.own_contacts,
+                role_id=turn.bot.role.id,
+                policy_scope=turn.bot.principal.cache_scope,
             )
             return
 
@@ -511,6 +527,7 @@ class ChannelWorker:
                     profile=bot.profile,
                     persona=bot.persona,
                     channel_notes=bot.channel_notes,
+                    execution_policy=bot.execution_policy,
                 ),
                 rt.build_agent_deps(),
             )
@@ -523,20 +540,32 @@ class ChannelWorker:
         outcome = await self._send(turn, "\n\n".join(part for part in reply if part))
 
         if outcome.may_have_arrived:
+            user_msg_id = self._user_message_id(turn.item)
+            assistant_msg_id = str(uuid.uuid4())
             await record_agent_turn(
                 rt,
                 result,
                 session_id=turn.session_id,
                 origin=turn.origin,
-                user_message_id=self._user_message_id(turn.item),
-                assistant_message_id=str(uuid.uuid4()),
+                user_message_id=user_msg_id,
+                assistant_message_id=assistant_msg_id,
                 user_text=logged,
                 image_count=len(images),
                 own_contacts=turn.own_contacts,
             )
+            await self._tag_message_policy_scope(
+                (user_msg_id, assistant_msg_id),
+                bot.principal.cache_scope,
+            )
         else:
             # An answer the customer never saw must not show up in the log or in later context.
-            await self._record_unanswered(turn.item, connection, logged)
+            await self._record_unanswered(
+                turn.item,
+                connection,
+                logged,
+                role_id=bot.role.id,
+                policy_scope=bot.principal.cache_scope,
+            )
         if outcome.error is not None:
             what = (
                 "Câu trả lời có thể chưa tới khách đầy đủ"
@@ -562,12 +591,23 @@ class ChannelWorker:
     async def _exceeded_limit(self, turn: _Turn) -> str | None:
         """The limit the customer is over. Losing the counter must not cost them an answer; the
         daily token budget still applies."""
+        policy = turn.bot.execution_policy
+        limit_10m = (
+            policy.rate_limit_per_10_min
+            if policy.rate_limit_per_10_min is not None
+            else self.rt.config.rate_limit_per_10_min
+        )
+        limit_day = (
+            policy.rate_limit_per_day
+            if policy.rate_limit_per_day is not None
+            else self.rt.config.rate_limit_per_day
+        )
         try:
             rate = await check_rate_limit(
                 kv=self.rt.kv,
                 ip=f"{turn.connection.id}:{turn.message.user_id}",
-                limit_per_10_min=self.rt.config.rate_limit_per_10_min,
-                limit_per_day=self.rt.config.rate_limit_per_day,
+                limit_per_10_min=limit_10m,
+                limit_per_day=limit_day,
                 now_ms=self.rt.now_ms(),
             )
         except Exception as exc:  # noqa: BLE001
@@ -592,6 +632,8 @@ class ChannelWorker:
             "Khách nhắn quá giới hạn, bot không trả lời tin này.",
             flag=False,
             own_contacts=turn.own_contacts,
+            role_id=turn.bot.role.id,
+            policy_scope=turn.bot.principal.cache_scope,
         )
 
     async def _load_images(self, turn: _Turn) -> list[ImageAttachment]:
@@ -611,6 +653,7 @@ class ChannelWorker:
             limit,
             since=self.rt.now_dt() - HISTORY_WINDOW,
             agent_id=turn.connection.agent_id,
+            policy_scope=turn.bot.principal.cache_scope,
         )
         return to_chat_history(rows)
 
@@ -618,7 +661,13 @@ class ChannelWorker:
         """A fixed reply to something the agent cannot read."""
         outcome = await self._send(turn, text)
         if not outcome.may_have_arrived:
-            await self._record_unanswered(turn.item, turn.connection, logged)
+            await self._record_unanswered(
+                turn.item,
+                turn.connection,
+                logged,
+                role_id=turn.bot.role.id,
+                policy_scope=turn.bot.principal.cache_scope,
+            )
             return
         await record_conversation_turn(
             self.rt.db,
@@ -631,6 +680,8 @@ class ChannelWorker:
             assistant_content=text,
             layer="notice",
             origin=turn.origin,
+            role_id=turn.bot.role.id,
+            policy_scope=turn.bot.principal.cache_scope,
             now=self.rt.now_dt(),
         )
 
@@ -642,6 +693,8 @@ class ChannelWorker:
             turn.connection,
             "Bot gặp lỗi, chưa trả lời được tin này.",
             own_contacts=turn.own_contacts,
+            role_id=turn.bot.role.id,
+            policy_scope=turn.bot.principal.cache_scope,
         )
 
     # -- Sending ---------------------------------------------------------------------------
@@ -723,11 +776,28 @@ class ChannelWorker:
         # The same on every try, so a message is logged once.
         return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{item.connection_id}:{item.id}"))
 
+    async def _tag_message_policy_scope(
+        self, message_ids: Sequence[str], policy_scope: str
+    ) -> None:
+        if not message_ids:
+            return
+        placeholders = ",".join("?" for _ in message_ids)
+        with contextlib.suppress(Exception):
+            await self.rt.db.execute(
+                f"UPDATE conversation_messages SET policy_scope = ? "
+                f"WHERE id IN ({placeholders}) AND policy_scope IS NULL",
+                (policy_scope, *message_ids),
+                commit=True,
+            )
+
     async def _record_unanswered(
         self,
         item: InboxItem,
         connection: Connection,
         logged: str,
+        *,
+        role_id: str | None = None,
+        policy_scope: str | None = None,
     ) -> None:
         await record_unanswered_message(
             self.rt.db,
@@ -735,7 +805,9 @@ class ChannelWorker:
             message_id=self._user_message_id(item),
             lang=item.message.lang,
             content=logged,
-            origin=self._origin(item, connection),
+            origin=self._origin(item, connection, role_id=role_id),
+            role_id=role_id,
+            policy_scope=policy_scope,
             now=self.rt.now_dt(),
         )
 
@@ -747,19 +819,24 @@ class ChannelWorker:
         *,
         flag: bool = True,
         own_contacts: Sequence[str] = (),
+        role_id: str | None = None,
+        policy_scope: str | None = None,
     ) -> None:
+        user_msg_id = self._user_message_id(item)
         await keep_unanswered(
             self.rt,
             session_id=session_id_for(connection.id, item.message.chat_id),
-            origin=self._origin(item, connection),
+            origin=self._origin(item, connection, role_id=role_id),
             lang=item.message.lang,
-            user_message_id=self._user_message_id(item),
+            user_message_id=user_msg_id,
             user_text=_message_text(item.message),
             reason=reason,
             base_url=connection.public_url or "",
             flag=flag,
             own_contacts=own_contacts,
         )
+        if policy_scope is not None:
+            await self._tag_message_policy_scope((user_msg_id,), policy_scope)
 
     async def _keep_interrupted(self, item: InboxItem) -> None:
         connection = await get_connection(self.rt.db, item.connection_id)

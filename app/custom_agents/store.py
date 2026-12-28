@@ -6,7 +6,7 @@ import hashlib
 import json
 import secrets
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -14,6 +14,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.agent.profile import OPTIONAL_TOOLS, AgentProfile, HandoffRule
 from app.conversations.store import iso_utc
+from app.custom_agents.types import (
+    AgentModelConfig,
+    AgentPersonaOverride,
+    AgentRetrievalConfig,
+    read_agent_persona,
+    read_model_config,
+    read_retrieval_config,
+)
 from app.identity import Principal, public_visitor
 from app.rag.kb_admin import INTERNAL_POLICY
 from app.storage.db import Database
@@ -33,6 +41,13 @@ class AgentInput(BaseModel):
     knowledge_base_ids: list[str] = Field(
         default_factory=list, max_length=50, alias="knowledgeBaseIds"
     )
+    model_config_data: AgentModelConfig = Field(
+        default_factory=AgentModelConfig, alias="modelConfig"
+    )
+    retrieval_config: AgentRetrievalConfig = Field(
+        default_factory=AgentRetrievalConfig, alias="retrievalConfig"
+    )
+    persona: AgentPersonaOverride = Field(default_factory=AgentPersonaOverride, alias="persona")
 
     @field_validator("tools")
     @classmethod
@@ -58,10 +73,23 @@ class CustomAgent:
     handoff_rule: HandoffRule
     knowledge_base_ids: tuple[str, ...]
     updated_at: str
+    model_config: AgentModelConfig = field(default_factory=AgentModelConfig)
+    retrieval_config: AgentRetrievalConfig = field(default_factory=AgentRetrievalConfig)
+    persona: AgentPersonaOverride = field(default_factory=AgentPersonaOverride)
 
     @property
     def version(self) -> str:
-        content = json.dumps([self.instructions, self.tools, self.handoff_rule])
+        content = json.dumps(
+            [
+                self.instructions,
+                self.tools,
+                self.handoff_rule,
+                self.model_config.model_dump(mode="json"),
+                self.retrieval_config.model_dump(mode="json"),
+                self.persona.model_dump(mode="json"),
+            ],
+            sort_keys=True,
+        )
         return hashlib.sha256(content.encode()).hexdigest()[:12]
 
     def to_api_dict(self) -> dict[str, Any]:
@@ -72,6 +100,9 @@ class CustomAgent:
             "tools": list(self.tools),
             "handoffRule": self.handoff_rule,
             "knowledgeBaseIds": list(self.knowledge_base_ids),
+            "modelConfig": self.model_config.to_api_dict(),
+            "retrievalConfig": self.retrieval_config.to_api_dict(),
+            "persona": self.persona.to_api_dict(),
             "updatedAt": self.updated_at,
         }
 
@@ -85,6 +116,9 @@ def _read_agent(row: Mapping[str, Any], base_ids: Sequence[str]) -> CustomAgent:
         handoff_rule=row["handoff_rule"],
         knowledge_base_ids=tuple(base_ids),
         updated_at=row["updated_at"],
+        model_config=read_model_config(row.get("model_config_json") or "{}"),
+        retrieval_config=read_retrieval_config(row.get("retrieval_config_json") or "{}"),
+        persona=read_agent_persona(row.get("persona_json") or "{}"),
     )
 
 
@@ -113,19 +147,34 @@ async def save_agent(
 ) -> CustomAgent | None:
     """Create an agent, or replace the one with `agent_id` (None when there is no such agent)."""
     iso = iso_utc(now)
-    values = (data.name, data.instructions, json.dumps(data.tools), data.handoff_rule, iso)
+    model_config_json = json.dumps(data.model_config_data.to_api_dict(), ensure_ascii=False)
+    retrieval_config_json = json.dumps(data.retrieval_config.to_api_dict(), ensure_ascii=False)
+    persona_json = json.dumps(data.persona.to_api_dict(), ensure_ascii=False)
+    values = (
+        data.name,
+        data.instructions,
+        json.dumps(data.tools),
+        data.handoff_rule,
+        model_config_json,
+        retrieval_config_json,
+        persona_json,
+        iso,
+    )
     async with db.transaction():
         if agent_id is None:
             agent_id = f"agent-{secrets.token_hex(4)}"
             await db.execute(
                 """INSERT INTO agents
-                     (name, instructions, tools_json, handoff_rule, updated_at, id, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                     (name, instructions, tools_json, handoff_rule,
+                      model_config_json, retrieval_config_json, persona_json,
+                      updated_at, id, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (*values, agent_id, iso),
             )
         else:
             cursor = await db.execute(
                 """UPDATE agents SET name = ?, instructions = ?, tools_json = ?, handoff_rule = ?,
+                     model_config_json = ?, retrieval_config_json = ?, persona_json = ?,
                      updated_at = ? WHERE id = ?""",
                 (*values, agent_id),
             )
@@ -172,6 +221,8 @@ async def resolve_agent(
         instructions=agent.instructions,
         tools=frozenset(agent.tools),
         handoff_rule=agent.handoff_rule,
+        model_config=agent.model_config,
+        retrieval_config=agent.retrieval_config,
     )
     principal = Principal(
         subject=f"visitor:{session_id}", policy_ids=frozenset(agent.knowledge_base_ids)

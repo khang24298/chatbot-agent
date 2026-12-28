@@ -26,6 +26,7 @@ from app.routes.admin_codex import router as admin_codex_router
 from app.routes.admin_conversations import router as admin_conversations_router
 from app.routes.admin_core import router as admin_core_router
 from app.routes.admin_kb import router as admin_kb_router
+from app.routes.admin_roles import router as admin_roles_router
 from app.routes.admin_sales import router as admin_sales_router
 from app.routes.channels import router as channels_router
 from app.routes.hot_data import router as hot_data_router
@@ -186,6 +187,7 @@ def create_app(
     app.include_router(admin_sales_router)
     app.include_router(hot_data_router)
     app.include_router(admin_bots_router)
+    app.include_router(admin_roles_router)
     app.include_router(channels_router)
 
     return app

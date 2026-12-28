@@ -14,6 +14,7 @@ from app.hot_data.types import (
     ResolvedHotDataContext,
     ResolvedHotDataItem,
 )
+from app.identity.principal import Principal
 from app.llm.types import RetrievedChunk, SupportLang
 from app.storage.db import Database
 
@@ -46,9 +47,14 @@ def _query_matches_keywords(normalized_query: str, keywords: Sequence[str]) -> b
 async def get_bypass_hot_data_keywords(
     db: Database,
     lang: SupportLang | None = None,
+    principal: Principal | None = None,
 ) -> list[str]:
     """Return trigger keywords for enabled hot-data sources with cachePolicy='bypass'."""
+    if principal is not None and not principal.policy_ids:
+        return []
     sources = await list_hot_data_sources(db, enabled_only=True, use_cache=True)
+    if principal is not None:
+        sources = [s for s in sources if s.policy_id in principal.policy_ids]
     keywords: list[str] = []
     for s in sources:
         if s.cache_policy != "bypass":
@@ -68,9 +74,14 @@ async def resolve_hot_data_for_turn(
     lang: SupportLang,
     rag_chunks: Sequence[RetrievedChunk] = (),
     max_total_chars: int = DEFAULT_HOT_DATA_MAX_TOTAL_CHARS,
+    principal: Principal | None = None,
 ) -> ResolvedHotDataContext:
     """Resolve hot-data items to inject into `<hot_data_context>` plus `<hot_data_catalog>`."""
+    if principal is not None and not principal.policy_ids:
+        return ResolvedHotDataContext()
     sources = await list_hot_data_sources(db, enabled_only=True, use_cache=True)
+    if principal is not None:
+        sources = [s for s in sources if s.policy_id in principal.policy_ids]
     if not sources:
         return ResolvedHotDataContext()
 

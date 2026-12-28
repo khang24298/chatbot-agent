@@ -7,14 +7,14 @@ import logging
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from app.identity import Principal
 from app.llm.types import EmbeddingAdapter, RetrievedChunk
 from app.rag.chunker import KbCategory, KbLang
 from app.rag.vietnamese import build_vietnamese_fts_query
 from app.storage.db import Database
-from app.storage.vector_store import VectorStore
+from app.storage.vector_store import VectorMatch, VectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +23,8 @@ DEFAULT_RRF_K = 60
 DEFAULT_CANDIDATE_LIMIT = 10
 DEFAULT_TOP_K = 4
 DEFAULT_MAX_CONTEXT_TOKENS = 1200
+
+SearchMode = Literal["hybrid", "vector", "fts"]
 
 
 @dataclass(slots=True)
@@ -191,8 +193,26 @@ async def _hydrate_chunks_by_ids(
     return {str(row["id"]): _row_to_chunk(row) for row in rows}
 
 
-async def _run_vector_search(
-    db: Database,
+async def resolve_policy_namespaces(
+    db: Database, policy_ids: Sequence[str]
+) -> dict[str, list[str]]:
+    """Group policy IDs by their configured knowledge_bases.vector_namespace (default 'kb')."""
+    unique_ids = sorted(set(policy_ids))
+    if not unique_ids:
+        return {}
+    rows = await db.fetchall(
+        f"SELECT id, vector_namespace FROM knowledge_bases WHERE id IN ({_placeholders(unique_ids)})",
+        unique_ids,
+    )
+    ns_by_id = {str(row["id"]): str(row["vector_namespace"] or KB_VECTOR_NAMESPACE) for row in rows}
+    grouped: dict[str, list[str]] = {}
+    for pid in unique_ids:
+        ns = ns_by_id.get(pid, KB_VECTOR_NAMESPACE)
+        grouped.setdefault(ns, []).append(pid)
+    return grouped
+
+
+async def _query_namespace_matches(
     vector_store: VectorStore,
     vector: list[float],
     limit: int,
@@ -200,19 +220,81 @@ async def _run_vector_search(
     policy_ids: Sequence[str],
     lang: KbLang | None = None,
     category: KbCategory | None = None,
-) -> list[RankedCandidate]:
+) -> list[VectorMatch]:
     flt: dict[str, Any] = {"policy_id": {"$in": list(policy_ids)}}
     if lang and lang != "bilingual":
         flt["lang"] = {"$in": [lang, "bilingual"]}
     if category:
         flt["category"] = category
 
-    matches = await vector_store.query(
+    return await vector_store.query(
         vector=vector,
         namespace=namespace,
         top_k=limit,
         filter=flt,
     )
+
+
+async def _run_vector_search(
+    db: Database,
+    vector_store: VectorStore,
+    vector: list[float],
+    limit: int,
+    namespace: str | None,
+    policy_ids: Sequence[str],
+    lang: KbLang | None = None,
+    category: KbCategory | None = None,
+) -> list[RankedCandidate]:
+    if namespace is not None:
+        ns_map: dict[str, list[str]] = {namespace: list(policy_ids)}
+    else:
+        ns_map = await resolve_policy_namespaces(db, policy_ids)
+
+    if not ns_map:
+        return []
+
+    if len(ns_map) == 1:
+        only_ns, only_pids = next(iter(ns_map.items()))
+        matches = await _query_namespace_matches(
+            vector_store,
+            vector,
+            limit,
+            namespace=only_ns,
+            policy_ids=only_pids,
+            lang=lang,
+            category=category,
+        )
+    else:
+
+        async def _safe_query(ns: str, pids: Sequence[str]) -> list[VectorMatch]:
+            try:
+                return await _query_namespace_matches(
+                    vector_store,
+                    vector,
+                    limit,
+                    namespace=ns,
+                    policy_ids=pids,
+                    lang=lang,
+                    category=category,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("hybrid_search: VectorStore namespace %r failed: %s", ns, exc)
+                return []
+
+        per_ns = await asyncio.gather(*(_safe_query(ns, pids) for ns, pids in ns_map.items()))
+        merged: list[VectorMatch] = [m for batch in per_ns for m in batch]
+        merged.sort(key=lambda m: (-float(m.score), m.id))
+        # Deduplicate by chunk id while preserving highest-scoring match.
+        seen: set[str] = set()
+        matches = []
+        for match in merged:
+            if match.id in seen:
+                continue
+            seen.add(match.id)
+            matches.append(match)
+            if len(matches) >= limit:
+                break
+
     if not matches:
         return []
 
@@ -257,7 +339,8 @@ async def hybrid_search(
     max_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS,
     candidate_limit: int = DEFAULT_CANDIDATE_LIMIT,
     rrf_k: int = DEFAULT_RRF_K,
-    namespace: str = KB_VECTOR_NAMESPACE,
+    namespace: str | None = None,
+    search_mode: SearchMode = "hybrid",
 ) -> HybridSearchResult:
     """Execute SQLite FTS5 BM25 and VectorStore cosine search in parallel and fuse with RRF."""
     resolved_vector: list[float] | None = query_vector
@@ -268,6 +351,8 @@ async def hybrid_search(
         )
 
     async def fts_branch() -> list[RankedCandidate]:
+        if search_mode == "vector":
+            return []
         try:
             return await _run_fts_search(
                 db, query, candidate_limit, policy_ids, lang=lang, category=category
@@ -278,6 +363,8 @@ async def hybrid_search(
 
     async def vec_branch() -> list[RankedCandidate]:
         nonlocal resolved_vector
+        if search_mode == "fts":
+            return []
         try:
             if not resolved_vector and embeddings is not None:
                 resolved_vector = await embeddings.embed_one(query)

@@ -107,6 +107,7 @@ from app.persona.types import AgentPersonaConfig
 from app.rag.golden_qa import search_golden_qa
 from app.rag.retriever import HybridSearchResult, hybrid_search
 from app.rag.vietnamese import expand_contextual_query
+from app.roles.types import EffectiveExecutionPolicy
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
 from app.storage.vector_store import VectorStore
@@ -181,6 +182,8 @@ class SupportAgentInput:
     persona: AgentPersonaConfig | None = None
     # Added to the system prompt: what is different where the customer writes.
     channel_notes: str = ""
+    # Fail-closed execution policy computed from the user's chat role + agent.
+    execution_policy: EffectiveExecutionPolicy | None = None
 
 
 @dataclass(slots=True)
@@ -541,7 +544,14 @@ async def _execute_single_tool_call(
     *,
     principal: Principal,
     web_search_key: str | None = None,
+    allowed_tool_names: frozenset[str] | None = None,
 ) -> _ExecutedToolOutcome:
+    if allowed_tool_names is not None and call.name not in allowed_tool_names:
+        return _ExecutedToolOutcome(
+            ok=False,
+            output={"error": "Tool not permitted for this role"},
+        )
+
     raw_args = call.arguments if isinstance(call.arguments, dict) else {}
 
     if call.name == "search_kb":
@@ -644,7 +654,7 @@ async def _execute_single_tool_call(
                     "issues": _format_validation_issues(exc),
                 },
             )
-        res = await execute_get_hot_data(deps.db, parsed)
+        res = await execute_get_hot_data(deps.db, parsed, principal=principal)
         return _ExecutedToolOutcome(
             ok=True,
             output=res,
@@ -703,19 +713,25 @@ async def _call_llm_with_escalation(
     cache_key: str,
     tools: Sequence[ToolDefinition],
     temperature: float | None = None,
+    max_tokens: int | None = None,
     preferred_tier: PreferredRouteTier | None = None,
+    allowed_route_ids: Sequence[str] | None = None,
     suggested_effort: ReasoningEffort | None = None,
 ) -> tuple[LLMResponse, bool, bool]:
     """Returns `(response, escalated, threw)`."""
     request_tools = list(tools) or None
-    max_tokens = deps.config.llm_max_tokens or DEFAULT_LLM_MAX_TOKENS
+    eff_max_tokens = (
+        max_tokens
+        if max_tokens is not None
+        else (deps.config.llm_max_tokens or DEFAULT_LLM_MAX_TOKENS)
+    )
     eff_temperature = DEFAULT_LLM_TEMPERATURE if temperature is None else temperature
 
     request = LLMRequest(
         model=model,
         messages=messages,
         tools=request_tools,
-        max_tokens=max_tokens,
+        max_tokens=eff_max_tokens,
         temperature=eff_temperature,
         # The router uses each route's own setting instead.
         reasoning_effort=deps.config.llm_reasoning_effort,
@@ -728,7 +744,11 @@ async def _call_llm_with_escalation(
     if deps.llm_router is not None:
         for attempt in range(2):
             try:
-                routed = await deps.llm_router.complete(request, preferred_tier=preferred_tier)
+                routed = await deps.llm_router.complete(
+                    request,
+                    preferred_tier=preferred_tier,
+                    allowed_route_ids=allowed_route_ids,
+                )
                 if routed.finish_reason != "error" or attempt == 1:
                     did_fallback = bool(routed.routing_meta and routed.routing_meta.fallback_used)
                     return routed, did_fallback, False
@@ -807,6 +827,8 @@ async def run_support_agent(
         )
 
     profile = agent_input.profile
+    policy = agent_input.execution_policy
+    role_can_use_cache = True if policy is None else policy.can_use_cache
     history = trim_history(
         agent_input.history, PROFILE_HISTORY_MESSAGES if profile else MAX_HISTORY_MESSAGES
     )
@@ -820,10 +842,13 @@ async def run_support_agent(
     except Exception:  # noqa: BLE001
         persona = None
     own_contacts = official_contacts(persona).all()
+    web_search_permitted = (profile is None or WEB_SEARCH_TOOL_NAME in profile.tools) and (
+        policy is None
+        or policy.allowed_tools is None
+        or WEB_SEARCH_TOOL_NAME in policy.allowed_tools
+    )
     web_search_key = (
-        await resolve_web_search_key(deps.db, deps.config)
-        if profile is None or WEB_SEARCH_TOOL_NAME in profile.tools
-        else None
+        await resolve_web_search_key(deps.db, deps.config) if web_search_permitted else None
     )
     web_search = web_search_key is not None
     cache_version = await resolve_answer_cache_version(
@@ -833,10 +858,14 @@ async def run_support_agent(
         web_search=web_search,
         persona=persona,
         channel_notes=agent_input.channel_notes,
+        role_version=policy.role_version if policy is not None else None,
+        agent_config_version=profile.version if profile is not None else None,
     )
 
     try:
-        bypass_hot_keywords = await get_bypass_hot_data_keywords(deps.db, lang)
+        bypass_hot_keywords = await get_bypass_hot_data_keywords(
+            deps.db, lang, principal=agent_input.principal
+        )
     except Exception:  # noqa: BLE001
         bypass_hot_keywords = []
     is_bypass_hot_query = is_live_data_intent(query, bypass_hot_keywords)
@@ -844,7 +873,13 @@ async def run_support_agent(
     # -------------------------------------------------------------------------
     # Layer 0: Exact / FAQ Chip Cache (KV, single-turn text-only)
     # -------------------------------------------------------------------------
-    if profile is None and is_single_turn and not has_images and not is_bypass_hot_query:
+    if (
+        role_can_use_cache
+        and profile is None
+        and is_single_turn
+        and not has_images
+        and not is_bypass_hot_query
+    ):
         try:
             l0_hit = await get_exact_cache(
                 deps.kv,
@@ -1005,7 +1040,8 @@ async def run_support_agent(
     # A similar question from someone else must not get a reply that says "anh" to a "chị".
     semantic_cache_ok = deps.config.semantic_cache_enabled and voice.customer_address is None
     allow_l1_lookup = (
-        semantic_cache_ok
+        role_can_use_cache
+        and semantic_cache_ok
         and profile is None
         and is_single_turn
         and not has_images
@@ -1085,15 +1121,29 @@ async def run_support_agent(
         )
     else:
         try:
-            rag_result = await hybrid_search(
-                deps.db,
-                deps.vector_store,
-                rag_search_query,
-                principal=agent_input.principal,
-                embeddings=deps.embeddings,
-                lang=lang,
-                query_vector=query_vector,
-            )
+            if profile is not None:
+                rag_result = await hybrid_search(
+                    deps.db,
+                    deps.vector_store,
+                    rag_search_query,
+                    principal=agent_input.principal,
+                    embeddings=deps.embeddings,
+                    lang=lang,
+                    query_vector=query_vector,
+                    top_k=profile.retrieval_config.top_k,
+                    max_tokens=profile.retrieval_config.max_context_tokens,
+                    search_mode=profile.retrieval_config.search_mode,
+                )
+            else:
+                rag_result = await hybrid_search(
+                    deps.db,
+                    deps.vector_store,
+                    rag_search_query,
+                    principal=agent_input.principal,
+                    embeddings=deps.embeddings,
+                    lang=lang,
+                    query_vector=query_vector,
+                )
         except Exception as exc:  # noqa: BLE001
             logger.warning("agent-loop: L2 hybrid_search failed: %s", exc)
             rag_result = HybridSearchResult(
@@ -1116,6 +1166,7 @@ async def run_support_agent(
                 lang=lang,
                 rag_chunks=rag_result.chunks,
                 max_total_chars=deps.config.hot_data_max_total_chars,
+                principal=agent_input.principal,
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning("agent-loop: hot-data resolution failed: %s", exc)
@@ -1236,15 +1287,24 @@ async def run_support_agent(
             has_hot_data=bool(hot_data.items or hot_data.catalog),
             web_search=web_search,
             own_contacts=own_contacts,
+            execution_policy=policy,
         )
         system_message = build_profile_system_message(
-            profile, web_search=web_search, channel_notes=agent_input.channel_notes
+            profile,
+            web_search=web_search,
+            channel_notes=agent_input.channel_notes,
+            execution_policy=policy,
         )
     else:
+        handoff_card_allowed = (plan is None or plan.card_policy != "blocked") and (
+            policy is None or policy.handoff_rule != "disabled"
+        )
         tools = build_tool_definitions(
             web_search=web_search,
-            handoff_card=plan is None or plan.card_policy != "blocked",
+            handoff_card=handoff_card_allowed,
         )
+        if policy is not None and policy.allowed_tools is not None:
+            tools = [t for t in tools if t.name in policy.allowed_tools]
         system_message = (
             build_static_system_message(
                 persona, lang, web_search=web_search, channel_notes=agent_input.channel_notes
@@ -1254,6 +1314,25 @@ async def run_support_agent(
                 web_search=web_search, channel_notes=agent_input.channel_notes
             )
         )
+    allowed_tool_names = frozenset(tool.name for tool in tools)
+
+    allowed_route_ids: tuple[str, ...] | None = (
+        policy.allowed_route_ids
+        if (policy is not None and policy.allowed_route_ids)
+        else (
+            tuple(profile.model_config.route_ids)
+            if (profile is not None and profile.model_config.route_ids)
+            else None
+        )
+    )
+    if policy is not None and policy.preferred_tier is not None:
+        effective_tier: PreferredRouteTier | None = policy.preferred_tier
+    elif profile is not None and profile.model_config.preferred_tier != "auto":
+        effective_tier = profile.model_config.preferred_tier
+    else:
+        effective_tier = requested_tier
+    profile_temperature = profile.model_config.temperature if profile is not None else None
+    profile_max_tokens = profile.model_config.max_tokens if profile is not None else None
 
     messages: list[LLMMessage] = [
         system_message,
@@ -1323,11 +1402,14 @@ async def run_support_agent(
     for step in range(1, max_steps + 1):
         steps_used = step
         is_final_step = step == max_steps
-        step_temperature = (
-            resolve_dynamic_temperature(decision_outcome.sales_stage, active_mode, step > 1)
-            if decision_outcome is not None
-            else DEFAULT_LLM_TEMPERATURE
-        )
+        if profile_temperature is not None:
+            step_temperature = profile_temperature
+        elif decision_outcome is not None:
+            step_temperature = resolve_dynamic_temperature(
+                decision_outcome.sales_stage, active_mode, step > 1
+            )
+        else:
+            step_temperature = DEFAULT_LLM_TEMPERATURE
         response, did_escalate, threw = await _call_llm_with_escalation(
             deps,
             model=active_model,
@@ -1335,7 +1417,9 @@ async def run_support_agent(
             cache_key=cache_key,
             tools=tools,
             temperature=step_temperature,
-            preferred_tier=requested_tier,
+            max_tokens=profile_max_tokens,
+            preferred_tier=effective_tier,
+            allowed_route_ids=allowed_route_ids,
             suggested_effort=suggested_effort,
         )
 
@@ -1391,28 +1475,33 @@ async def run_support_agent(
         for tool_call in response.tool_calls:
             tools_used.append(tool_call.name)
             try:
-                if profile is not None and tool_call.name not in {tool.name for tool in tools}:
-                    raise PermissionError(f"{tool_call.name} is not available to this agent")
-                web_searches += tool_call.name == "web_search"
-                if tool_call.name == "web_search" and web_searches > MAX_WEB_SEARCHES_PER_TURN:
+                if tool_call.name not in allowed_tool_names:
                     outcome = _ExecutedToolOutcome(
-                        ok=True,
-                        output={
-                            "error": "Search limit for this message reached. "
-                            "Answer with what you have."
-                        },
+                        ok=False,
+                        output={"error": "Tool not permitted for this role"},
                     )
                 else:
-                    outcome = await asyncio.wait_for(
-                        _execute_single_tool_call(
-                            tool_call,
-                            deps,
-                            persona=persona,
-                            principal=agent_input.principal,
-                            web_search_key=web_search_key,
-                        ),
-                        timeout=_tool_timeout_ms(tool_call.name, deps.config) / 1000,
-                    )
+                    web_searches += tool_call.name == "web_search"
+                    if tool_call.name == "web_search" and web_searches > MAX_WEB_SEARCHES_PER_TURN:
+                        outcome = _ExecutedToolOutcome(
+                            ok=True,
+                            output={
+                                "error": "Search limit for this message reached. "
+                                "Answer with what you have."
+                            },
+                        )
+                    else:
+                        outcome = await asyncio.wait_for(
+                            _execute_single_tool_call(
+                                tool_call,
+                                deps,
+                                persona=persona,
+                                principal=agent_input.principal,
+                                web_search_key=web_search_key,
+                                allowed_tool_names=allowed_tool_names,
+                            ),
+                            timeout=_tool_timeout_ms(tool_call.name, deps.config) / 1000,
+                        )
             except Exception as exc:  # noqa: BLE001
                 step_had_tool_error = True
                 outcome = _ExecutedToolOutcome(
@@ -1463,6 +1552,10 @@ async def run_support_agent(
                 messages=messages,
                 cache_key=cache_key,
                 tools=(),
+                temperature=profile_temperature,
+                max_tokens=profile_max_tokens,
+                preferred_tier=effective_tier,
+                allowed_route_ids=allowed_route_ids,
                 suggested_effort=suggested_effort,
             )
             llm_calls += 2 if synth_esc else 1
@@ -1482,9 +1575,14 @@ async def run_support_agent(
 
     # Auto-build handoff card if model omitted build_handoff_card when promised/ready/phone left.
     # Runs before `can_cache` so responses carrying a handoff card are never cached.
+    policy_allows_handoff = policy is None or (
+        policy.handoff_rule != "disabled"
+        and (policy.allowed_tools is None or HANDOFF_TOOL in policy.allowed_tools)
+    )
     if (
         handoff_card is None
         and not has_error
+        and policy_allows_handoff
         and (query if profile is None else HANDOFF_TOOL in profile.tools)
     ):
         if profile is not None and profile.handoff_rule == "after_attempts":
@@ -1528,7 +1626,10 @@ async def run_support_agent(
                 ],
                 cache_key=cache_key,
                 tools=(),
-                preferred_tier=requested_tier,
+                temperature=profile_temperature,
+                max_tokens=profile_max_tokens,
+                preferred_tier=effective_tier,
+                allowed_route_ids=allowed_route_ids,
             )
             return None if threw or response.finish_reason == "error" else response
 
@@ -1579,7 +1680,8 @@ async def run_support_agent(
         cost_output_per_1m=cost_output_per_1m,
     )
     can_cache = (
-        profile is None
+        role_can_use_cache
+        and profile is None
         and is_single_turn
         and not has_images
         and not has_error
@@ -1709,7 +1811,7 @@ async def run_support_agent(
         route_id=route_id,
         fallback_used=fallback_used,
         decision=decision_outcome,
-        tier_used=requested_tier,
+        tier_used=effective_tier,
         est_cost_usd=est_cost_usd,
         lead_memory_hook=lead_memory_hook,
         turn_plan=plan,

@@ -19,6 +19,7 @@ from app.rag.kb_admin import (
     upsert_kb_doc,
     validate_kb_source_id,
 )
+from app.rag.retriever import KB_VECTOR_NAMESPACE, resolve_policy_namespaces
 from app.rag.vietnamese import fold_vietnamese
 from app.storage.db import Database
 from app.storage.kv_store import KVStore
@@ -34,7 +35,7 @@ class KnowledgeBaseError(ValueError):
 
 async def list_bases(db: Database) -> list[dict[str, Any]]:
     rows = await db.fetchall(
-        """SELECT b.id, b.name, b.description,
+        """SELECT b.id, b.name, b.description, b.vector_namespace, b.embedding_model,
                   (SELECT COUNT(*) FROM kb_sources s WHERE s.policy_id = b.id) AS docs
            FROM knowledge_bases b
            ORDER BY b.id = ? DESC, b.id = ? DESC, b.name""",
@@ -48,9 +49,16 @@ async def list_bases(db: Database) -> list[dict[str, Any]]:
             "docCount": row["docs"],
             "builtin": row["id"] in BUILTIN_BASES,
             "assignable": row["id"] != INTERNAL_POLICY,
+            "vectorNamespace": row["vector_namespace"] or KB_VECTOR_NAMESPACE,
+            "embeddingModel": row["embedding_model"],
         }
         for row in rows
     ]
+
+
+async def get_base_namespaces(db: Database, policy_ids: Sequence[str]) -> dict[str, list[str]]:
+    """Map each distinct vector_namespace to the sorted policy_ids stored in it."""
+    return await resolve_policy_namespaces(db, policy_ids)
 
 
 def _slug(name: str) -> str:
@@ -58,16 +66,37 @@ def _slug(name: str) -> str:
     return slug[: _MAX_ID_CHARS - 4].strip("-") or "kho"
 
 
-async def _insert(db: Database, base_id: str, name: str, description: str, iso: str) -> None:
+async def _insert(
+    db: Database,
+    base_id: str,
+    name: str,
+    description: str,
+    iso: str,
+    *,
+    vector_namespace: str = KB_VECTOR_NAMESPACE,
+    embedding_model: str | None = None,
+) -> None:
     await db.execute(
-        """INSERT INTO knowledge_bases (id, name, description, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?)""",
-        (base_id, name, description, iso, iso),
+        """INSERT INTO knowledge_bases
+             (id, name, description, vector_namespace, embedding_model, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (base_id, name, description, vector_namespace, embedding_model, iso, iso),
     )
 
 
-async def create_base(db: Database, *, name: str, description: str, now: datetime) -> str:
+async def create_base(
+    db: Database,
+    *,
+    name: str,
+    description: str,
+    now: datetime,
+    isolated_vector: bool = False,
+    embedding_model: str | None = None,
+) -> str:
     """Returns the new ID, made from the name."""
+    cleaned_embedding = (
+        embedding_model.strip() if embedding_model and embedding_model.strip() else None
+    )
     async with db.transaction():
         # Also skip IDs of deleted bases that a returning document may still carry.
         taken = {
@@ -83,7 +112,16 @@ async def create_base(db: Database, *, name: str, description: str, now: datetim
             for candidate in (slug, *(f"{slug}-{n}" for n in range(2, len(taken) + 3)))
             if candidate not in taken
         )
-        await _insert(db, base_id, name, description, iso_utc(now))
+        vector_namespace = f"kb:{base_id}" if isolated_vector else KB_VECTOR_NAMESPACE
+        await _insert(
+            db,
+            base_id,
+            name,
+            description,
+            iso_utc(now),
+            vector_namespace=vector_namespace,
+            embedding_model=cleaned_embedding,
+        )
     return base_id
 
 

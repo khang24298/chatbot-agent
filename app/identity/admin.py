@@ -36,6 +36,8 @@ Permission = Literal[
     "conversations:write",
     "bots:read",
     "bots:write",
+    "roles:read",
+    "roles:write",
     "channels:read",
     # Holds the tokens of the bot accounts.
     "channels:write",
@@ -63,11 +65,15 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             "models:read",
             "bots:read",
             "bots:write",
+            "roles:read",
+            "roles:write",
             "channels:read",
         }
     ),
-    "agent": frozenset({"self:read", "conversations:read", "conversations:write", "golden:read"}),
-    "auditor": frozenset({"self:read", "audit:read", "metrics:read"}),
+    "agent": frozenset(
+        {"self:read", "conversations:read", "conversations:write", "golden:read", "roles:read"}
+    ),
+    "auditor": frozenset({"self:read", "audit:read", "metrics:read", "roles:read"}),
 }
 
 TOKEN_PREFIX = "adm_"

@@ -41,6 +41,7 @@ from app.rag.bases import (
     list_bases,
     update_base,
 )
+from app.roles.types import DEFAULT_GUEST_ROLE_ID
 from app.routes import authorize_admin, get_runtime, set_audit_target
 from app.routes.channels import get_worker
 
@@ -55,6 +56,7 @@ class _Body(BaseModel):
 class _ConnectionBody(_Body):
     name: str = Field(..., min_length=1, max_length=80)
     agent_id: str | None = Field(default=None, alias="agentId")
+    default_role_id: str = Field(default=DEFAULT_GUEST_ROLE_ID, alias="defaultRoleId")
     enabled: bool = True
     # Left out or empty: keep the stored value.
     credentials: dict[str, str] = Field(default_factory=dict)
@@ -72,6 +74,8 @@ class _ConnectBody(_Body):
 class _BaseBody(_Body):
     name: str = Field(..., min_length=1, max_length=80)
     description: str = Field(default="", max_length=500)
+    isolated_vector: bool = Field(default=False, alias="isolatedVector")
+    embedding_model: str | None = Field(default=None, max_length=120, alias="embeddingModel")
 
 
 class _CopyBody(_Body):
@@ -149,6 +153,7 @@ async def api_admin_create_channel(request: Request) -> JSONResponse:
             adapter_type=body.adapter,
             name=body.name,
             agent_id=body.agent_id or None,
+            default_role_id=body.default_role_id,
             credentials=body.credentials,
             disclosure=body.disclosure,
             now=rt.now_dt(),
@@ -175,6 +180,7 @@ async def api_admin_update_channel(request: Request, connection_id: str) -> JSON
             connection_id,
             name=body.name,
             agent_id=body.agent_id or None,
+            default_role_id=body.default_role_id,
             enabled=body.enabled,
             credentials=body.credentials,
             disclosure=body.disclosure,
@@ -353,7 +359,12 @@ async def api_admin_create_base(request: Request) -> JSONResponse:
         return body
     rt = get_runtime(request)
     base_id = await create_base(
-        rt.db, name=body.name, description=body.description, now=rt.now_dt()
+        rt.db,
+        name=body.name,
+        description=body.description,
+        now=rt.now_dt(),
+        isolated_vector=body.isolated_vector,
+        embedding_model=body.embedding_model,
     )
     set_audit_target(request, base_id)
     return JSONResponse({"id": base_id}, status_code=201)

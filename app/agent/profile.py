@@ -8,12 +8,16 @@ from __future__ import annotations
 import dataclasses
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Literal, Protocol
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from app.agent.handoff_guard import contains_phone_number
 from app.agent.prompt import V1_TOOL_DEFINITIONS, WEB_SEARCH_RULES, build_tool_definitions
+from app.custom_agents.types import AgentModelConfig, AgentRetrievalConfig
 from app.llm.types import LLMMessage, SupportLang, ToolDefinition
+
+if TYPE_CHECKING:
+    from app.roles.types import EffectiveExecutionPolicy
 
 # Fixing a problem takes more turns than selling, and the first messages must stay in view.
 PROFILE_HISTORY_MESSAGES = 20
@@ -40,17 +44,33 @@ class AgentProfile:
     instructions: str
     tools: frozenset[str] = frozenset()
     handoff_rule: HandoffRule = "always"
+    model_config: AgentModelConfig = field(default_factory=AgentModelConfig)
+    retrieval_config: AgentRetrievalConfig = field(default_factory=AgentRetrievalConfig)
 
 
 def build_profile_system_message(
-    profile: AgentProfile, *, web_search: bool = False, channel_notes: str = ""
+    profile: AgentProfile,
+    *,
+    web_search: bool = False,
+    channel_notes: str = "",
+    execution_policy: EffectiveExecutionPolicy | None = None,
 ) -> LLMMessage:
     """The same on every turn of a profile, so providers can cache it."""
+    handoff_allowed = HANDOFF_TOOL in profile.tools and (
+        execution_policy is None
+        or (
+            execution_policy.handoff_rule != "disabled"
+            and (
+                execution_policy.allowed_tools is None
+                or HANDOFF_TOOL in execution_policy.allowed_tools
+            )
+        )
+    )
     handoff = (
         "Chỉ nói đã chuyển cho người phụ trách sau khi gọi build_handoff_card. Thẻ liên hệ được "
         "tự gắn dưới tin, không chép lại số điện thoại. Lượt nào không có công cụ này thì đừng hứa "
         "chuyển, hãy tiếp tục hỗ trợ."
-        if HANDOFF_TOOL in profile.tools
+        if handoff_allowed
         else "Không có công cụ chuyển cho người phụ trách, nên đừng hứa đã chuyển hay sẽ có người gọi lại."
     )
     notes = f"\n\n{channel_notes}" if channel_notes else ""
@@ -95,12 +115,28 @@ def may_hand_off(
     query: str,
     history: Sequence[_HasRole],
     own_contacts: Sequence[str] = (),
+    *,
+    execution_policy: EffectiveExecutionPolicy | None = None,
 ) -> bool:
     """Small models pass customers on in the first reply whatever the prompt says, so the tool is
     only offered when it makes sense."""
+    if execution_policy is not None:
+        if execution_policy.handoff_rule == "disabled":
+            return False
+        if (
+            execution_policy.allowed_tools is not None
+            and HANDOFF_TOOL not in execution_policy.allowed_tools
+        ):
+            return False
     if HANDOFF_TOOL not in profile.tools:
         return False
-    if profile.handoff_rule == "always":
+    effective_rule = (
+        execution_policy.handoff_rule
+        if execution_policy is not None
+        and execution_policy.handoff_rule in ("always", "after_attempts")
+        else profile.handoff_rule
+    )
+    if effective_rule == "always":
         return True
     replies = sum(1 for message in history if message.role == "assistant")
     return (
@@ -118,9 +154,12 @@ def select_profile_tools(
     has_hot_data: bool,
     web_search: bool = False,
     own_contacts: Sequence[str] = (),
+    execution_policy: EffectiveExecutionPolicy | None = None,
 ) -> list[ToolDefinition]:
     offered = set(profile.tools) | {"search_kb"}
-    if not may_hand_off(profile, query, history, own_contacts):
+    if execution_policy is not None and execution_policy.allowed_tools is not None:
+        offered &= set(execution_policy.allowed_tools)
+    if not may_hand_off(profile, query, history, own_contacts, execution_policy=execution_policy):
         offered.discard(HANDOFF_TOOL)
     if not has_hot_data:
         offered.discard(HOT_DATA_TOOL)

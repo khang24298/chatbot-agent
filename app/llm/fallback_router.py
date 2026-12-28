@@ -6,7 +6,7 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -145,14 +145,26 @@ class FallbackLLMRouter:
         modality: RouteModality,
         vault_keys: dict[str, str] | None = None,
         preferred_tier: PreferredRouteTier | None = None,
+        allowed_route_ids: Sequence[str] | None = None,
     ) -> list[ModelRouteConfig]:
         now_ms = int(self._now().timestamp() * 1000)
+        cleaned_allowed = (
+            list(dict.fromkeys(rid.strip() for rid in allowed_route_ids if rid and rid.strip()))
+            if allowed_route_ids
+            else []
+        )
+        if cleaned_allowed:
+            by_id = {route.id: route for route in routing_config.routes}
+            scoped_routes = [by_id[rid] for rid in cleaned_allowed if rid in by_id]
+        else:
+            scoped_routes = list(routing_config.routes)
+
         codex_connected = any(
-            r.enabled and r.provider == "openai-codex" for r in routing_config.routes
+            r.enabled and r.provider == "openai-codex" for r in scoped_routes
         ) and await is_codex_connected(self._db, self._config, now=self._now)
         enabled_routes = [
             route
-            for route in routing_config.routes
+            for route in scoped_routes
             if route.enabled
             and (modality != "vision" or route.supports_vision)
             and is_route_api_key_configured(
@@ -212,6 +224,7 @@ class FallbackLLMRouter:
         req: LLMRequest,
         *,
         preferred_tier: PreferredRouteTier | None = None,
+        allowed_route_ids: Sequence[str] | None = None,
     ) -> LLMResponse:
         routing_res, vault_keys = await asyncio.gather(
             load_effective_routing_config(self._db, self._config, now=self._now),
@@ -221,7 +234,11 @@ class FallbackLLMRouter:
         modality: RouteModality = "vision" if request_has_images(req) else "text"
 
         candidates = await self.resolve_candidate_routes(
-            routing_config, modality, vault_keys, preferred_tier=preferred_tier
+            routing_config,
+            modality,
+            vault_keys,
+            preferred_tier=preferred_tier,
+            allowed_route_ids=allowed_route_ids,
         )
         if not candidates:
             raise LLMProviderError(
@@ -241,7 +258,7 @@ class FallbackLLMRouter:
         last_error: BaseException | None = None
         primary_route_id = (
             candidates[0].id
-            if preferred_tier
+            if (preferred_tier or allowed_route_ids)
             else next((r.id for r in routing_config.routes if r.enabled), None)
         )
 
@@ -250,7 +267,11 @@ class FallbackLLMRouter:
                 if self._transient_retry_backoff_ms > 0:
                     await asyncio.sleep(self._transient_retry_backoff_ms / 1000.0)
                 candidates = await self.resolve_candidate_routes(
-                    routing_config, modality, vault_keys, preferred_tier=preferred_tier
+                    routing_config,
+                    modality,
+                    vault_keys,
+                    preferred_tier=preferred_tier,
+                    allowed_route_ids=allowed_route_ids,
                 )
 
             round_had_transient = False
@@ -408,6 +429,7 @@ class FallbackLLMRouter:
         req: LLMRequest,
         *,
         preferred_tier: PreferredRouteTier | None = None,
+        allowed_route_ids: Sequence[str] | None = None,
     ) -> AsyncIterator[LLMStreamChunk]:
         """Stream chunks from the first eligible route, falling back before the first token.
 
@@ -422,7 +444,11 @@ class FallbackLLMRouter:
         modality: RouteModality = "vision" if request_has_images(req) else "text"
 
         candidates = await self.resolve_candidate_routes(
-            routing_config, modality, vault_keys, preferred_tier=preferred_tier
+            routing_config,
+            modality,
+            vault_keys,
+            preferred_tier=preferred_tier,
+            allowed_route_ids=allowed_route_ids,
         )
         if not candidates:
             raise LLMProviderError(
@@ -441,7 +467,7 @@ class FallbackLLMRouter:
         last_error: BaseException | None = None
         primary_route_id = (
             candidates[0].id
-            if preferred_tier
+            if (preferred_tier or allowed_route_ids)
             else next((r.id for r in routing_config.routes if r.enabled), None)
         )
 

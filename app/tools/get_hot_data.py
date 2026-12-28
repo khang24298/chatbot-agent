@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 
 from app.hot_data.store import list_hot_data_sources
+from app.identity.principal import Principal
 from app.storage.db import Database
 
 
@@ -49,8 +50,15 @@ def _filter_lines_by_query(content: str, query: str) -> str:
 async def execute_get_hot_data(
     db: Database,
     args: GetHotDataArgs,
+    *,
+    principal: Principal | None = None,
 ) -> dict[str, Any]:
-    sources = await list_hot_data_sources(db, enabled_only=True, use_cache=True)
+    if principal is not None and not principal.policy_ids:
+        sources = []
+    else:
+        sources = await list_hot_data_sources(db, enabled_only=True, use_cache=True)
+        if principal is not None:
+            sources = [s for s in sources if s.policy_id in principal.policy_ids]
     available_tags = sorted({tag for s in sources for tag in s.tags})
 
     tag_filter = args.tag.lower() if args.tag else None

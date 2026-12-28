@@ -94,6 +94,7 @@ def _row_to_source(row: dict[str, Any]) -> HotDataSource:
         last_error_at=row.get("last_error_at"),
         created_at=str(row.get("created_at") or ""),
         updated_at=str(row.get("updated_at") or ""),
+        policy_id=str(row.get("policy_id") or "public"),
     )
 
 
@@ -170,7 +171,7 @@ def compose_cache_version(kb_version: str, hot_version: str) -> str:
 async def _store_hot_version(db: Database, now: datetime | None = None) -> tuple[str, bool]:
     """Recompute hot_version into kb_meta. Must run inside the caller's transaction."""
     rows = await db.fetchall(
-        """SELECT id, content_hash, tags_json, inject_mode
+        """SELECT id, content_hash, tags_json, inject_mode, policy_id
            FROM hot_data_sources
            WHERE enabled = 1 AND content_hash != ''
            ORDER BY id ASC"""
@@ -179,7 +180,8 @@ async def _store_hot_version(db: Database, now: datetime | None = None) -> tuple
     next_version = DEFAULT_HOT_DATA_VERSION
     if rows:
         seed = "\n".join(
-            f"{r['id']}:{r['content_hash']}:{r['inject_mode']}:{r['tags_json']}" for r in rows
+            f"{r['id']}:{r['content_hash']}:{r['inject_mode']}:{r['tags_json']}:{r['policy_id']}"
+            for r in rows
         )
         next_version = f"h{sha256_hex(seed)[:11]}"
 
@@ -248,6 +250,13 @@ async def upsert_hot_data_source(
 ) -> tuple[HotDataSource, str]:
     iso = _iso_utc(now)
 
+    policy_id = data.policy_id.strip()
+    if not policy_id:
+        raise ValueError("policyId must not be empty")
+    kb_row = await db.fetchone("SELECT 1 FROM knowledge_bases WHERE id = ?", (policy_id,))
+    if kb_row is None:
+        raise ValueError(f"Unknown policyId: {policy_id}")
+
     if data.input_mode == "url":
         url = (data.source_config.url or "").strip()
         if not url:
@@ -287,8 +296,8 @@ async def upsert_hot_data_source(
              priority, max_chars, refresh_interval_minutes, enabled,
              cached_content, content_hash, row_count,
              last_checked_at, last_synced_at, last_sync_origin,
-             last_error, last_error_at, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             last_error, last_error_at, created_at, updated_at, policy_id
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              input_mode = excluded.input_mode,
@@ -308,7 +317,8 @@ async def upsert_hot_data_source(
              row_count = excluded.row_count,
              last_synced_at = excluded.last_synced_at,
              last_sync_origin = excluded.last_sync_origin,
-             updated_at = excluded.updated_at""",
+             updated_at = excluded.updated_at,
+             policy_id = excluded.policy_id""",
         (
             source_id,
             data.name,
@@ -334,6 +344,7 @@ async def upsert_hot_data_source(
             existing.last_error_at if existing else None,
             existing.created_at if existing else iso,
             iso,
+            policy_id,
         ),
         now,
     )
