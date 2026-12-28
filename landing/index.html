@@ -3,154 +3,378 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Support Agent: bot bán hàng trả lời có cảm xúc, biết lúc nào cần gọi bạn</title>
-    <meta name="description" content="Bot bán hàng cho website và Zalo, chạy trên máy chủ của bạn. Nói chuyện tự nhiên, khéo khi khách chê đắt, có model dự phòng, tiết kiệm token." />
+    <title>Support Agent — Trợ lý AI bán hàng &amp; CSKH đa kênh chạy trên máy chủ của bạn</title>
+    <meta
+      name="description"
+      content="Bot AI đọc tài liệu Google Drive &amp; Sheet, nói chuyện tự nhiên như người thật, tự quyết định lúc nào gọi nhân viên, quản lý nhiều kênh &amp; nhiều bot, có model dự phòng và dạy AI khôn hơn mỗi ngày."
+    />
     <meta name="theme-color" content="#cbdacd" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23cbdacd'/%3E%3Ccircle cx='15' cy='20' r='6' fill='none' stroke='%2315291f' stroke-width='3.5'/%3E%3Cpath d='M21 13.5V27' stroke='%2315291f' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M14 9l5-4.5' stroke='%23a9211a' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23cbdacd'/%3E%3Ccircle cx='15' cy='20' r='6' fill='none' stroke='%2315291f' stroke-width='3.5'/%3E%3Cpath d='M21 13.5V27' stroke='%2315291f' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M14 9l5-4.5' stroke='%23a9211a' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&display=swap" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&display=swap"
+    />
     <link rel="stylesheet" href="styles.css" />
     <script src="main.js" defer></script>
   </head>
   <body>
-    <nav class="khung" aria-label="Chính">
-      <a class="ten" href="#">Support Agent</a>
-      <a class="nut" href="#cai">Dùng thử</a>
-    </nav>
+    <header class="thanh-dieu-huong">
+      <nav class="khung" aria-label="Điều hướng chính">
+        <a class="ten" href="#">Support Agent</a>
+        <ul class="lien-ket-nav">
+          <li><a href="#tai-lieu">Google Drive</a></li>
+          <li><a href="#tu-quyet-dinh">Chuyển người &amp; Dạy AI</a></li>
+          <li><a href="#da-kenh">Đa kênh &amp; Bot</a></li>
+          <li><a href="#ha-tang">Dự phòng &amp; Chi phí</a></li>
+        </ul>
+        <a class="nut nho" href="#cai">Dùng thử</a>
+      </nav>
+    </header>
 
     <main>
-      <header class="khung dau">
-        <div>
-          <h1>Bot bán hàng nói chuyện có cảm xúc, biết lúc nào cần gọi bạn</h1>
-          <p class="dan">Trả lời khách trên website và Zalo Bot bằng tài liệu của shop, kể cả khi khách gõ tắt, không dấu. Chạy trên máy chủ của bạn.</p>
-          <a class="nut" href="#cai">Đăng ký dùng thử</a>
-          <ul class="y-chinh">
-            <li><a href="#cam-xuc">Không trả lời cứng nhắc</a></li>
-            <li><a href="#gia">Khéo khi khách chê đắt, xin giảm</a></li>
-            <li><a href="#du-phong">Có model dự phòng</a></li>
-            <li><a href="#token">Tiết kiệm token</a></li>
+      <!-- HERO: Lợi ích cốt lõi + Hộp hội thoại tương tác 4 tình huống thật -->
+      <section class="khung dau" aria-label="Giới thiệu sản phẩm">
+        <div class="dau-noi-dung">
+          <h1>Trợ lý AI nói chuyện như người thật, biết lúc nào cần gọi bạn</h1>
+          <p class="dan">
+            Đọc trực tiếp tài liệu Google Drive và bảng giá của shop để trả lời khách trên Website, Zalo, Telegram.
+            Quản lý nhiều bot cùng lúc, có model dự phòng và dạy AI khôn hơn chỉ sau một cú bấm.
+          </p>
+          <div class="hanh-dong-dau">
+            <a class="nut" href="#cai">Đăng ký dùng thử</a>
+            <a class="nut phu" href="https://local-mcp.vietclans.org" target="_blank" rel="noopener">Xem bot chạy thật</a>
+          </div>
+          <ul class="tom-tat-nhanh" aria-label="Điểm nổi bật">
+            <li>Chạy Docker trên máy chủ của bạn (chỉ cần 1 GB RAM)</li>
+            <li>Dữ liệu &amp; API key mã hóa nằm hoàn toàn ở máy bạn</li>
+            <li>Không bịa giá, không hứa bừa khi khách xin giảm</li>
           </ul>
         </div>
-        <figure class="chat">
-          <p class="khach">shop oi e cai mai ko dc, chan qua</p>
-          <p class="bot">Ôi, loay hoay mãi mà chưa được thì nản thật ạ. Mình đừng lo, anh/chị chụp giúp em dòng báo lỗi, em xem cùng mình ngay nhé.</p>
-          <figcaption>Ví dụ minh họa</figcaption>
-        </figure>
-      </header>
 
-      <section class="muc" id="cam-xuc">
+        <div class="demo-hop" aria-label="Trình diễn tương tác các tình huống thực tế">
+          <div class="demo-tabs" role="tablist" aria-label="Chọn tình huống khách hỏi">
+            <button type="button" role="tab" aria-selected="true" data-demo="cam-xuc">Khách đang bực</button>
+            <button type="button" role="tab" aria-selected="false" data-demo="drive">Hỏi giá từ Drive</button>
+            <button type="button" role="tab" aria-selected="false" data-demo="handoff">Chê đắt &amp; gọi người</button>
+            <button type="button" role="tab" aria-selected="false" data-demo="da-bot">Khách VIP / nội bộ</button>
+          </div>
+
+          <figure class="chat demo-chat" id="heroDemoChat">
+            <div class="demo-meta" id="heroDemoMeta">
+              <span>Kênh: Zalo Bot</span>
+              <span>Giọng: Tự nhiên</span>
+            </div>
+            <div class="demo-messages" id="heroDemoMessages">
+              <p class="khach">shop oi e cai mai ko dc, chan qua</p>
+              <p class="bot">
+                Ôi, loay hoay mãi mà chưa chạy được thì nản thật ạ. Mình đừng lo, anh/chị chụp giúp em dòng báo lỗi,
+                em xem cùng mình ngay nhé.
+              </p>
+            </div>
+            <figcaption id="heroDemoCaption">Hiểu tiếng Việt không dấu, nhận ra khách đang nản và hạ giọng để trấn an trước.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- SECTION 1: Văn phong như người thật & xử lý từ chối -->
+      <section class="muc" id="van-phong">
         <div class="khung hai-cot">
           <div>
-            <h2>Trả lời như đang trò chuyện</h2>
-            <p>Bot nhận ra khách đang vội, đang bực hay đang phân vân và đổi giọng theo. Khách xưng “anh” hay “chị”, bot gọi đúng như vậy.</p>
+            <h2>Trả lời theo văn phong như con người, không phải menu bấm số</h2>
+            <p class="dan-nho">
+              Bot nhận ra khách đang vội, đang bực hay đang phân vân để điều chỉnh giọng điệu.
+              Khách xưng “anh” hay “chị”, bot gọi đúng như vậy — ngay cả khi khách gõ tắt, không dấu.
+            </p>
+            <ul class="danh-sach-y">
+              <li>Tùy chỉnh độ thân mật (1–5), cách xưng hô, cụm từ cấm và độ dài đoạn phù hợp màn hình điện thoại.</li>
+              <li>Khách chê đắt hay xin giảm giá: bot giải thích giá trị đúng theo tài liệu, không hứa bừa chính sách không có.</li>
+              <li>Mỗi kênh chat có thể ghi đè giọng riêng (Zalo ngắn gọn, Website đầy đủ, Email trang trọng).</li>
+            </ul>
           </div>
           <div class="so-sanh">
             <figure class="chat cu">
-              <figcaption>Bot kịch bản</figcaption>
-              <p class="khach">đợi nãy giờ ko ai trả lời</p>
-              <p class="bot">Vui lòng chọn: 1. Bảng giá. 2. Hỗ trợ.</p>
+              <figcaption>Bot kịch bản cũ</figcaption>
+              <p class="khach">đợi nãy giờ ko ai trả lời, giá đắt vậy</p>
+              <p class="bot">Vui lòng chọn: 1. Bảng giá. 2. Hỗ trợ kỹ thuật. 3. Gặp tư vấn viên.</p>
             </figure>
             <figure class="chat">
-              <figcaption>Support Agent (minh họa)</figcaption>
-              <p class="khach">đợi nãy giờ ko ai trả lời</p>
-              <p class="bot">Dạ em xin lỗi để mình phải chờ ạ. Em đây rồi, mình đang cần em giúp chuyện gì ạ?</p>
+              <figcaption>Support Agent (chế độ sales-pro)</figcaption>
+              <p class="khach">đợi nãy giờ ko ai trả lời, giá đắt vậy</p>
+              <p class="bot">
+                Dạ em xin lỗi để mình phải chờ ạ. Em hiểu chi phí là điều anh/chị cần cân kỹ — mình có thể dùng thử bản
+                Free trước để xem có tiết kiệm thời gian cho team không nhé ạ.
+              </p>
             </figure>
           </div>
         </div>
       </section>
 
-      <section class="muc dam" id="gia">
+      <!-- SECTION 2: Đọc tài liệu trực tiếp từ Google Drive & Bảng giá nóng -->
+      <section class="muc trang" id="tai-lieu">
         <div class="khung">
-          <h2>Khách chê đắt hay xin giảm giá, bot không hứa bừa</h2>
-          <p class="dan">Shop không có chính sách giảm giá thì bot nói rõ, rồi xử lý theo ý khách.</p>
-          <div class="ba-cot">
-            <article>
-              <h3>Mời dùng thử trước</h3>
-              <p>Shop có bản dùng thử thì bot gợi ý, để khách tự thấy có đáng không. Không hối thúc.</p>
-            </article>
-            <article>
-              <h3>Nói vì sao đáng tiền</h3>
-              <p>Bot nêu chức năng, công việc nhanh hơn ra sao, khách tiết kiệm được gì, dựa trên tài liệu của bạn.</p>
-            </article>
-            <article>
-              <h3>Gọi người vào</h3>
-              <p>Khách muốn mua mà còn vướng giá, bot gửi phiếu liên hệ và báo cho bạn qua email hoặc webhook.</p>
-            </article>
+          <div class="tieu-de-muc">
+            <h2>AI trả lời từ tài liệu trên Google Drive, đổi bảng giá là khớp ngay</h2>
+            <p class="dan">
+              Không cần copy-paste thủ công vào hàng chục kịch bản. Toàn bộ tài liệu hướng dẫn, FAQ và bảng giá
+              của bạn đều thành bộ nhớ sống cho bot.
+            </p>
           </div>
-          <div class="ba-chat">
-            <figure class="chat">
-              <p class="khach">phí cài 100k với 20k/tháng cũng hơi cao với sinh viên, có giảm giá không shop?</p>
-              <p class="bot">Dạ em hiểu băn khoăn của anh/chị, sinh viên thì chi phí cần tính kỹ. Mình có thể dùng bản Free (0đ) trải nghiệm trước. Hiện bên em chưa có chính sách giảm giá riêng ạ.</p>
-              <figcaption>Rút gọn từ một câu trả lời trong bộ thử, shop bán phần mềm</figcaption>
-            </figure>
-            <figure class="chat">
-              <p class="khach">GitHub đầy đồ miễn phí, sao phải trả 20k/tháng?</p>
-              <p class="bot">Dạ em hiểu băn khoăn của anh/chị ạ. Đúng là có nhiều bản miễn phí, nhưng gói Pro làm được thêm:</p>
-              <p class="bot">• <strong>Giao việc dài</strong> cho agent chạy ngầm, mình không phải ngồi canh.<br />• <strong>Sửa tới 50 file</strong> trong một lượt.<br />• <strong>Tiết kiệm tới x3 token</strong> trên khung chat web.</p>
-              <figcaption>Rút gọn từ một câu trả lời trong bộ thử, shop bán phần mềm</figcaption>
-            </figure>
-            <figure class="chat">
-              <p class="khach">mình tính mua gói trọn đời cho rẻ, shop giảm còn 15k/tháng được không?</p>
-              <p class="bot">Dạ hiện tại bên em chưa có chính sách giảm giá hay gói trọn đời anh/chị ạ, gói Pro đang là 20.000đ/tháng/máy. Nếu mình muốn trao đổi thêm qua Zalo, em gửi phiếu liên hệ ngay nhé ạ?</p>
-              <p class="phieu"><strong>Phiếu liên hệ</strong> Chủ shop được báo, kèm nội dung khách hỏi.</p>
-              <figcaption>Rút gọn từ một câu trả lời trong bộ thử, shop bán phần mềm</figcaption>
-            </figure>
-          </div>
-          <p class="chu-thich">Cách xử lý này có ở chế độ <b>sales-pro</b>, bật trong trang quản trị.</p>
-        </div>
-      </section>
 
-      <section class="muc" id="du-phong">
-        <div class="khung hai-cot">
-          <div>
-            <h2>Một model lỗi, model khác trả lời tiếp</h2>
-            <p>Bạn xếp sẵn nhiều model dự phòng. Nhà cung cấp đang dùng gặp lỗi, bot tự chuyển sang nhà kế tiếp, khách không phải nhắn lại.</p>
-            <p class="chu-thich">Nên cấu hình ít nhất hai nhà cung cấp. Nếu tất cả cùng lỗi thì bot không trả lời được.</p>
+          <div class="hai-cot-deu">
+            <article class="khung-tinh-nang">
+              <h3>Đồng bộ Google Drive &amp; tài liệu Markdown</h3>
+              <p>
+                Nối trực tiếp thư mục Google Drive hoặc tải file <code>.md</code> / <code>.txt</code>.
+                Hệ thống tự tách đoạn, tìm kiếm kết hợp ngữ nghĩa và từ khóa tiếng Việt để trích đúng 4 đoạn liên quan nhất.
+              </p>
+              <p class="chu-thich">Tách nhiều kho tài liệu riêng (Kho chung, Kho VIP, Kho nội bộ) cho từng bot.</p>
+            </article>
+
+            <article class="khung-tinh-nang">
+              <h3>Hot-Data từ Google Sheet: sửa giá là áp dụng ngay</h3>
+              <p>
+                Bảng giá, tồn kho, chương trình khuyến mãi hay lịch bảo trì thay đổi liên tục? Nối thẳng link Google Sheet,
+                CSV, JSON hoặc Webhook — bot đọc trực tiếp dữ liệu mới nhất mà không cần re-index vector.
+              </p>
+              <p class="chu-thich">Tự động làm mới theo lịch (VD: mỗi 15 phút) hoặc bấm đồng bộ ngay.</p>
+            </article>
           </div>
-          <ol class="chuoi" aria-label="Thứ tự chuyển model, ví dụ">
-            <li class="loi"><b>Model chính</b><span>đang lỗi</span></li>
-            <li class="chay"><b>Dự phòng 1</b><span>đang trả lời khách</span></li>
-            <li><b>Dự phòng 2</b><span>chờ sẵn</span></li>
+
+          <ol class="luong-du-lieu" aria-label="Luồng xử lý tài liệu">
+            <li>
+              <strong>1. Nguồn của bạn</strong>
+              <span>Google Drive, Google Sheet, file Markdown</span>
+            </li>
+            <li>
+              <strong>2. Tìm đúng đoạn cần thiết</strong>
+              <span>RAG tiếng Việt + Hot-Data theo từ khóa</span>
+            </li>
+            <li>
+              <strong>3. Trả lời đúng sự thật</strong>
+              <span>Đúng giá, đúng tính năng, không bịa đặt</span>
+            </li>
           </ol>
         </div>
       </section>
 
-      <section class="muc trang" id="token">
+      <!-- SECTION 3 (DEEP FOREST): Tự quyết định gọi người & Dạy AI khôn hơn -->
+      <section class="muc dam" id="tu-quyet-dinh">
         <div class="khung">
-          <h2>Ít tốn token ngay từ thiết kế</h2>
-          <p class="dan">Bot không gửi cả kho tài liệu cho model mỗi lần khách hỏi.</p>
-          <div class="bon-o">
+          <div class="tieu-de-muc">
+            <h2>Biết lúc nào cần gọi con người — và học khôn hơn sau mỗi lần bạn sửa</h2>
+            <p class="dan">
+              AI không cố trả lời bằng mọi giá, cũng không lặp lại lỗi cũ. Bạn luôn nắm quyền kiểm soát cuộc trò chuyện.
+            </p>
+          </div>
+
+          <div class="hai-cot-deu">
+            <!-- Pillar A: Auto Handoff & Human Takeover -->
+            <div class="khoi-dam">
+              <h3>Tự động quyết định khi nào cần người vào hỗ trợ</h3>
+              <p>
+                Khi khách muốn thương lượng riêng, yêu cầu xuất hóa đơn VAT, gặp lỗi khó sau vài lượt hoặc có dấu hiệu không hài lòng,
+                AI tự tạo <strong>Phiếu liên hệ</strong> và báo ngay cho bạn qua Email hoặc Telegram.
+              </p>
+              <figure class="chat">
+                <p class="khach">bên anh 25 máy cần xuất hóa đơn VAT, giảm thêm chút được ko em?</p>
+                <p class="bot">
+                  Dạ nhu cầu 25 máy kèm xuất VAT em chuyển ngay cho bạn phụ trách doanh nghiệp báo gói tốt nhất cho anh nhé ạ.
+                </p>
+                <p class="phieu">
+                  <strong>Phiếu liên hệ · Tự động gắn cờ</strong>
+                  Đã báo chủ shop kèm tóm tắt nhu cầu (25 máy, cần VAT). Nhân viên bấm <em>Tạm dừng AI 1 giờ</em> để nhắn trực tiếp.
+                </p>
+              </figure>
+            </div>
+
+            <!-- Pillar B: Teach Bot / Golden Q&A Flywheel -->
+            <div class="khoi-dam">
+              <h3>Dạy AI trả lời khôn hơn chỉ với 1 cú bấm</h3>
+              <p>
+                Đọc lại hội thoại, thấy câu nào AI trả lời chưa đúng ý? Bấm <strong>“Dạy Bot / Lưu câu mẫu”</strong>,
+                chỉnh lại đúng cách bạn muốn nói. Câu mẫu được lưu vào bộ nhớ ưu tiên để lần sau khách hỏi tương tự, AI trả lời chuẩn ngay.
+              </p>
+
+              <div class="day-bot-demo">
+                <div class="day-bot-nut" role="group" aria-label="Xem trước và sau khi dạy bot">
+                  <button type="button" class="active" data-teach="before">Trước khi dạy</button>
+                  <button type="button" data-teach="after">Sau 1 cú bấm “Dạy Bot”</button>
+                </div>
+                <figure class="chat" id="teachDemoChat">
+                  <p class="khach">có cài được trên MacBook M1 không shop?</p>
+                  <p class="bot" id="teachDemoReply">
+                    Sản phẩm hỗ trợ hệ điều hành macOS và Windows. Bạn có thể tham khảo tài liệu hướng dẫn cài đặt.
+                  </p>
+                  <figcaption id="teachDemoNote">Hơi chung chung, chưa nêu rõ điểm khách quan tâm.</figcaption>
+                </figure>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: Quản lý nhiều kênh bán hàng & nhiều Bot Agent cùng lúc -->
+      <section class="muc" id="da-kenh">
+        <div class="khung">
+          <div class="tieu-de-muc">
+            <h2>Quản lý nhiều kênh bán hàng và nhiều Bot Agent trên một bảng điều khiển</h2>
+            <p class="dan">
+              Mỗi kênh chat gắn độc lập một Bot riêng, một kho tài liệu riêng và phân quyền dữ liệu theo từng nhóm khách
+              (<code>guest</code>, <code>vip</code>, <code>staff</code>) — tài liệu nội bộ không bao giờ lọt ra ngoài.
+            </p>
+          </div>
+
+          <div class="bang-dieu-phoi" role="region" aria-label="Ví dụ phân bổ nhiều kênh và nhiều bot">
+            <article class="kenh-hang">
+              <div class="kenh-ten">
+                <strong>Website bán hàng</strong>
+                <span>Widget nhúng 1 dòng</span>
+              </div>
+              <div class="kenh-bot">
+                <strong>Bot Tư vấn Bán hàng</strong>
+                <span>Kho chung + Bảng giá Sheet · Chế độ <code>sales-pro</code></span>
+              </div>
+              <div class="kenh-quyen">Role mặc định: <code>guest</code></div>
+            </article>
+
+            <article class="kenh-hang">
+              <div class="kenh-ten">
+                <strong>Zalo Bot / OA</strong>
+                <span>Hỗ trợ sau bán hàng</span>
+              </div>
+              <div class="kenh-bot">
+                <strong>Bot CSKH &amp; Kỹ thuật</strong>
+                <span>Kho Hướng dẫn cài đặt + Tra cứu lỗi · Giọng ngắn gọn</span>
+              </div>
+              <div class="kenh-quyen">Nhân viên có thể tiếp quản ngay</div>
+            </article>
+
+            <article class="kenh-hang">
+              <div class="kenh-ten">
+                <strong>Telegram Đại lý</strong>
+                <span>Nhóm đối tác &amp; nội bộ</span>
+              </div>
+              <div class="kenh-bot">
+                <strong>Bot Chính sách Đại lý</strong>
+                <span>Kho Chiết khấu VIP + Tài liệu nội bộ · Model ưu tiên riêng</span>
+              </div>
+              <div class="kenh-quyen">Phân quyền theo User ID: <code>vip</code></div>
+            </article>
+          </div>
+
+          <div class="ba-cot">
             <article>
-              <h3>Tìm đúng đoạn (RAG)</h3>
-              <p>Mỗi câu hỏi chỉ kèm tối đa 4 đoạn tài liệu liên quan nhất.</p>
+              <h3>Mỗi bot một cá tính &amp; bộ công cụ</h3>
+              <p>Tùy chọn hướng dẫn, kho tài liệu, danh sách công cụ, model và nhiệt độ (temperature) riêng cho từng bot.</p>
             </article>
             <article>
-              <h3>Xếp hạng lại (rerank)</h3>
-              <p>Gộp kết quả tìm theo từ khóa và theo ý nghĩa, đoạn khớp nhất lên đầu.</p>
+              <h3>Phân quyền nhân sự quản trị</h3>
+              <p>Cấp khóa riêng cho chủ shop (<code>owner</code>), biên tập tài liệu (<code>editor</code>), CSKH (<code>agent</code>) và kiểm toán (<code>auditor</code>).</p>
             </article>
             <article>
-              <h3>Chọn model theo câu hỏi</h3>
-              <p>Ở chế độ sales-pro, bộ quyết định phân câu dễ cho model nhanh, câu khó cho model mạnh.</p>
-            </article>
-            <article>
-              <h3>Trần mỗi ngày</h3>
-              <p>Đặt giới hạn token để chi phí không tăng bất ngờ.</p>
+              <h3>Hộp thư hợp nhất một chỗ</h3>
+              <p>Theo dõi toàn bộ hội thoại từ Website, Zalo, Telegram trên một màn hình, lọc nhanh các phiên cần người xử lý.</p>
             </article>
           </div>
         </div>
       </section>
 
-      <section class="khung cai" id="cai">
-        <h2>Đăng ký dùng thử sớm</h2>
-        <p class="dan">Đang mở thử cho shop và agency. Cần máy chủ chạy Docker, 1 GB RAM.</p>
-        <div class="lien-he">
-          <a class="nut" href="https://t.me/khangnguyen81" target="_blank" rel="noopener">Nhắn Telegram @khangnguyen81</a>
-          <button class="nut phu" id="chep-email" type="button" data-email="contacts@vietclans.org">Chép email</button>
-          <a class="nut phu" href="https://local-mcp.vietclans.org" target="_blank" rel="noopener">Xem bot chạy thật</a>
+      <!-- SECTION 5: Model Fallback tương tác + Tiết kiệm token & Self-host -->
+      <section class="muc trang" id="ha-tang">
+        <div class="khung hai-cot">
+          <div>
+            <h2>Một model lỗi, model khác trả lời tiếp — khách không hề biết</h2>
+            <p class="dan-nho">
+              Bạn xếp sẵn chuỗi model dự phòng (Gemini, OpenAI, OpenRouter, NVIDIA NIM, ChatGPT Codex OAuth).
+              Nhà cung cấp đang dùng gặp lỗi hay quá tải, hệ thống tự chuyển ngay sang model kế tiếp và đặt cooldown tự động.
+            </p>
+            <div class="hanh-dong-nho">
+              <button type="button" class="nut phu nho" id="simFallbackBtn">Giả lập lỗi Model chính</button>
+              <span class="chu-thich-inline" id="simFallbackStatus" role="status">Model chính đang hoạt động bình thường.</span>
+            </div>
+          </div>
+
+          <ol class="chuoi" id="fallbackChain" aria-label="Thứ tự chuyển model dự phòng">
+            <li class="chay" data-step="0">
+              <b>Model chính · Gemini 2.5 Flash</b>
+              <span>đang trả lời khách</span>
+            </li>
+            <li data-step="1">
+              <b>Dự phòng 1 · GPT-4o-mini</b>
+              <span>chờ sẵn</span>
+            </li>
+            <li data-step="2">
+              <b>Dự phòng 2 · NIM Nemotron VL</b>
+              <span>chờ sẵn</span>
+            </li>
+          </ol>
         </div>
-        <p class="chu-thich" id="chep" role="status">Nhắn Telegram @khangnguyen81 hoặc gửi về contacts@vietclans.org để nhận gói cài đặt.</p>
+
+        <div class="khung">
+          <div class="bon-o">
+            <article>
+              <h3>Tìm đúng đoạn (RAG)</h3>
+              <p>Không nhồi cả kho tài liệu vào mỗi lượt — chỉ kèm tối đa 4 đoạn khớp nhất để giảm mạnh tiền token.</p>
+            </article>
+            <article>
+              <h3>Phân luồng câu dễ / câu khó</h3>
+              <p>Decision Router tự đẩy câu hỏi đơn giản cho model nhanh, chỉ dùng model mạnh cho câu chốt đơn khó.</p>
+            </article>
+            <article>
+              <h3>Cache thông minh 2 tầng</h3>
+              <p>Câu hỏi lặp lại được trả lời gần như tức thì với chi phí 0đ, tự xóa cache khi bạn cập nhật tài liệu.</p>
+            </article>
+            <article>
+              <h3>Kho khóa mã hóa AES-256</h3>
+              <p>Chạy Docker trên máy chủ riêng, API key lưu mã hóa trong SQLite, có trần hạn mức mỗi ngày.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 6: Quy trình triển khai 3 bước & CTA -->
+      <section class="khung cai" id="cai">
+        <div class="cai-hop">
+          <h2>Bắt đầu vận hành trên máy chủ của bạn</h2>
+          <p class="dan">
+            Đang mở đăng ký dùng thử sớm cho shop, doanh nghiệp SME và agency. Chỉ cần VPS chạy Docker, 1 GB RAM.
+          </p>
+
+          <ol class="ba-buoc" aria-label="3 bước bắt đầu">
+            <li><strong>Bước 1</strong><span>Chạy Docker Compose một lệnh, mở trang quản trị <code>/admin</code>.</span></li>
+            <li><strong>Bước 2</strong><span>Nối Google Drive / Sheet, nhập API key và chọn kênh Website, Zalo, Telegram.</span></li>
+            <li><strong>Bước 3</strong><span>Bật bot chạy thật, theo dõi hội thoại và bấm “Dạy Bot” để ngày càng chuẩn hơn.</span></li>
+          </ol>
+
+          <div class="lien-he">
+            <a class="nut" href="https://zalo.me/0899347839" target="_blank" rel="noopener">Nhắn Zalo 0899 347 839</a>
+            <button class="nut phu" id="chep-email" type="button" data-email="contacts@vietclans.org">Chép email liên hệ</button>
+            <a class="nut phu" href="https://local-mcp.vietclans.org" target="_blank" rel="noopener">Xem bot chạy thật</a>
+          </div>
+          <p class="chu-thich" id="chep" role="status">
+            Nhắn Zalo 0899 347 839 hoặc gửi về contacts@vietclans.org để nhận gói cài đặt và hướng dẫn triển khai.
+          </p>
+        </div>
       </section>
     </main>
+
+    <footer class="chan-trang">
+      <div class="khung chan-noi-dung">
+        <div class="chan-thuong-hieu">
+          <strong>Support Agent</strong>
+          <p class="chan-slogan">Agent CRM đa kênh, nói chuyện có hồn, chốt đơn có tầm.</p>
+        </div>
+        <div class="chan-lien-ket">
+          <a href="https://zalo.me/0899347839" target="_blank" rel="noopener">Zalo 0899 347 839</a>
+          <a href="mailto:contacts@vietclans.org">contacts@vietclans.org</a>
+          <a href="https://local-mcp.vietclans.org" target="_blank" rel="noopener">Xem bot chạy thật</a>
+        </div>
+      </div>
+    </footer>
   </body>
 </html>
