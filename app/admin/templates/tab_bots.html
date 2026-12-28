@@ -1,0 +1,402 @@
+<!-- TAB: BOTS & CHANNELS + CHAT ROLES -->
+<section id="tab-bots" class="panel">
+  <div class="card" style="padding:10px 14px">
+    <div class="row between">
+      <div class="segmented" role="tablist" aria-label="Quản lý Kênh, Bot và Vai trò">
+        <button class="btn sm primary" id="subTabBotsBtn" data-bots-sub="channels">Kênh &amp; Bot</button>
+        <button class="btn sm" id="subTabRolesBtn" data-bots-sub="roles" data-perm="roles:read">Vai trò &amp; Phân quyền dữ liệu</button>
+      </div>
+      <span class="muted">Mặc định khách mang role <code>guest</code>. Gán role theo User ID để mở rộng dữ liệu &amp; công cụ theo từng khách.</span>
+    </div>
+  </div>
+
+  <div id="botsSubChannels">
+    <div class="card" data-perm="channels:read">
+      <div class="section-head">
+        <div>
+          <h3>Kênh chat</h3>
+          <div class="muted">Mỗi kênh chọn độc lập Bot trả lời và Role mặc định. "Bot mặc định" là bot trong tab Persona &amp; Sales.</div>
+        </div>
+        <div class="row">
+          <button class="btn sm primary" id="newChannelBtn" data-perm="channels:write">+ Thêm kênh</button>
+          <button class="btn sm" id="reloadBotsBtn">Làm mới</button>
+        </div>
+      </div>
+      <div id="channelsWrap" style="overflow:auto"></div>
+      <div id="channelForm" class="inset" style="display:none">
+        <strong id="channelFormTitle"></strong>
+        <div id="channelHelp" class="muted" style="margin:4px 0 10px"></div>
+        <div class="grid grid-2">
+          <label class="field" id="channelTypeField">Loại kênh <select id="channelType"></select></label>
+          <label class="field">Tên hiển thị <input id="channelName" maxlength="80" autocomplete="off" /></label>
+          <label class="field">Bot trả lời <select id="channelAgent"></select></label>
+          <label class="field">Role mặc định <select id="channelDefaultRole"></select></label>
+        </div>
+        <div id="channelCredentials" class="grid grid-2" style="margin-top:10px"></div>
+        <label class="field" style="margin-top:10px">
+          Lời báo ở tin đầu tiên
+          <textarea id="channelDisclosure" rows="2" maxlength="1000" placeholder="Để trống: dùng câu có sẵn, báo khách đây là AI và tin nhắn được lưu."></textarea>
+        </label>
+        <div class="row" style="margin-top:10px">
+          <label class="check"><input type="checkbox" id="channelEnabled" checked /> Đang bật</label>
+          <button class="btn sm primary" id="saveChannelBtn">Lưu kênh</button>
+          <button class="btn sm" id="closeChannelBtn">Đóng</button>
+        </div>
+      </div>
+      <div id="voiceForm" class="inset" style="display:none">
+        <strong id="voiceTitle"></strong>
+        <div class="muted" style="margin:4px 0 10px">Ô để trống thì kênh dùng đúng như bot. Chỉ điền chỗ kênh này cần khác. Tài liệu, giá và quy tắc luôn theo bot.</div>
+        <div id="voiceFields" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm primary" id="saveVoiceBtn" data-perm="persona:write">Lưu giọng điệu</button>
+          <button class="btn sm" id="clearVoiceBtn" data-perm="persona:write">Bỏ hết, dùng như bot</button>
+          <button class="btn sm" id="closeVoiceBtn">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="split" data-perm="bots:read">
+      <div class="card" style="padding:12px">
+        <div class="row between" style="margin-bottom:8px">
+          <strong>Bot riêng</strong>
+          <button class="btn sm primary" id="newAgentBtn" data-perm="bots:write">+ Bot mới</button>
+        </div>
+        <input id="agentSearchInput" class="search-input" type="search" placeholder="Tìm tên bot..." autocomplete="off" />
+        <div id="agentList"></div>
+      </div>
+      <div class="card">
+        <div id="agentEmpty" class="empty-state">
+          <strong>Chọn một bot riêng hoặc tạo bot mới</strong>
+          <span>Bot riêng có hướng dẫn, công cụ và kho tài liệu riêng để gán cho từng kênh chat.</span>
+        </div>
+        <div id="agentForm" style="display:none">
+          <div class="grid grid-2" style="margin-bottom:10px">
+            <label class="field">Tên bot <input id="agentName" maxlength="80" autocomplete="off" /></label>
+            <label class="field" id="agentTemplateField">Mẫu có sẵn <select id="agentTemplate"></select></label>
+          </div>
+          <label class="field">
+            Hướng dẫn cho bot
+            <textarea id="agentInstructions" rows="10" maxlength="20000" placeholder="Bot là ai, giúp khách việc gì, xưng hô thế nào, khi nào chuyển cho người phụ trách..."></textarea>
+          </label>
+          <div class="muted" style="margin-top:4px">Hệ thống tự thêm quy tắc chỉ trả lời theo tài liệu và cách viết của từng kênh.</div>
+
+          <div class="group-title">Kho tài liệu bot được đọc</div>
+          <div id="agentBases" class="check-list"></div>
+          <div class="row" style="margin-top:8px" data-perm="kb:write">
+            <input id="agentNewBase" class="inline" maxlength="80" placeholder="Tên kho mới" autocomplete="off" />
+            <button class="btn sm" id="agentNewBaseBtn">Tạo và chọn kho này</button>
+          </div>
+
+          <div class="group-title">Công cụ &amp; Chuyển người phụ trách</div>
+          <div id="agentTools" class="check-list"></div>
+          <label class="field" style="margin-top:10px;max-width:420px">
+            Khi nào được chuyển cho người phụ trách
+            <select id="agentHandoff">
+              <option value="always">Khi bot thấy cần</option>
+              <option value="after_attempts">Sau 3 lượt hỗ trợ, hoặc khi khách yêu cầu</option>
+            </select>
+          </label>
+
+          <details class="collapsible" id="agentModelDetails">
+            <summary><span class="summary-left"><span>Models &amp; Routing</span> <span id="agentModelBadge" class="badge muted">Mặc định</span></span></summary>
+            <div class="collapsible-body">
+              <div class="muted" style="margin-bottom:6px">Chọn các Route ID được phép cho bot này (để trống = dùng chuỗi fallback toàn cục). Thứ tự trong ô văn bản quyết định độ ưu tiên.</div>
+              <div id="agentRouteChecks" class="check-list" style="margin-bottom:8px"></div>
+              <label class="field" style="margin-bottom:10px">
+                Route IDs theo thứ tự ưu tiên (phân tách bởi dấu phẩy)
+                <input id="agentRouteIdsInput" placeholder="VD: nim-nemotron, gemini-flash (để trống = toàn cục)" autocomplete="off" />
+              </label>
+              <div class="grid grid-2">
+                <label class="field">
+                  Preferred Tier
+                  <select id="agentPreferredTier">
+                    <option value="auto">auto (theo Decision Router)</option>
+                    <option value="fast">fast</option>
+                    <option value="closer">closer</option>
+                  </select>
+                </label>
+                <label class="field">
+                  Decision Router Mode
+                  <select id="agentDecisionRouterMode">
+                    <option value="inherit">inherit (theo cấu hình hệ thống)</option>
+                    <option value="heuristic">heuristic</option>
+                    <option value="typesafe-jev">typesafe-jev</option>
+                  </select>
+                </label>
+                <label class="field">
+                  Temperature (0.0 – 2.0, trống = mặc định)
+                  <input id="agentTemperature" type="number" step="0.1" min="0" max="2" placeholder="VD: 0.3" />
+                </label>
+                <label class="field">
+                  Max Tokens (64 – 32768, trống = mặc định)
+                  <input id="agentMaxTokens" type="number" min="64" max="32768" placeholder="VD: 1024" />
+                </label>
+              </div>
+            </div>
+          </details>
+
+          <details class="collapsible" id="agentRetrievalDetails">
+            <summary><span class="summary-left"><span>Vector &amp; Retrieval</span> <span id="agentRetrievalBadge" class="badge muted">Mặc định</span></span></summary>
+            <div class="collapsible-body">
+              <div class="grid grid-3" style="margin-bottom:10px">
+                <label class="field">
+                  Top-K chunks (1 – 20)
+                  <input id="agentTopK" type="number" min="1" max="20" value="4" />
+                </label>
+                <label class="field">
+                  Max Context Tokens (200 – 8000)
+                  <input id="agentMaxContextTokens" type="number" min="200" max="8000" value="1200" />
+                </label>
+                <label class="field">
+                  Search Mode
+                  <select id="agentSearchMode">
+                    <option value="hybrid">hybrid (FTS5 + Vector)</option>
+                    <option value="vector">vector</option>
+                    <option value="fts">fts</option>
+                  </select>
+                </label>
+              </div>
+              <label class="check"><input type="checkbox" id="agentSemanticCache" checked /> Bật Semantic Cache cho bot này</label>
+            </div>
+          </details>
+
+          <details class="collapsible" id="agentPersonaDetails">
+            <summary><span class="summary-left"><span>Persona mặc định của Bot</span> <span id="agentPersonaBadge" class="badge muted">Kế thừa toàn cục</span></span></summary>
+            <div class="collapsible-body">
+              <div class="muted" style="margin-bottom:8px">Ô để trống sẽ kế thừa từ tab Persona &amp; Sales toàn cục. Kênh gắn bot này vẫn có thể ghi đè riêng từng mục.</div>
+              <div class="grid grid-3" style="margin-bottom:8px">
+                <label class="field">Bot tự xưng <input id="apBotPronoun" maxlength="32" placeholder="em" /></label>
+                <label class="field">Gọi khách là <input id="apUserPronoun" maxlength="32" placeholder="anh/chị" /></label>
+                <label class="field">Độ thân mật
+                  <select id="apWarmthLevel">
+                    <option value="">Kế thừa toàn cục</option>
+                    <option value="1">1 - Trang trọng</option>
+                    <option value="2">2 - Lịch sự</option>
+                    <option value="3">3 - Tự nhiên</option>
+                    <option value="4">4 - Thân thiện</option>
+                    <option value="5">5 - Thân mật</option>
+                  </select>
+                </label>
+                <label class="field">Emoji
+                  <select id="apUseEmoji">
+                    <option value="">Kế thừa toàn cục</option>
+                    <option value="none">none</option>
+                    <option value="subtle">subtle</option>
+                    <option value="friendly">friendly</option>
+                  </select>
+                </label>
+                <label class="field">Số dòng tối đa / đoạn <input id="apMaxParagraphLines" type="number" min="1" max="10" placeholder="4" /></label>
+                <label class="field">Kênh liên hệ ưu tiên
+                  <select id="apPrimaryContact">
+                    <option value="">Kế thừa toàn cục</option>
+                    <option value="zalo">Zalo</option>
+                    <option value="telegram">Telegram</option>
+                    <option value="email">Email</option>
+                  </select>
+                </label>
+              </div>
+              <div class="grid grid-4" style="margin-bottom:8px">
+                <label class="field">Zalo Phone <input id="apZaloPhone" maxlength="40" /></label>
+                <label class="field">Telegram Handle <input id="apTelegramHandle" maxlength="64" /></label>
+                <label class="field">Support Email <input id="apSupportEmail" maxlength="120" /></label>
+                <label class="field">Hotline <input id="apHotline" maxlength="40" /></label>
+              </div>
+              <label class="field" style="margin-bottom:8px">Cách chốt (Closing Style) <textarea id="apClosingStyle" rows="2" maxlength="600"></textarea></label>
+              <div class="grid grid-2" style="margin-bottom:8px">
+                <label class="field">Cụm từ cấm (mỗi dòng hoặc phân tách dấu phẩy) <textarea id="apBannedPhrases" rows="3"></textarea></label>
+                <label class="field">Strict Guardrails (mỗi dòng 1 quy tắc) <textarea id="apStrictGuardrails" rows="3"></textarea></label>
+              </div>
+              <label class="field">Ghi chú Persona <textarea id="apNotes" rows="2" maxlength="1000"></textarea></label>
+            </div>
+          </details>
+
+          <div class="row between" style="margin-top:14px">
+            <button class="btn primary" id="saveAgentBtn" data-perm="bots:write">Lưu bot</button>
+            <button class="btn danger" id="deleteAgentBtn" data-perm="bots:write">Xóa bot</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUB-TAB 2: CHAT ROLES & DATA AUTHORIZATION -->
+  <div id="botsSubRoles" style="display:none" data-perm="roles:read">
+    <div class="split" style="margin-bottom:14px">
+      <div class="card" style="padding:12px">
+        <div class="row between" style="margin-bottom:10px">
+          <strong>Chat Roles</strong>
+          <div class="row" style="gap:6px">
+            <button class="btn sm primary" id="newRoleBtn" data-perm="roles:write">+ Vai trò mới</button>
+            <button class="btn sm" id="reloadRolesBtn">Làm mới</button>
+          </div>
+        </div>
+        <div id="roleList"></div>
+      </div>
+      <div class="card">
+        <div id="roleEmpty" class="empty-state">
+          <strong>Chọn một vai trò bên trái</strong>
+          <span>Cấu hình quyền đọc kho tài liệu, công cụ, model và giới hạn tốc độ theo từng nhóm khách.</span>
+        </div>
+        <div id="roleForm" style="display:none">
+          <div class="grid grid-2" style="margin-bottom:10px">
+            <label class="field">
+              Role ID (slug: a-z, 0-9, -)
+              <input id="roleId" maxlength="40" placeholder="VD: vip, partner, staff" autocomplete="off" />
+            </label>
+            <label class="field">
+              Tên hiển thị
+              <input id="roleName" maxlength="80" placeholder="VD: Khách VIP" autocomplete="off" />
+            </label>
+          </div>
+          <label class="field" style="margin-bottom:10px">
+            Mô tả
+            <input id="roleDescription" maxlength="500" placeholder="Mô tả ngắn gọn về phạm vi quyền của vai trò này..." />
+          </label>
+
+          <div class="grid grid-2" style="margin-bottom:8px">
+            <label class="field">
+              Quyền đọc dữ liệu (KB &amp; Hot-Data)
+              <select id="roleKbAccessMode">
+                <option value="all_agent_kbs">all_agent_kbs — Tất cả kho của Bot</option>
+                <option value="allowlist">allowlist — Chỉ các kho được tick (giao với Bot)</option>
+              </select>
+            </label>
+            <label class="field">
+              Quyền dùng công cụ (Tools)
+              <select id="roleToolsMode">
+                <option value="inherit_agent">inherit_agent — Kế thừa công cụ của Bot</option>
+                <option value="allowlist">allowlist — Chỉ các công cụ được tick</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="roleBasesWrap" class="inset" style="margin-bottom:10px">
+            <div class="group-title" style="margin-top:0">Kho tài liệu được phép đọc (áp dụng chung cho RAG &amp; Hot-Data)</div>
+            <div id="roleBases" class="check-list"></div>
+          </div>
+
+          <div id="roleToolsWrap" class="inset" style="margin-bottom:10px">
+            <div class="group-title" style="margin-top:0">Công cụ được phép gọi</div>
+            <div id="roleTools" class="check-list"></div>
+          </div>
+
+          <details class="collapsible" style="margin-bottom:12px">
+            <summary><span class="summary-left"><span>Giới hạn tốc độ, Model &amp; Hành vi bổ sung</span> <span class="muted" style="font-weight:400">(Handoff, Tier, Rate limit, Routes, Cache, Instructions)</span></span></summary>
+            <div class="collapsible-body">
+              <div class="grid grid-2" style="margin-bottom:10px">
+                <label class="field">
+                  Handoff Rule
+                  <select id="roleHandoffRule">
+                    <option value="inherit">inherit (theo Bot)</option>
+                    <option value="always">always (chuyển ngay khi cần)</option>
+                    <option value="after_attempts">after_attempts (sau 3 lượt)</option>
+                    <option value="disabled">disabled (tắt chuyển người)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  Preferred Tier
+                  <select id="rolePreferredTier">
+                    <option value="inherit">inherit (theo Bot / Router)</option>
+                    <option value="fast">fast</option>
+                    <option value="closer">closer</option>
+                  </select>
+                </label>
+                <label class="field">
+                  Rate Limit / 10 phút (trống = mặc định)
+                  <input id="roleRate10m" type="number" min="1" max="10000" placeholder="VD: 30" />
+                </label>
+                <label class="field">
+                  Rate Limit / ngày (trống = mặc định)
+                  <input id="roleRateDay" type="number" min="1" max="100000" placeholder="VD: 500" />
+                </label>
+              </div>
+
+              <div class="inset" style="margin-bottom:10px">
+                <div class="group-title" style="margin-top:0">Route IDs được phép (để trống = kế thừa Bot/Global)</div>
+                <div id="roleRouteChecks" class="check-list" style="margin-bottom:8px"></div>
+                <label class="field">
+                  Allowed Route IDs (phân tách dấu phẩy)
+                  <input id="roleRouteIdsInput" placeholder="VD: gemini-flash, openai-4o-mini" autocomplete="off" />
+                </label>
+              </div>
+
+              <div style="margin-bottom:10px">
+                <label class="check"><input type="checkbox" id="roleCanUseCache" checked /> Cho phép dùng Cache câu trả lời (<code>canUseCache</code>)</label>
+              </div>
+
+              <label class="field">
+                Hướng dẫn hành vi bổ sung cho Role (additive, không vượt qua System Guardrails)
+                <textarea id="roleInstructions" rows="3" maxlength="4000" placeholder="VD: Ưu tiên trả lời chi tiết về gói Enterprise, xưng hô trang trọng..."></textarea>
+              </label>
+            </div>
+          </details>
+
+          <div class="row between">
+            <button class="btn primary" id="saveRoleBtn" data-perm="roles:write">Lưu vai trò</button>
+            <button class="btn danger" id="deleteRoleBtn" data-perm="roles:write">Xóa vai trò</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="userRolesCard">
+      <div class="section-head">
+        <div>
+          <h3>Gán Role theo User ID trên từng kênh <span id="userRoleDefaultBadge" class="badge muted" style="margin-left:6px"></span></h3>
+          <div class="muted">User chưa có trong danh sách sẽ tự động dùng Role mặc định của kênh.</div>
+        </div>
+        <div class="row" style="gap:6px">
+          <select id="userRoleChannel" class="inline" aria-label="Chọn kênh"></select>
+          <input id="userRoleSearch" class="inline" type="search" placeholder="Tìm User ID / tên..." autocomplete="off" />
+          <select id="userRoleFilter" class="inline" aria-label="Lọc theo Role"></select>
+          <button class="btn sm" id="reloadUserRolesBtn">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="inset" style="margin-bottom:12px" data-perm="roles:write">
+        <div class="grid grid-4" style="align-items:end">
+          <label class="field">
+            User ID trên kênh
+            <input id="urUserId" maxlength="200" placeholder="VD: 123456789" autocomplete="off" />
+          </label>
+          <label class="field">
+            Role
+            <select id="urRoleId"></select>
+          </label>
+          <label class="field">
+            Tên gợi nhớ (tuỳ chọn)
+            <input id="urDisplayName" maxlength="120" placeholder="VD: Anh Minh - VIP" autocomplete="off" />
+          </label>
+          <label class="field">
+            Ghi chú (tuỳ chọn)
+            <input id="urNote" maxlength="500" placeholder="VD: Khách doanh nghiệp" autocomplete="off" />
+          </label>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm primary" id="saveUserRoleBtn" type="button">Lưu phân quyền User</button>
+          <button class="btn sm" id="clearUserRoleFormBtn" type="button">Xóa trắng</button>
+        </div>
+      </div>
+
+      <div id="userRolesTableWrap" style="overflow:auto"><div class="muted">Chọn một kênh để xem danh sách phân quyền User.</div></div>
+    </div>
+
+    <details class="collapsible card-collapsible" id="rolePreviewCard">
+      <summary><span class="summary-left"><span>Kiểm tra quyền thực tế (Access Preview Simulator)</span> <span class="muted" style="font-weight:400">Mô phỏng KB, Hot-Data, Tools, Model và Rate Limit</span></span></summary>
+      <div class="collapsible-body">
+        <div class="row" style="align-items:end;gap:10px">
+          <label class="field" style="min-width:220px">
+            Kênh
+            <select id="previewChannel"></select>
+          </label>
+          <label class="field" style="flex:1;min-width:220px">
+            User ID (để trống = khách ẩn danh / mặc định kênh)
+            <input id="previewUserId" maxlength="200" placeholder="VD: 123456789 hoặc để trống" autocomplete="off" />
+          </label>
+          <button class="btn primary" id="runRolePreviewBtn" type="button">Kiểm tra quyền</button>
+        </div>
+        <div id="rolePreviewOut" style="margin-top:10px"></div>
+      </div>
+    </details>
+  </div>
+</section>

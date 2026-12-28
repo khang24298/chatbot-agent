@@ -1,0 +1,48 @@
+<!-- TAB: ACCESS KEYS & AUDIT LOG -->
+<section id="tab-access" class="panel">
+  <div class="card" data-perm="access:manage">
+    <div style="margin-bottom:12px">
+      <h3 style="margin:0 0 4px">Khóa quản trị (Admin Keys)</h3>
+      <div class="muted"><code>owner</code>: toàn quyền · <code>editor</code>: tài liệu, bot riêng, hot-data, persona, Golden QA, decision router · <code>agent</code>: hội thoại · <code>auditor</code>: nhật ký, số liệu (chỉ xem)</div>
+    </div>
+    <div class="grid grid-3" style="margin-bottom:12px;align-items:end">
+      <label class="field">
+        Tên nhân viên / mục đích
+        <input id="accessKeyName" maxlength="80" placeholder="VD: Lan - CSKH" autocomplete="off" />
+      </label>
+      <label class="field">
+        Vai trò (Role)
+        <select id="accessKeyRole">
+          <option value="agent">agent</option>
+          <option value="editor">editor</option>
+          <option value="auditor">auditor</option>
+          <option value="owner">owner</option>
+        </select>
+      </label>
+      <div class="row">
+        <button type="button" class="btn primary" id="createAccessKeyBtn">Tạo khóa mới</button>
+      </div>
+    </div>
+    <div id="newTokenBox" class="token-box" style="display:none">
+      <div style="margin-bottom:6px"><strong>Copy key này ngay — chỉ hiển thị một lần.</strong></div>
+      <div class="row">
+        <code id="newTokenValue"></code>
+        <button type="button" class="btn sm" id="copyTokenBtn">Copy</button>
+        <button type="button" class="btn sm" id="hideTokenBtn">Đã lưu, ẩn đi</button>
+      </div>
+    </div>
+    <div id="accessKeysWrap"></div>
+  </div>
+
+  <div class="card" data-perm="audit:read">
+    <div class="section-head">
+      <div>
+        <h3>Nhật ký thao tác (Audit Log)</h3>
+        <div class="muted">Thao tác ghi và lượt xem chi tiết hội thoại, lưu 180 ngày.</div>
+      </div>
+      <button type="button" class="btn sm" id="reloadAuditBtn">Làm mới</button>
+    </div>
+    <div id="auditWrap" style="overflow:auto"></div>
+    <button type="button" class="btn sm" id="moreAuditBtn" style="display:none;margin-top:8px">Tải các mục cũ hơn</button>
+  </div>
+</section>

@@ -1,0 +1,33 @@
+<!-- TAB: CONVERSATIONS & FEEDBACK -->
+<section id="tab-conversations" class="panel">
+  <div class="card" style="padding:10px 14px">
+    <div class="row between">
+      <div class="row">
+        <div class="segmented" role="group" aria-label="Lọc trạng thái hội thoại">
+          <button class="btn sm" data-conv-filter="flagged">Cần xử lý (Flagged)</button>
+          <button class="btn sm" data-conv-filter="all">Tất cả</button>
+          <button class="btn sm" data-conv-filter="open">Đang mở</button>
+          <button class="btn sm" data-conv-filter="resolved">Đã xong</button>
+        </div>
+        <select id="convChannel" class="inline" aria-label="Kênh"></select>
+        <input id="convSearch" class="inline" type="search" placeholder="Tìm tên khách..." aria-label="Tìm tên khách" autocomplete="off" />
+      </div>
+      <div class="row">
+        <span id="notifyStatusBadge" class="badge muted"></span>
+        <button class="btn sm" id="reloadConvBtn">Làm mới</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="inbox-split">
+    <div class="inbox-list-pane">
+      <div id="convList"></div>
+    </div>
+    <div class="inbox-detail-pane" id="convDetailPane">
+      <div class="empty-state">
+        <strong>Chọn một hội thoại bên trái</strong>
+        <span>Xem toàn bộ lịch sử trò chuyện, tạm dừng AI để trả lời trực tiếp, hoặc lưu câu mẫu dạy bot.</span>
+      </div>
+    </div>
+  </div>
+</section>

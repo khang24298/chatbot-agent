@@ -1,0 +1,168 @@
+<!-- TAB: MODEL FALLBACK & API KEYS -->
+<section id="tab-models" class="panel active">
+  <!-- Primary Card: Ordered Model Fallback Chain -->
+  <div class="card" data-perm="models:read">
+    <div class="section-head">
+      <div class="row">
+        <h3>Chuỗi Model dự phòng (Model Fallback)</h3>
+        <span id="routingSourceBadge" class="badge muted">-</span>
+      </div>
+      <div class="row" data-perm="models:write">
+        <button class="btn sm" id="presetNimBtn">+ NIM Nemotron VL</button>
+        <button class="btn sm" id="presetGeminiBtn">+ Gemini 2.5 Flash</button>
+        <button class="btn sm" id="presetOpenAiBtn">+ OpenAI GPT-4o-mini</button>
+        <button class="btn sm" id="presetCodexBtn">+ OpenAI Codex</button>
+        <button class="btn sm primary" id="addRouteBtn">+ Route tuỳ chỉnh</button>
+      </div>
+    </div>
+
+    <div id="routesContainer"></div>
+
+    <details class="collapsible" style="margin-top:12px">
+      <summary><span class="summary-left"><span>Cài đặt Cooldown, Retry &amp; Khóa đã cấu hình</span></span></summary>
+      <div class="collapsible-body">
+        <div class="grid grid-3">
+          <label class="field">
+            Cooldown (giây, 0 = tắt)
+            <input id="cooldownInput" type="number" min="0" max="3600" value="60" />
+          </label>
+          <label class="field">
+            Max Retries / Route (0–1)
+            <input id="retriesInput" type="number" min="0" max="1" value="0" />
+          </label>
+          <div class="field">
+            <span>Khóa Env / Vault hiện có</span>
+            <div id="keyEnvsList" class="row" style="padding-top:4px"></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <div class="row between" style="margin-top:14px">
+      <div class="row">
+        <button class="btn primary" id="saveModelsBtn" data-perm="models:write">Lưu cấu hình Model</button>
+        <button class="btn" id="reloadModelsBtn">Làm mới</button>
+        <button class="btn" id="resetCooldownBtn" data-perm="models:write">Xóa toàn bộ Cooldown</button>
+      </div>
+      <button class="btn danger" id="revertModelsBtn" data-perm="models:write">Về mặc định Env</button>
+    </div>
+  </div>
+
+  <!-- Collapsible: API Keys Vault -->
+  <details class="collapsible card-collapsible" id="vaultCard" data-perm="secrets:read">
+    <summary>
+      <span class="summary-left">
+        <span>API Keys Vault (Mã hóa AES-256-GCM)</span>
+        <span id="vaultCountBadge" class="badge muted">0 khóa</span>
+      </span>
+    </summary>
+    <div class="collapsible-body">
+      <div class="row between" style="margin-bottom:10px">
+        <div class="muted">Khóa trong Vault ghi đè biến môi trường container; chỉ ghi một chiều, không hiển thị lại plaintext. Thêm <code>TAVILY_API_KEY</code> (tavily.com) để bot tra web.</div>
+        <button class="btn sm" id="toggleVaultListBtn">Ẩn danh sách</button>
+      </div>
+      <div class="grid grid-3" style="margin-bottom:10px;align-items:end">
+        <label class="field">
+          Tên khóa (A-Z, 0-9, _)
+          <input id="vaultKeyName" list="vaultKeyNameList" placeholder="VD: OPENAI_API_KEY hoặc GEMINI_API_KEY" autocomplete="off" />
+          <datalist id="vaultKeyNameList"></datalist>
+        </label>
+        <label class="field">
+          Giá trị khóa bí mật
+          <div class="row" style="gap:4px">
+            <input id="vaultKeyValue" type="password" placeholder="Dán API key..." autocomplete="new-password" style="flex:1" />
+            <button type="button" class="btn sm" id="toggleVaultValBtn">Hiện</button>
+          </div>
+        </label>
+        <div class="row" style="padding-bottom:1px">
+          <button type="button" class="btn primary" id="saveVaultKeyBtn">Lưu khóa</button>
+          <button type="button" class="btn" id="clearVaultFormBtn">Xóa ô</button>
+        </div>
+      </div>
+      <div id="vaultKeysWrap"></div>
+    </div>
+  </details>
+
+  <!-- Collapsible: OpenAI / ChatGPT (Codex OAuth) -->
+  <details class="collapsible card-collapsible" id="codexCard" data-perm="models:read">
+    <summary>
+      <span class="summary-left">
+        <span>OpenAI / ChatGPT (Codex OAuth)</span>
+        <span id="codexStatusBadge" class="badge muted">Chưa kết nối</span>
+      </span>
+    </summary>
+    <div class="collapsible-body">
+      <div class="row between" style="margin-bottom:8px">
+        <div id="codexStatusDetail" class="muted"></div>
+        <div class="row">
+          <button type="button" class="btn sm primary" id="codexConnectBtn" data-perm="secrets:write">Kết nối qua Device Code</button>
+          <button type="button" class="btn sm" id="codexDiscoverBtn" data-perm="models:write" style="display:none">Tìm Model</button>
+          <button type="button" class="btn sm danger" id="codexDisconnectBtn" data-perm="secrets:write" style="display:none">Ngắt kết nối</button>
+        </div>
+      </div>
+      <div id="codexDeviceBox" class="inset" style="display:none">
+        <div class="row between" style="margin-bottom:6px">
+          <div>
+            1. Mở <a id="codexVerifyLink" target="_blank" rel="noopener noreferrer"></a>
+            &nbsp;|&nbsp; 2. Nhập mã: <strong id="codexUserCode" style="font-size:16px;letter-spacing:2px;user-select:all">-</strong>
+          </div>
+          <button type="button" class="btn sm" id="codexCancelPollBtn">Hủy</button>
+        </div>
+        <div class="muted">Đang chờ xác nhận đăng nhập...</div>
+      </div>
+      <div id="codexModelsOut" class="row" style="display:none;margin-top:10px;flex-wrap:wrap;gap:6px"></div>
+    </div>
+  </details>
+
+  <!-- Collapsible: Decision Router -->
+  <details class="collapsible card-collapsible" id="decisionRouterCard" data-perm="router:read">
+    <summary>
+      <span class="summary-left">
+        <span>Decision Router</span>
+        <span id="decProviderBadge" class="badge muted">heuristic</span>
+      </span>
+    </summary>
+    <div class="collapsible-body">
+      <div class="row between" style="margin-bottom:10px">
+        <div class="muted" style="max-width:780px">Chọn <code>typesafe-jev</code> để model nhỏ xem trước câu hỏi rồi chọn giọng điệu, tra web, mức reasoning (cho route để <em>auto</em>) và hạng route. Không dùng khi persona ở chế độ <code>cost-saver</code>, khi khách gửi ảnh hoặc chỉ chào hỏi. Lỗi hay quá giờ sẽ tự lùi về <code>heuristic</code>.</div>
+        <button type="button" class="btn primary sm" id="saveDecisionCfgBtn">Lưu Decision Config</button>
+      </div>
+      <div class="grid grid-4" style="margin-bottom:10px">
+        <label class="field">
+          Provider
+          <select id="decProvider">
+            <option value="heuristic">heuristic (0đ, 0ms)</option>
+            <option value="typesafe-jev">typesafe-jev (jev-1.16.0)</option>
+          </select>
+        </label>
+        <label class="field" id="decEndpointField" style="display:none">
+          Jev Endpoint
+          <select id="decEndpoint">
+            <option value="typesafe">TypeSafe API</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+        </label>
+        <label class="field" id="decApiKeyEnvField" style="display:none">
+          API Key Vault/Env Name
+          <input id="decApiKeyEnv" placeholder="TYPESAFE_API_KEY" />
+        </label>
+        <label class="field">
+          Closer Threshold (0.05–0.95)
+          <input id="decCloserThreshold" type="number" step="0.05" min="0.05" max="0.95" value="0.35" />
+        </label>
+        <label class="field">
+          Timeout (ms, 150–3000)
+          <input id="decTimeoutMs" type="number" step="50" min="150" max="3000" value="650" />
+        </label>
+      </div>
+      <div class="row" style="gap:8px;align-items:end">
+        <label class="field" style="flex:1">
+          Live Test Decision (nhập thử câu khách hỏi)
+          <input id="decTestQuery" placeholder="VD: Bên anh 25 người cần xuất hóa đơn VAT, giá hơi cao em ơi" />
+        </label>
+        <button type="button" class="btn sm" id="runDecisionTestBtn">Live Test Decision</button>
+      </div>
+      <pre id="decTestResult" class="probe-out" style="display:none"></pre>
+    </div>
+  </details>
+</section>

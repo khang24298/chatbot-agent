@@ -1,0 +1,208 @@
+<!-- TAB: PERSONA & SALES STUDIO -->
+<section id="tab-persona" class="panel">
+  <div class="card" data-perm="persona:read">
+    <div class="section-head">
+      <div>
+        <h3>Sales Persona Studio</h3>
+        <div class="muted">Cấu hình chế độ hoạt động (<code>cost-saver</code> / <code>sales-pro</code>), xưng hô tiếng Việt tự nhiên và kịch bản bán hàng.</div>
+      </div>
+      <div class="row">
+        <span id="personaVersionBadge" class="badge muted">v: -</span>
+        <button type="button" class="btn sm" id="loadLocalMcpPresetBtn">Preset: Local MCP</button>
+        <button type="button" class="btn sm" id="loadEnterprisePresetBtn">Preset: Enterprise</button>
+        <button type="button" class="btn primary" id="savePersonaBtn">Lưu Persona</button>
+      </div>
+    </div>
+
+    <!-- Core Identity & Voice (Always visible) -->
+    <div class="grid grid-3" style="margin-bottom:10px">
+      <label class="field">
+        Chế độ (Agent Mode)
+        <select id="personaMode">
+          <option value="cost-saver">cost-saver (SMB / Free Tier)</option>
+          <option value="sales-pro">sales-pro (SME / Enterprise Sales)</option>
+        </select>
+      </label>
+      <label class="field">
+        Tên thương hiệu (Brand Name)
+        <input id="personaBrandName" placeholder="Local MCP" />
+      </label>
+      <label class="field">
+        Số dòng tối đa / đoạn (Mobile)
+        <input id="personaMaxLines" type="number" min="1" max="10" value="4" />
+      </label>
+    </div>
+
+    <label class="field" style="margin-bottom:10px">
+      Bối cảnh doanh nghiệp &amp; sản phẩm (Business Context)
+      <textarea id="personaBusinessContext" rows="3" placeholder="Mô tả ngắn gọn về doanh nghiệp &amp; sản phẩm..."></textarea>
+    </label>
+
+    <div class="grid grid-4" style="margin-bottom:10px">
+      <label class="field">
+        Bot tự xưng (VI)
+        <input id="personaBotPronoun" placeholder="em" />
+      </label>
+      <label class="field">
+        Gọi khách là (VI)
+        <input id="personaUserPronoun" placeholder="anh/chị" />
+      </label>
+      <label class="field">
+        Độ thân mật (1–5)
+        <select id="personaWarmth">
+          <option value="1">1 - Trang trọng B2B</option>
+          <option value="2">2 - Lịch sự chuyên nghiệp</option>
+          <option value="3" selected>3 - Tự nhiên chuyên nghiệp</option>
+          <option value="4">4 - Thân thiện</option>
+          <option value="5">5 - Thân mật chủ shop</option>
+        </select>
+      </label>
+      <label class="field">
+        Kiểu Emoji
+        <select id="personaEmoji">
+          <option value="none">none</option>
+          <option value="subtle" selected>subtle</option>
+          <option value="friendly">friendly</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="grid grid-3" style="margin-bottom:4px">
+      <label class="field">
+        Zalo Phone
+        <input id="personaZalo" placeholder="Số Zalo (tuỳ chọn)" />
+      </label>
+      <label class="field">
+        Telegram Handle
+        <input id="personaTelegram" placeholder="@khangnguyen81" />
+      </label>
+      <label class="field">
+        Support Email
+        <input id="personaEmail" placeholder="contacts@vietclans.org" />
+      </label>
+    </div>
+
+    <!-- Collapsible 1: Sales Playbook -->
+    <details class="collapsible">
+      <summary><span class="summary-left"><span>Kịch bản bán hàng (Sales Playbook)</span> <span class="muted" style="font-weight:400">(Discovery, Xử lý từ chối, Cách chốt)</span></span></summary>
+      <div class="collapsible-body">
+        <div class="grid grid-3">
+          <label class="field">
+            Discovery Rule
+            <textarea id="personaDiscovery" rows="3"></textarea>
+          </label>
+          <label class="field">
+            Objection Playbook
+            <textarea id="personaObjection" rows="3"></textarea>
+          </label>
+          <label class="field">
+            Closing Style
+            <textarea id="personaClosing" rows="3"></textarea>
+          </label>
+        </div>
+      </div>
+    </details>
+
+    <!-- Collapsible 2: Guardrails & Golden Dialogues JSON -->
+    <details class="collapsible">
+      <summary><span class="summary-left"><span>Ràng buộc &amp; Hội thoại mẫu JSON</span> <span class="muted" style="font-weight:400">(Cụm từ cấm, Guardrails, Golden Dialogues VI)</span></span></summary>
+      <div class="collapsible-body">
+        <div class="grid grid-2" style="margin-bottom:10px">
+          <label class="field">
+            Banned Phrases (mỗi dòng 1 cụm từ cấm)
+            <textarea id="personaBanned" rows="4"></textarea>
+          </label>
+          <label class="field">
+            Strict Guardrails (mỗi dòng 1 quy tắc)
+            <textarea id="personaGuardrails" rows="4"></textarea>
+          </label>
+        </div>
+        <label class="field">
+          Golden Dialogues VI (JSON array: <code>[{"user":"...","assistant":"...","note":"..."}]</code>)
+          <textarea id="personaGoldenVi" rows="6" style="font-family:var(--font-mono);font-size:12px"></textarea>
+        </label>
+      </div>
+    </details>
+
+    <!-- Collapsible 3: Product Facts & Fallback Release -->
+    <details class="collapsible" id="personaFactsDetails">
+      <summary><span class="summary-left"><span>Bảng sự thật sản phẩm &amp; Phiên bản dự phòng</span> <span id="personaFactsBadge" class="badge muted">Mặc định code</span></span></summary>
+      <div class="collapsible-body">
+        <div class="row between" style="margin-bottom:10px">
+          <div class="muted">Để trống = dùng giá trị mặc định trong code. Khi nhập ở đây, bot áp dụng trực tiếp sau ~15 giây mà <strong>không cần sửa code hay rebuild Docker</strong>.</div>
+          <div class="row">
+            <button type="button" class="btn sm" id="loadDefaultFactsBtn">Nạp bảng mặc định</button>
+            <button type="button" class="btn sm" id="clearFactsOverrideBtn">Xóa ghi đè</button>
+          </div>
+        </div>
+
+        <div class="grid grid-2" style="margin-bottom:10px">
+          <label class="field">
+            Release Version dự phòng (khi manifest lỗi)
+            <input id="personaReleaseVersion" placeholder="Mặc định: 1.2.5" />
+          </label>
+          <label class="field">
+            Ngày phát hành (YYYY-MM-DD)
+            <input id="personaReleaseDate" placeholder="Mặc định: 2026-12-19" />
+          </label>
+        </div>
+
+        <label class="field" style="margin-bottom:10px">
+          Bảng sự thật sản phẩm — Tiếng Việt (ghi đè mục ## 0 trong prompt sales-pro)
+          <textarea id="personaProductFactsVi" rows="10" style="font-family:var(--font-mono);font-size:12px" placeholder="Để trống để dùng bảng mặc định trong code, hoặc bấm 'Nạp bảng mặc định' để lấy mẫu rồi sửa nhanh..."></textarea>
+        </label>
+
+        <label class="field">
+          Product Facts — English (tuỳ chọn, chèn vào prompt sales-pro tiếng Anh)
+          <textarea id="personaProductFactsEn" rows="5" style="font-family:var(--font-mono);font-size:12px" placeholder="Optional English facts table injected before Brand &amp; Business Context..."></textarea>
+        </label>
+      </div>
+    </details>
+  </div>
+
+  <div class="card" id="goldenQaCard">
+    <div class="section-head">
+      <div>
+        <h3>Golden Q&amp;A Manager ("Dạy Bot" Flywheel) <span id="gqaCountBadge" class="badge muted" style="margin-left:6px">0 active</span></h3>
+        <div class="muted">Các câu hỏi/trả lời mẫu được embed vào vector namespace <code>golden_qa</code> và tự động bơm vào ngữ cảnh khi khách hỏi câu tương tự.</div>
+      </div>
+      <div class="row">
+        <button type="button" class="btn sm" id="reloadGqaBtn">Làm mới</button>
+        <button type="button" class="btn sm primary" id="newGqaBtn" data-perm="golden:write">+ Thêm câu mẫu</button>
+      </div>
+    </div>
+
+    <div id="gqaFormBox" class="inset" style="display:none;margin-top:0;margin-bottom:12px">
+      <input type="hidden" id="gqaEditId" value="" />
+      <div class="grid grid-3" style="margin-bottom:8px">
+        <label class="field">Ngôn ngữ
+          <select id="gqaLang"><option value="vi">vi</option><option value="en">en</option></select>
+        </label>
+        <label class="field">Nhãn (Tag)
+          <select id="gqaTag">
+            <option value="objection">objection</option>
+            <option value="pricing">pricing</option>
+            <option value="product">product</option>
+            <option value="greeting">greeting</option>
+            <option value="general" selected>general</option>
+          </select>
+        </label>
+        <div class="row" style="padding-top:18px">
+          <label class="check"><input type="checkbox" id="gqaEnabled" checked /> Đang bật</label>
+        </div>
+      </div>
+      <label class="field" style="margin-bottom:8px">Câu hỏi khách
+        <textarea id="gqaQuestion" rows="2" placeholder="Câu hỏi của khách..."></textarea>
+      </label>
+      <label class="field" style="margin-bottom:8px">Câu trả lời mẫu
+        <textarea id="gqaAnswer" rows="3" placeholder="Câu trả lời mẫu chuẩn phong cách..."></textarea>
+      </label>
+      <div class="row">
+        <button type="button" class="btn sm primary" id="saveGqaBtn">Lưu câu mẫu</button>
+        <button type="button" class="btn sm" id="cancelGqaBtn">Hủy</button>
+      </div>
+    </div>
+
+    <div id="gqaTableWrap"><div class="muted">Kết nối để tải danh sách Golden Q&amp;A.</div></div>
+  </div>
+</section>

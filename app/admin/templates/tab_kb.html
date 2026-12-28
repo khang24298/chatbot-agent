@@ -1,0 +1,324 @@
+<!-- TAB: KNOWLEDGE BASE DOCS + HOT-DATA -->
+<section id="tab-kb" class="panel">
+  <div class="card" style="padding:10px 14px">
+    <div class="row between">
+      <div class="segmented" role="tablist" aria-label="Loại dữ liệu kiến thức">
+        <button class="btn sm primary" id="subTabRagBtn" data-kb-sub="rag">RAG Docs (Vector Store)</button>
+        <button class="btn sm" id="subTabHotBtn" data-kb-sub="hot" data-perm="hot:read">⚡ Hot-Data (Live / No Vector)</button>
+      </div>
+      <span class="muted">Dùng <code>{{hot:tag}}</code> trong RAG Doc để gắn nhanh Hot-Data mà không lưu vào Vector Store.</span>
+    </div>
+  </div>
+
+  <div id="kbSubRag">
+    <div class="card" style="padding:12px 16px">
+      <div class="row between">
+        <div class="row">
+          <label class="check">Kho tài liệu <select id="kbBaseFilter" class="inline"></select></label>
+          <span id="kbBaseNsBadge" class="badge muted" style="display:none"></span>
+          <span id="kbMetaSummary" class="muted"></span>
+        </div>
+        <div class="row">
+          <button class="btn sm primary" id="newDocBtn">+ Tài liệu mới</button>
+          <label class="btn sm" style="margin:0">
+            Tải lên .md/.txt
+            <input id="uploadDocInput" type="file" accept=".md,.markdown,.txt" style="display:none" />
+          </label>
+          <button class="btn sm" id="reloadKbBtn">Làm mới</button>
+        </div>
+      </div>
+
+      <details class="collapsible" style="margin-top:10px">
+        <summary><span class="summary-left"><span>Quản lý kho tài liệu &amp; đồng bộ</span> <span class="muted" style="font-weight:400">(Tạo/đổi tên/xóa kho, Reindex, Google Drive)</span></span></summary>
+        <div class="collapsible-body">
+          <div class="row">
+            <button class="btn sm" id="newBaseBtn" data-perm="kb:write">+ Kho mới</button>
+            <button class="btn sm" id="renameBaseBtn" data-perm="kb:write">Đổi tên kho</button>
+            <button class="btn sm" id="openCopyDocsBtn" data-perm="kb:write">Chép tài liệu từ kho khác</button>
+            <button class="btn sm" id="reindexAllBtn">Reindex All Vectors</button>
+            <button class="btn sm" id="syncDriveBtn">Sync Google Drive</button>
+            <button class="btn sm danger" id="deleteBaseBtn" data-perm="kb:write">Xóa kho</button>
+          </div>
+          <div id="newBaseBox" class="inset" style="display:none">
+            <div class="grid grid-3" style="align-items:end">
+              <label class="field">
+                Tên kho tài liệu mới
+                <input id="newBaseName" maxlength="80" placeholder="VD: Tài liệu VIP, Chính sách nội bộ" autocomplete="off" />
+              </label>
+              <label class="field">
+                Embedding Model (tuỳ chọn)
+                <input id="newBaseEmbedding" maxlength="120" placeholder="Để trống = dùng mặc định" autocomplete="off" />
+              </label>
+              <div style="padding-bottom:6px">
+                <label class="check"><input type="checkbox" id="newBaseIsolated" /> Tách riêng Vector Namespace (<code>kb:&lt;id&gt;</code>)</label>
+              </div>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn sm primary" id="createBaseConfirmBtn" type="button">Tạo kho</button>
+              <button class="btn sm" id="closeNewBaseBtn" type="button">Đóng</button>
+            </div>
+          </div>
+          <div id="copyDocsBox" class="inset" style="display:none">
+            <div class="muted" style="margin-bottom:6px">Tạo bản sao riêng trong kho này. Sửa bản sao không ảnh hưởng bản gốc.</div>
+            <div id="copyDocsList" class="check-list"></div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn sm primary" id="copyDocsBtn">Chép tài liệu đã chọn</button>
+              <button class="btn sm" id="closeCopyDocsBtn">Đóng</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="split">
+      <div class="card" style="padding:12px">
+        <input id="kbSearchInput" class="search-input" type="search" placeholder="Tìm nhanh tài liệu (tên, slug, danh mục)..." autocomplete="off" />
+        <div id="kbList"></div>
+      </div>
+      <div class="card">
+        <div class="grid grid-2" style="margin-bottom:10px">
+          <label class="field">
+            Tên tài liệu
+            <input id="docName" placeholder="VD: 06-custom-faq.md" />
+          </label>
+          <label class="field">
+            Kho tài liệu
+            <select id="docAccess"></select>
+          </label>
+        </div>
+
+        <details class="collapsible" style="margin-top:0;margin-bottom:10px">
+          <summary><span class="summary-left"><span>Thuộc tính tài liệu</span> <span class="muted" style="font-weight:400">(Source ID, Ngôn ngữ, Danh mục)</span></span></summary>
+          <div class="collapsible-body">
+            <div class="grid grid-3">
+              <label class="field">
+                Source ID (slug)
+                <input id="docSourceId" placeholder="VD: admin-troubleshooting-v2" />
+              </label>
+              <label class="field">
+                Ngôn ngữ
+                <select id="docLang">
+                  <option value="bilingual">bilingual</option>
+                  <option value="vi">vi</option>
+                  <option value="en">en</option>
+                </select>
+              </label>
+              <label class="field">
+                Danh mục
+                <select id="docCategory">
+                  <option value="general">general</option>
+                  <option value="pricing">pricing</option>
+                  <option value="install">install</option>
+                  <option value="troubleshooting">troubleshooting</option>
+                  <option value="security">security</option>
+                  <option value="benchmark">benchmark</option>
+                  <option value="faq">faq</option>
+                </select>
+              </label>
+            </div>
+            <div class="muted" style="margin-top:8px">Bot mặc định chỉ đọc "Kho chung". Kho khác chỉ bot được gán kho đó mới đọc (tab Bots &amp; Channels). "Chỉ nội bộ" thì không bot nào đọc.</div>
+          </div>
+        </details>
+
+        <div id="docReconstructedNote" class="muted" style="margin-bottom:6px;display:none">
+          Đang tải từ các chunk cũ (seed doc). Lưu lại để chuyển sang bản Markdown gốc sạch.
+        </div>
+        <label class="field" style="margin-bottom:10px">
+          Nội dung Markdown
+          <textarea id="docContent" rows="18" placeholder="# Tiêu đề&#10;&#10;Nhập nội dung Markdown tại đây..."></textarea>
+        </label>
+        <div class="row between">
+          <div class="row">
+            <button class="btn primary" id="saveDocBtn">Lưu &amp; Re-index</button>
+            <span id="docStats" class="muted"></span>
+          </div>
+          <button class="btn danger" id="deleteDocBtn">Xóa tài liệu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUB-TAB 2B: HOT-DATA (NON-VECTOR LIVE CONTEXT) -->
+  <div id="kbSubHot" style="display:none">
+    <div class="card" style="padding:12px 16px">
+      <div class="row between">
+        <div class="row">
+          <strong>⚡ Hot-Data (Dữ liệu nóng — 0 Vector)</strong>
+          <span id="hotMetaSummary" class="muted"></span>
+        </div>
+        <div class="row">
+          <button class="btn sm primary" id="newHotBtn">+ Thêm Hot-Data</button>
+          <button class="btn sm" id="syncAllHotBtn">Đồng bộ tất cả Link</button>
+          <button class="btn sm" id="reloadHotBtn">Làm mới</button>
+        </div>
+      </div>
+      <div id="hotTagFilters" class="row" style="margin-top:8px;flex-wrap:wrap"></div>
+    </div>
+
+    <div class="split">
+      <div class="card" style="padding:12px">
+        <div id="hotList"></div>
+      </div>
+      <div class="card">
+        <div class="grid grid-2" style="margin-bottom:10px">
+          <label class="field">
+            Tên hiển thị
+            <input id="hotName" placeholder="VD: Bảng giá &amp; Khuyến mãi" />
+          </label>
+          <label class="field">
+            ID (slug)
+            <input id="hotId" placeholder="VD: pricing-live, changelog" />
+          </label>
+          <label class="field">
+            Nguồn nhập (Input Mode)
+            <select id="hotInputMode">
+              <option value="url">🔗 Link (Sheet / Excel / CSV / JSON / MD)</option>
+              <option value="file">📄 File Upload (.xlsx / .csv / .json / .md) hoặc nhập nhanh</option>
+              <option value="webhook">🪝 Webhook Push (Provider Adapter)</option>
+            </select>
+          </label>
+          <label class="field">
+            Cách bơm vào LLM (Inject Mode)
+            <select id="hotInjectMode">
+              <option value="always">⚡ always (bơm trực tiếp mỗi lượt)</option>
+              <option value="keyword">🔑 keyword (bơm khi khớp từ khóa)</option>
+              <option value="on-demand">🔧 on-demand (LLM tự gọi get_hot_data)</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- URL-specific inputs -->
+        <div id="hotUrlSection" style="margin-bottom:10px">
+          <label class="field" style="margin-bottom:8px">
+            Source URL (Google Sheet, .xlsx, .csv, .json, .md, GitHub...)
+            <input id="hotUrl" placeholder="https://docs.google.com/spreadsheets/d/.../edit#gid=0" />
+          </label>
+          <div class="grid grid-2">
+            <label class="field">
+              Sheet Name / JSON Path (tuỳ chọn)
+              <input id="hotSelector" placeholder="Sheet1 hoặc data.pricing" />
+            </label>
+            <div class="row" style="align-items:flex-end;gap:10px">
+              <label class="check" style="padding-bottom:6px">
+                <input id="hotUseSa" type="checkbox" /> Private Sheet (Service Account)
+              </label>
+              <button class="btn sm" id="previewHotUrlBtn" type="button">Đọc &amp; Xem trước Link</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- File-specific inputs -->
+        <div id="hotFileSection" style="display:none;margin-bottom:10px">
+          <div class="row" style="margin-bottom:8px">
+            <label class="btn sm" style="margin:0">
+              Chọn File (.xlsx, .csv, .json, .md, .txt)
+              <input id="hotFileInput" type="file" accept=".xlsx,.csv,.tsv,.json,.md,.markdown,.txt" style="display:none" />
+            </label>
+            <span id="hotFileNameLabel" class="muted">Chưa chọn file (hoặc nhập nhanh nội dung bên dưới)</span>
+          </div>
+        </div>
+
+        <!-- Webhook-specific inputs -->
+        <div id="hotWebhookSection" class="inset" style="display:none;margin-bottom:10px">
+          <div class="grid grid-2" style="margin-bottom:8px">
+            <label class="field">
+              Webhook Adapter
+              <select id="hotWebhookAdapter">
+                <option value="auto">auto (tự nhận diện)</option>
+                <option value="generic">generic (raw MD/CSV hoặc JSON)</option>
+                <option value="google-apps-script">google-apps-script (Sheets push)</option>
+                <option value="github-release">github-release (auto changelog)</option>
+              </select>
+            </label>
+            <label class="field">
+              Secret Env Binding
+              <select id="hotWebhookSecretEnv">
+                <option value="HOT_DATA_WEBHOOK_SECRET">HOT_DATA_WEBHOOK_SECRET</option>
+                <option value="HOT_DATA_WEBHOOK_SECRET_1">HOT_DATA_WEBHOOK_SECRET_1</option>
+                <option value="HOT_DATA_WEBHOOK_SECRET_2">HOT_DATA_WEBHOOK_SECRET_2</option>
+                <option value="HOT_DATA_WEBHOOK_SECRET_3">HOT_DATA_WEBHOOK_SECRET_3</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid grid-2" style="margin-bottom:6px">
+            <label class="field">
+              Update Mode
+              <select id="hotUpdateMode">
+                <option value="replace">replace (bảng giá, đồng bộ toàn bộ)</option>
+                <option value="prepend">prepend (changelog, thêm lên đầu)</option>
+              </select>
+            </label>
+            <div class="field">
+              Push Endpoint
+              <input id="hotWebhookUrlDisplay" readonly style="background:var(--ngoc-nhat);font-family:var(--font-mono);font-size:12px" />
+            </div>
+          </div>
+          <div class="muted">
+            Gửi <code>POST</code> kèm header <code>X-Webhook-Secret: &lt;secret&gt;</code> hoặc <code>X-HotData-Signature: sha256=&lt;hmac&gt;</code>.
+          </div>
+        </div>
+
+        <details class="collapsible" style="margin-top:0;margin-bottom:10px">
+          <summary><span class="summary-left"><span>Cấu hình nâng cao Hot-Data</span> <span class="muted" style="font-weight:400">(Tags, từ khóa kích hoạt, cache, tần suất đồng bộ, kho)</span></span></summary>
+          <div class="collapsible-body">
+            <div class="grid grid-3" style="margin-bottom:10px">
+              <label class="field">
+                Tags (phân tách dấu phẩy)
+                <input id="hotTags" placeholder="pricing, promo, changelog" />
+              </label>
+              <label class="field">
+                Từ khóa kích hoạt (keyword / bypass)
+                <input id="hotKeywords" placeholder="giá, price, promo, khuyến mãi" />
+              </label>
+              <label class="field">
+                Kho tài liệu (Policy)
+                <select id="hotPolicyId"></select>
+              </label>
+              <label class="field">
+                Cache Policy
+                <select id="hotCachePolicy">
+                  <option value="versioned">versioned (tự xóa cache khi đổi)</option>
+                  <option value="bypass">bypass (luôn live, bỏ qua L0/L1)</option>
+                </select>
+              </label>
+              <label class="field">
+                Refresh Interval (phút, 0 = thủ công)
+                <input id="hotRefreshMin" type="number" min="0" max="10080" value="15" />
+              </label>
+              <label class="field">
+                Ngôn ngữ
+                <select id="hotLang">
+                  <option value="bilingual">bilingual</option>
+                  <option value="vi">vi</option>
+                  <option value="en">en</option>
+                </select>
+              </label>
+              <label class="field">
+                Max Chars
+                <input id="hotMaxChars" type="number" min="200" max="12000" value="4000" />
+              </label>
+              <div style="display:flex;align-items:flex-end;padding-bottom:6px">
+                <label class="check"><input id="hotEnabled" type="checkbox" checked /> Đang bật (Enabled)</label>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <label class="field" style="margin-bottom:10px">
+          Nội dung đang lưu / xem trước (gửi thẳng tới LLM — 0 Vector Store)
+          <textarea id="hotContentPreview" rows="10" placeholder="Bấm 'Đọc &amp; Xem trước Link' hoặc nhập nhanh Markdown tại đây..."></textarea>
+        </label>
+
+        <div class="row between">
+          <div class="row">
+            <button class="btn primary" id="saveHotBtn">Lưu &amp; Đồng bộ</button>
+            <button class="btn" id="syncOneHotBtn">Đồng bộ ngay</button>
+            <button class="btn sm" id="copyHotTagBtn">Copy {{hot:id}}</button>
+            <span id="hotStats" class="muted"></span>
+          </div>
+          <button class="btn danger" id="deleteHotBtn">Xóa</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
