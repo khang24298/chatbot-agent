@@ -117,7 +117,7 @@
     },
     after: {
       reply:
-        "Dạ chạy mượt trên MacBook M1 (Apple Silicon) luôn anh/chị ạ, cài mất khoảng 2 phút và không tốn RAM. Mình gửi em nhắn link cài bản Mac cho anh/chị nhé?",
+        "Dạ chạy mượt trên MacBook M1 (Apple Silicon) luôn anh/chị ạ, cài mất khoảng 2 phút và không tốn RAM. Em gửi mình link tải https://chat-agent.vietclans.org/downloads/macos nhé ạ.",
       note: "Sau 1 cú bấm “Dạy Bot / Lưu câu mẫu”: trả lời đúng trọng tâm, đúng văn phong shop.",
     },
   };
