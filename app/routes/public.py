@@ -42,6 +42,8 @@ from app.conversations.turns import (
     record_agent_turn,
     to_chat_history,
 )
+from app.learning.proactive import trigger_widget_proactive_followup
+from app.learning.signals import capture_implicit_turn_signal
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import (
     FlaggedConversationAlert,
@@ -117,6 +119,10 @@ class FeedbackBody(BaseModel):
     message_id: str = Field(..., alias="messageId", min_length=4, max_length=128)
     rating: Literal["up", "down"]
     note: str | None = Field(default=None, max_length=1000)
+
+
+class ProactiveBody(BaseModel):
+    last_message_id: str = Field(..., alias="lastMessageId", min_length=4, max_length=128)
 
 
 def _validate_images(
@@ -393,6 +399,18 @@ async def post_chat(request: Request, background_tasks: BackgroundTasks) -> Resp
                 (bot.principal.cache_scope, user_msg_id, assistant_msg_id),
                 commit=True,
             )
+        await capture_implicit_turn_signal(
+            rt.db,
+            session_id=session.sid,
+            user_text=message_text,
+            trigger_message_id=user_msg_id,
+            current_assistant_message_id=assistant_msg_id,
+            lang=result.lang,
+            channel="website",
+            decision=result.decision,
+            understanding=result.turn_plan.understanding if result.turn_plan else None,
+            now=rt.now_dt(),
+        )
 
     async def _keep_unanswered() -> None:
         await keep_unanswered(
@@ -637,3 +655,33 @@ async def post_chat_feedback(request: Request) -> JSONResponse:
             "alertDispatched": notified,
         }
     )
+
+
+@router.post("/api/chat/proactive")
+async def post_proactive(request: Request) -> Response:
+    rt = get_runtime(request)
+    token = extract_bearer_token(request.headers.get("authorization"))
+    session = verify_session_token(
+        token=token,
+        secret=rt.config.session_hmac_secret,
+        now_ms=rt.now_ms(),
+    )
+    if session is None:
+        return JSONResponse(
+            {"error": "Invalid or expired session token"},
+            status_code=401,
+        )
+
+    try:
+        raw = await request.json()
+        parsed = ProactiveBody.model_validate(raw)
+    except (ValueError, ValidationError):
+        return JSONResponse({"error": "Invalid proactive payload"}, status_code=400)
+
+    result = await trigger_widget_proactive_followup(
+        rt,
+        session_id=session.sid,
+        last_message_id=parsed.last_message_id,
+        now=rt.now_dt(),
+    )
+    return JSONResponse(result)

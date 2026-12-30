@@ -1,0 +1,156 @@
+<!-- TAB: ACTIVE LEARNING -->
+<section id="tab-learning" class="panel">
+  <!-- KPI Strip & Actions -->
+  <div class="grid-4" style="margin-bottom:12px">
+    <div class="card learning-kpi-card">
+      <div class="muted">Cần sửa (Chờ duyệt)</div>
+      <div class="learning-kpi-val" id="learnKpiFixes">0</div>
+    </div>
+    <div class="card learning-kpi-card">
+      <div class="muted">Đáng khen (Chờ duyệt)</div>
+      <div class="learning-kpi-val" id="learnKpiWins">0</div>
+    </div>
+    <div class="card learning-kpi-card">
+      <div class="muted">Đã áp dụng (7 ngày)</div>
+      <div class="learning-kpi-val" id="learnKpiApplied">0</div>
+    </div>
+    <div class="card learning-kpi-card">
+      <div class="muted">Lần tổng hợp gần nhất</div>
+      <div class="learning-kpi-sub" id="learnKpiLastRun">Chưa có</div>
+    </div>
+  </div>
+
+  <!-- Action & Filter Bar -->
+  <div class="card" style="padding:10px 14px;margin-bottom:12px">
+    <div class="row between" style="flex-wrap:wrap;gap:8px">
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <div class="segmented" role="group" aria-label="Lọc đề xuất Active Learning">
+          <button class="btn sm primary" data-learn-filter="fixes">Cần sửa (Fixes)</button>
+          <button class="btn sm" data-learn-filter="wins">Đáng khen (Wins)</button>
+          <button class="btn sm" data-learn-filter="applied">Đã áp dụng</button>
+          <button class="btn sm" data-learn-filter="rejected">Đã từ chối</button>
+        </div>
+        <select id="learnTargetFilter" class="inline" aria-label="Mục tiêu cập nhật">
+          <option value="all">Tất cả mục tiêu</option>
+          <option value="kb">Knowledge Base (KB)</option>
+          <option value="hot_data">Hot-Data</option>
+          <option value="persona">Persona &amp; Playbook</option>
+          <option value="golden_qa">Golden Q&amp;A</option>
+        </select>
+      </div>
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <button class="btn sm" id="learnReloadBtn" type="button">Làm mới</button>
+        <button class="btn sm" id="learnToggleSettingsBtn" type="button">Cài đặt Learning &amp; Proactive</button>
+        <button class="btn sm primary" id="learnRunNowBtn" type="button" data-perm="learning:write">Chạy tổng hợp ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Background Synthesis Status Banner -->
+  <div id="learnRunStatusBanner" class="learning-run-banner" role="status" aria-live="polite" style="display:none">
+    <span class="learn-spinner" aria-hidden="true"></span>
+    <span id="learnRunStatusText"></span>
+  </div>
+
+  <!-- Settings Panel (Collapsible) -->
+  <div id="learnSettingsPanel" class="card" style="display:none;margin-bottom:12px">
+    <div class="row between" style="margin-bottom:10px">
+      <h3 style="margin:0">Cấu hình Active Learning &amp; Hỏi thăm chủ động (Proactive)</h3>
+      <button class="btn sm" id="learnCloseSettingsBtn" type="button">Đóng</button>
+    </div>
+    <div class="grid-2" style="gap:16px">
+      <div>
+        <h4 style="margin:0 0 8px">Active Learning (Tổng hợp hằng ngày)</h4>
+        <label class="row" style="gap:8px;margin-bottom:8px">
+          <input type="checkbox" id="learnCfgEnabled" />
+          <span>Bật tự động tổng hợp hằng ngày</span>
+        </label>
+        <label class="row" style="gap:8px;margin-bottom:8px">
+          <input type="checkbox" id="learnCfgImplicit" />
+          <span>Bắt tín hiệu ngầm (Decision + LLM)</span>
+        </label>
+        <label class="row" style="gap:8px;margin-bottom:8px">
+          <input type="checkbox" id="learnCfgEmailDigest" />
+          <span>Gửi email báo cáo tổng hợp hằng ngày</span>
+        </label>
+        <div class="grid-2" style="gap:8px">
+          <label class="field">Giờ chạy (0–23)
+            <input id="learnCfgHour" type="number" min="0" max="23" />
+          </label>
+          <label class="field">Múi giờ
+            <input id="learnCfgTimezone" type="text" placeholder="Asia/Ho_Chi_Minh" />
+          </label>
+          <label class="field">Số hội thoại tối đa/lần
+            <input id="learnCfgMaxConv" type="number" min="1" max="200" />
+          </label>
+          <label class="field">Số tín hiệu tối đa/lần
+            <input id="learnCfgMaxSignals" type="number" min="1" max="300" />
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 8px">Proactive Follow-Up (Hỏi thăm khi khách im lặng)</h4>
+        <label class="row" style="gap:8px;margin-bottom:8px">
+          <input type="checkbox" id="learnCfgWidgetEnabled" />
+          <span>Bật hỏi thăm trên Web Widget</span>
+        </label>
+        <label class="row" style="gap:8px;margin-bottom:8px">
+          <input type="checkbox" id="learnCfgChannelsEnabled" />
+          <span>Bật hỏi thăm trên Kênh chat (Zalo, v.v.)</span>
+        </label>
+        <div class="grid-3" style="gap:8px">
+          <label class="field">Chờ Widget (giây)
+            <input id="learnCfgWidgetIdle" type="number" min="30" max="600" />
+          </label>
+          <label class="field">Chờ Kênh (phút)
+            <input id="learnCfgChannelIdle" type="number" min="5" max="180" />
+          </label>
+          <label class="field">Độ dài tối thiểu (ký tự)
+            <input id="learnCfgMinChars" type="number" min="20" max="500" />
+          </label>
+          <label class="field">Tối đa Widget/phiên
+            <input id="learnCfgWidgetMax" type="number" min="1" max="5" />
+          </label>
+          <label class="field">Tối đa Kênh/phiên
+            <input id="learnCfgChannelMax" type="number" min="1" max="5" />
+          </label>
+          <label class="field">Cửa sổ Kênh (giờ)
+            <input id="learnCfgChannelWindow" type="number" min="1" max="72" />
+          </label>
+          <label class="field">Giờ bắt đầu
+            <input id="learnCfgActiveStart" type="text" placeholder="08:00" />
+          </label>
+          <label class="field">Giờ kết thúc
+            <input id="learnCfgActiveEnd" type="text" placeholder="21:30" />
+          </label>
+          <label class="field">Chế độ sinh câu
+            <select id="learnCfgGenMode">
+              <option value="template">Template (Nhanh, cố định)</option>
+              <option value="llm">LLM (Tự nhiên theo ngữ cảnh)</option>
+            </select>
+          </label>
+        </div>
+        <label class="field" style="margin-top:8px">Prompt tùy chỉnh (chế độ LLM)
+          <textarea id="learnCfgCustomPrompt" rows="2" placeholder="Hướng dẫn thêm cho câu hỏi thăm..."></textarea>
+        </label>
+      </div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px">
+      <button class="btn primary" id="learnSaveConfigBtn" type="button" data-perm="learning:write">Lưu cấu hình</button>
+    </div>
+  </div>
+
+  <!-- Master-Detail Proposal Queue & Editor -->
+  <div class="inbox-split">
+    <div class="inbox-list-pane">
+      <div id="learnProposalList"></div>
+    </div>
+    <div class="inbox-detail-pane" id="learnDetailPane">
+      <div class="empty-state">
+        <strong>Chọn một đề xuất bên trái</strong>
+        <span>Xem chẩn đoán, bằng chứng hội thoại, chỉnh sửa nội dung đề xuất và duyệt áp dụng hoặc hoàn tác.</span>
+      </div>
+    </div>
+  </div>
+</section>

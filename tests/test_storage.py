@@ -116,6 +116,7 @@ class TestDatabaseMigrationsAndFTS5:
                 "0008_channel_persona.sql",
                 "0009_channel_human_takeover.sql",
                 "0010_agent_config_and_chat_roles.sql",
+                "0011_active_learning.sql",
             ]
 
             # Second run must be a no-op

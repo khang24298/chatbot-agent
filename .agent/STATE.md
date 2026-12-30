@@ -1,9 +1,9 @@
 # Workspace State — support-agent-docker
 
-- **Updated:** 2026-12-26 (Gemini Web)
-- **Status:** `FOUNDATION DONE — READY FOR RELEASE 1.1`
-- **Active Goal:** Make the product usable by small and medium businesses other than Local MCP.
-- **Active Plan:** `BM-106` (`docs/RELEASE-PLAN-SMB.md`; Q1 to Q3 decided 2026-12-25, section 3 done)
+- **Updated:** 2026-12-30 (Gemini Web)
+- **Status:** `COMPLETED — ACTIVE LEARNING & PROACTIVE FOLLOW-UP`
+- **Active Goal:** Implement Active Learning & Continuous Improvement + Proactive User Follow-Up (approved-by-admin KB/Hot-Data/Persona/Golden Q&A updates).
+- **Active Plan:** `BM-114` (`docs/ACTIVE-LEARNING-DESIGN.md`) & `BM-115` (`docs/ACTIVE-LEARNING-PLAN.md`, COMPLETED Phases 1–5); SMB roadmap remains `BM-106`.
 
 ## Locked Decisions (Active Only)
 - **D-01:** Standalone repo at `/home/khangnt/project/support-agent-docker`; never modify the Cloudflare edition at `/home/khangnt/project/support-agent` (called `local-mcp-support-agent` in older docs).
@@ -39,8 +39,16 @@
 - [x] **KB 3-Tier Volatility Architecture (2026-12-26, `bf59ddd`, `BM-110`/`BM-111`):** Ported CF `af68eb1` to Docker — synced 10 `kb/` + `kb/support/` docs (`{{hot:...}}` bridges, incl. `13-support-dung-hieu-qua.md`) & 3 `kb-hot/` live docs, slimmed `app/agent/product_facts.py` to v1.2.7 (preserving `COMMERCIAL_TERMS_VI/EN`), added `--delta`/`--prune`/`--file`/`--dry-run`/`--db` to `scripts/ingest_kb.py`, added `scripts/push_hot_data.py`, committed `bf59ddd`, and synced `data/support-agent.db` (`kbVersion=e0191e0ab5a7`, `hotVersion=h27372a6d56a`).
 - [x] **Multi-Channel Live Admin Reply & Human Takeover (2026-12-26, `BM-112`/`BM-113`):** Ported CF `e46b501` & `634b1fd` generalized under `D-06` — `migrations/0009_channel_human_takeover.sql`, `ChannelAdapter.rich_format`, `to_zalo_markdown` + `ZaloBotAdapter` `parse_mode: "markdown"`, `ChannelWorker` pause gate, `POST /api/admin/conversations/{session_id}/reply` & `/bot-pause` (RBAC `conversations:write`), channel-agnostic Admin UI Takeover Bar + Rich Text Editor + 8s polling, and `tests/test_channel_admin_reply.py`. Verified `ruff check`/`format` clean + `1047/1047` pytest passing (uncommitted).
 
+- [x] **Active Learning Phase 1 (`BM-115`, `dj_31d37462`):** Schema `0011`, config store, real-time signal detection & hooks (`ruff` clean + `49/49` pytest passing, uncommitted).
+- [x] **Active Learning Phase 2 (`BM-115`, `dj_1157087c`):** Daily Synthesis Engine, Atomic Apply/Rollback, Digest Email & APScheduler hook (`ruff` clean + `65/65` pytest passing, uncommitted).
+- [x] **Active Learning Phase 3 (`BM-115`, `dj_f180d629`):** Proactive Follow-Up (Widget + channel-agnostic sweep, `static/widget.js` rebuilt, `ruff` + `41/41` pytest passing, uncommitted).
+- [x] **Active Learning Phase 4 (`BM-115`, `dj_5c021539`):** Admin RBAC (`learning:read`/`learning:write`), `/api/admin/learning/*` routes, modular Active Learning UI tab (`ruff` + `22/22` pytest passing, uncommitted).
+- [x] **Active Learning Phase 5 + Live Docker Deploy (`BM-115`):** Synced `README.md`/`.env.example`, hardened `synthesizer.py` & `fallback_router.py`, verified `ruff` + `1143/1143` pytest + `13/13` isolated UAT on NVIDIA `nemotron-3.5-super-vl-120b-a12b`; backed up DB (`data/backup-before-active-learning.db`), rebuilt `:latest` & restarted `local-mcp-support-agent` healthy on `:8000` with `0011` applied (uncommitted).
+- [x] **Active Learning Background Run (`BM-115`, 2026-12-30):** Converted `POST /api/admin/learning/run` (non-`dryRun`) to background `202 Accepted` (`rt.schedule_background`), `409` overlap lock, 15m stale recovery, unified `#learnRunStatusBanner` + `.learn-spinner` + 3s poll + completion/failure toast (`ruff` + Admin HTML/JS syntax + `1144/1144` full pytest passing); rebuilt `:latest` (`d7e4bbda1833`) & restarted `local-mcp-support-agent` live on `:8000` (uncommitted).
+- [x] **Proactive Level B (`BM-115`, 2026-12-30):** Removed quality-rating asks/chips (`feedback_up`/`feedback_down`) from proactive follow-ups (kept only `🔧 Vẫn đang vướng`), forbade rating asks in LLM proactive prompt, and set `widgetEnabled=False` & `channelsEnabled=False` by default (`ruff` clean + `1144/1144` full pytest passing); rebuilt `:latest` (`2ee23f33c005`) & restarted `local-mcp-support-agent` live on `:8000`. <-- CURRENT
+
 ## Blockers
 - None for release 1.1. Q4 to Q6 in the plan are open and block later releases.
 
 ## Next Action
-Release 1.1, section 4 of the plan.
+Resume SMB Release 1.1 section 4 (or tune `max_tokens` for reasoning models in synthesis if needed).

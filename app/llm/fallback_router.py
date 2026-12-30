@@ -319,9 +319,13 @@ class FallbackLLMRouter:
                             cache_key=req.cache_key,
                             stream=req.stream,
                             timeout_ms=(
-                                route.timeout_ms
-                                if route.timeout_ms is not None
-                                else (req.timeout_ms or DEFAULT_ROUTE_TIMEOUT_MS)
+                                req.timeout_ms
+                                if req.timeout_ms is not None
+                                else (
+                                    route.timeout_ms
+                                    if route.timeout_ms is not None
+                                    else DEFAULT_ROUTE_TIMEOUT_MS
+                                )
                             ),
                         )
                         response = await adapter.complete(route_req)
@@ -497,9 +501,13 @@ class FallbackLLMRouter:
                     cache_key=req.cache_key,
                     stream=True,
                     timeout_ms=(
-                        route.timeout_ms
-                        if route.timeout_ms is not None
-                        else (req.timeout_ms or DEFAULT_ROUTE_TIMEOUT_MS)
+                        req.timeout_ms
+                        if req.timeout_ms is not None
+                        else (
+                            route.timeout_ms
+                            if route.timeout_ms is not None
+                            else DEFAULT_ROUTE_TIMEOUT_MS
+                        )
                     ),
                 )
 

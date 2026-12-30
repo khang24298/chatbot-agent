@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.cache.answer_version import resolve_answer_cache_version
 from app.cache.exact_cache import delete_exact_cache
 from app.cache.semantic_cache import purge_semantic_cache_by_query
+from app.learning.signals import record_learning_signal
 from app.llm.types import SupportLang
 from app.persona.types import AgentPersonaConfig
 from app.rag.vietnamese import fold_vietnamese
@@ -409,6 +410,52 @@ async def flag_conversation(db: Database, *, session_id: str, reason: str, now: 
         (reason, iso_utc(now), session_id),
         commit=True,
     )
+    try:
+        conv = await db.fetchone(
+            "SELECT lang, channel, last_user_message FROM conversations WHERE session_id = ?",
+            (session_id,),
+        )
+        last_assistant = await db.fetchone(
+            """SELECT id, content, created_at
+               FROM conversation_messages
+               WHERE session_id = ? AND role = 'assistant'
+               ORDER BY created_at DESC, rowid DESC
+               LIMIT 1""",
+            (session_id,),
+        )
+        last_user = None
+        if last_assistant is not None:
+            last_user = await db.fetchone(
+                """SELECT content
+                   FROM conversation_messages
+                   WHERE session_id = ? AND role = 'user' AND created_at <= ?
+                   ORDER BY created_at DESC, rowid DESC
+                   LIMIT 1""",
+                (session_id, last_assistant["created_at"]),
+            )
+        await record_learning_signal(
+            db,
+            session_id=session_id,
+            signal_type="flagged",
+            message_id=str(last_assistant["id"]) if last_assistant else None,
+            lang=str(conv["lang"]) if conv and conv.get("lang") else "vi",
+            channel=str(conv["channel"]) if conv and conv.get("channel") else "website",
+            confidence=1.0,
+            reason=reason,
+            user_question=(
+                str(last_user["content"])
+                if last_user
+                else (
+                    str(conv["last_user_message"])
+                    if conv and conv.get("last_user_message")
+                    else None
+                )
+            ),
+            assistant_answer=str(last_assistant["content"]) if last_assistant else None,
+            now=now,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("conversations: failed to record flagged learning signal: %s", exc)
 
 
 async def record_message_feedback(
@@ -446,7 +493,7 @@ async def record_message_feedback(
 
         should_flag = rating == "down"
         conv = await db.fetchone(
-            """SELECT session_id, lang, last_user_message, notified_at
+            """SELECT session_id, lang, channel, last_user_message, notified_at
                FROM conversations
                WHERE session_id = ?""",
             (session_id,),
@@ -480,6 +527,30 @@ async def record_message_feedback(
             (session_id, msg["created_at"]),
         )
 
+    user_question = str(
+        (prev_user_msg or {}).get("content") or (conv or {}).get("last_user_message") or ""
+    )
+    assistant_answer = str(msg.get("content") or "")
+    conv_lang = str(conv["lang"]) if conv and conv.get("lang") else "vi"
+    conv_channel = str(conv["channel"]) if conv and conv.get("channel") else "website"
+
+    try:
+        await record_learning_signal(
+            db,
+            session_id=session_id,
+            signal_type="rating_down" if rating == "down" else "rating_up",
+            message_id=message_id,
+            lang=conv_lang,
+            channel=conv_channel,
+            confidence=1.0,
+            reason=(note or "").strip() or None,
+            user_question=user_question or None,
+            assistant_answer=assistant_answer or None,
+            now=now,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("conversations: failed to record feedback learning signal: %s", exc)
+
     already_notified = rated_the_same and not note
     return FeedbackOutcome(
         ok=True,
@@ -487,11 +558,9 @@ async def record_message_feedback(
         should_notify=(should_flag or notify_on_rating == "all") and not already_notified,
         already_notified=already_notified,
         session_id=session_id,
-        lang=str(conv["lang"]) if conv and conv.get("lang") else "vi",
-        user_question=str(
-            (prev_user_msg or {}).get("content") or (conv or {}).get("last_user_message") or ""
-        ),
-        assistant_answer=str(msg.get("content") or ""),
+        lang=conv_lang,
+        user_question=user_question,
+        assistant_answer=assistant_answer,
         model=msg.get("model"),
         provider=msg.get("provider"),
     )

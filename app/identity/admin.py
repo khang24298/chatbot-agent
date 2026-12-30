@@ -44,6 +44,8 @@ Permission = Literal[
     "metrics:read",
     "audit:read",
     "access:manage",
+    "learning:read",
+    "learning:write",
 ]
 
 # Anything a role does not list is denied.
@@ -68,12 +70,23 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             "roles:read",
             "roles:write",
             "channels:read",
+            "learning:read",
+            "learning:write",
         }
     ),
     "agent": frozenset(
-        {"self:read", "conversations:read", "conversations:write", "golden:read", "roles:read"}
+        {
+            "self:read",
+            "conversations:read",
+            "conversations:write",
+            "golden:read",
+            "roles:read",
+            "learning:read",
+        }
     ),
-    "auditor": frozenset({"self:read", "audit:read", "metrics:read", "roles:read"}),
+    "auditor": frozenset(
+        {"self:read", "audit:read", "metrics:read", "roles:read", "learning:read"}
+    ),
 }
 
 TOKEN_PREFIX = "adm_"

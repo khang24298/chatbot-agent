@@ -17,6 +17,8 @@ from app.channels.registry import ChannelRegistry, discover_adapters
 from app.channels.worker import ChannelWorker
 from app.config import AppConfig, load_config
 from app.hot_data.store import sync_due_hot_data_sources
+from app.learning.proactive import run_channel_proactive_sweep
+from app.learning.synthesizer import check_and_run_daily_learning
 from app.llm.types import EmbeddingAdapter
 from app.rag.gdrive_sync import sync_google_drive_kb
 from app.routes import AgentDepsFactory, AppRuntime
@@ -26,6 +28,7 @@ from app.routes.admin_codex import router as admin_codex_router
 from app.routes.admin_conversations import router as admin_conversations_router
 from app.routes.admin_core import router as admin_core_router
 from app.routes.admin_kb import router as admin_kb_router
+from app.routes.admin_learning import router as admin_learning_router
 from app.routes.admin_roles import router as admin_roles_router
 from app.routes.admin_sales import router as admin_sales_router
 from app.routes.channels import router as channels_router
@@ -95,6 +98,18 @@ async def run_scheduled_sync(rt: AppRuntime) -> dict[str, Any]:
     return summary
 
 
+async def run_scheduled_proactive_sweep(
+    rt: AppRuntime,
+    worker: ChannelWorker,
+) -> dict[str, Any]:
+    """Periodic 5-minute cron job: channel-agnostic proactive follow-up sweep."""
+    try:
+        return await run_channel_proactive_sweep(rt, worker=worker, now=rt.now_dt())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Proactive channel sweep failed: %s", exc)
+        return {"scanned": 0, "sent": 0, "skipped": 0, "errors": 1, "error": str(exc)}
+
+
 def create_app(
     *,
     config: AppConfig | None = None,
@@ -133,6 +148,8 @@ def create_app(
         static_dir=static_dir or (Path(__file__).resolve().parents[1] / "static"),
     )
 
+    channel_worker = ChannelWorker(runtime, channel_registry or discover_adapters())
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if owns_db:
@@ -140,20 +157,39 @@ def create_app(
             await database.migrate()
 
         scheduler: AsyncIOScheduler | None = None
-        if enable_scheduler and cfg.cron_interval_minutes > 0:
+        if enable_scheduler:
             scheduler = AsyncIOScheduler()
+            if cfg.cron_interval_minutes > 0:
+                scheduler.add_job(
+                    run_scheduled_sync,
+                    "interval",
+                    minutes=cfg.cron_interval_minutes,
+                    args=[runtime],
+                    id="periodic_sync",
+                    replace_existing=True,
+                    max_instances=1,
+                )
             scheduler.add_job(
-                run_scheduled_sync,
+                check_and_run_daily_learning,
                 "interval",
-                minutes=cfg.cron_interval_minutes,
+                hours=1,
                 args=[runtime],
-                id="periodic_sync",
+                id="active_learning_daily",
+                replace_existing=True,
+                max_instances=1,
+            )
+            scheduler.add_job(
+                run_scheduled_proactive_sweep,
+                "interval",
+                minutes=5,
+                args=[runtime, channel_worker],
+                id="proactive_channel_sweep",
                 replace_existing=True,
                 max_instances=1,
             )
             scheduler.start()
             logger.info(
-                "APScheduler started: periodic_sync every %d minute(s).",
+                "APScheduler started: periodic_sync=%dm, active_learning_daily=1h, proactive_sweep=5m.",
                 cfg.cron_interval_minutes,
             )
 
@@ -173,7 +209,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.runtime = runtime
-    app.state.channel_worker = ChannelWorker(runtime, channel_registry or discover_adapters())
+    app.state.channel_worker = channel_worker
 
     app.add_middleware(AdminAuditMiddleware)
     app.add_middleware(StrictCORSMiddleware, allowed_origins=cfg.allowed_origins)
@@ -188,6 +224,7 @@ def create_app(
     app.include_router(hot_data_router)
     app.include_router(admin_bots_router)
     app.include_router(admin_roles_router)
+    app.include_router(admin_learning_router)
     app.include_router(channels_router)
 
     return app

@@ -134,6 +134,7 @@
         persona: "savePersonaBtn",
         kb: $("kbSubHot") && $("kbSubHot").style.display !== "none" ? "saveHotBtn" : "saveDocBtn",
         bots: $("botsSubRoles") && $("botsSubRoles").style.display !== "none" ? "saveRoleBtn" : "saveAgentBtn",
+        learning: "learnSaveConfigBtn",
       };
       const targetId = map[tab];
       if (targetId && $(targetId) && !$(targetId).classList.contains("perm-hidden")) {

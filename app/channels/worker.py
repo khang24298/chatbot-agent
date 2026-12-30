@@ -64,6 +64,7 @@ from app.conversations.turns import (
     record_agent_turn,
     to_chat_history,
 )
+from app.learning.signals import capture_implicit_turn_signal
 from app.llm.types import ImageAttachment, SupportLang
 from app.notify.email import send_channel_quota_alert
 from app.routes import AppRuntime
@@ -556,6 +557,18 @@ class ChannelWorker:
             await self._tag_message_policy_scope(
                 (user_msg_id, assistant_msg_id),
                 bot.principal.cache_scope,
+            )
+            await capture_implicit_turn_signal(
+                rt.db,
+                session_id=turn.session_id,
+                user_text=logged,
+                trigger_message_id=user_msg_id,
+                current_assistant_message_id=assistant_msg_id,
+                lang=result.lang,
+                channel=turn.origin.channel,
+                decision=result.decision,
+                understanding=result.turn_plan.understanding if result.turn_plan else None,
+                now=rt.now_dt(),
             )
         else:
             # An answer the customer never saw must not show up in the log or in later context.

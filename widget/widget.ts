@@ -9,6 +9,13 @@ interface PendingImg {
   preview: string;
 }
 
+interface ProactiveQuickAction {
+  id: string;
+  label: string;
+  action: "feedback_up" | "prefill" | "feedback_down";
+  prompt?: string;
+}
+
 interface ChatMsg {
   role: "user" | "assistant";
   text: string;
@@ -20,6 +27,10 @@ interface ChatMsg {
   feedbackSent?: boolean;
   feedbackHandoffShown?: boolean;
   pending?: boolean;
+  isProactive?: boolean;
+  proactiveTargetId?: string;
+  quickActions?: ProactiveQuickAction[];
+  quickActionUsed?: boolean;
 }
 
 interface HandoffCard {
@@ -79,6 +90,7 @@ interface WidgetCopy {
 const MAX_IMAGES = 3;
 const MAX_IMG_EDGE = 1280;
 const ALLOWED_IMG_MIMES = new Set<string>(["image/png", "image/jpeg", "image/webp"]);
+const DEFAULT_PROACTIVE_IDLE_SECONDS = 90;
 
 const TG_HANDLE = "@khangnguyen81";
 const TG_URL = "https://t.me/khangnguyen81";
@@ -209,6 +221,7 @@ const STYLES = `
 .msgs{flex:1;overflow-y:auto;padding:14px;background:#f8fafc;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:88%;padding:9px 12px;border-radius:14px;font-size:13.5px;line-height:1.5;word-wrap:break-word;overflow-wrap:anywhere}
 .msg.bot{align-self:flex-start;background:#fff;border:1px solid #e2e8f0;color:#0f172a;border-bottom-left-radius:4px}
+.msg.bot.proactive{background:#f5f3ff;border-color:#ddd6fe}
 .msg.user{align-self:flex-end;background:#4f46e5;color:#fff;border-bottom-right-radius:4px}
 .msg p{margin:0 0 6px}.msg p:last-child{margin:0}
 .msg h3{margin:8px 0 4px;font-size:14px;font-weight:700;line-height:1.35;color:#0f172a}
@@ -260,6 +273,9 @@ const STYLES = `
 .fb-form{display:flex;gap:5px;width:100%;margin-top:4px}
 .fb-input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:7px;padding:5px 8px;font-size:12px;font-family:inherit}
 .fb-send{border:none;background:#4f46e5;color:#fff;border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.qa-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:6px;border-top:1px solid #ede9fe}
+.qa-btn{border:1px solid #c7d2fe;background:#fff;color:#3730a3;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:500;cursor:pointer;transition:background .15s ease,border-color .15s ease}
+.qa-btn:hover{background:#eef2ff;border-color:#818cf8}
 .typing{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:#64748b}
 .typing i{width:6px;height:6px;border-radius:50%;background:#94a3b8;display:inline-block;animation:b 1.1s infinite ease-in-out}
 .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
@@ -631,6 +647,14 @@ function mount(): void {
   let liveStreamMsg: ChatMsg | null = null;
   let pendingImages: PendingImg[] = [];
   let noteTimer: number | undefined;
+  let proactiveTimer: number | undefined;
+  let proactiveTargetMsgId: string | null = null;
+
+  const rawIdleAttr = Number(script?.dataset.proactiveIdleSeconds || "");
+  const proactiveIdleMs =
+    Number.isFinite(rawIdleAttr) && rawIdleAttr >= 30 && rawIdleAttr <= 600
+      ? rawIdleAttr * 1000
+      : DEFAULT_PROACTIVE_IDLE_SECONDS * 1000;
 
   try {
     const raw = sessionStorage.getItem(SESSION_KEY);
@@ -897,7 +921,7 @@ function mount(): void {
 
     for (const m of messages) {
       const bubble = document.createElement("div");
-      bubble.className = `msg ${m.role === "user" ? "user" : "bot"}`;
+      bubble.className = `msg ${m.role === "user" ? "user" : m.isProactive ? "bot proactive" : "bot"}`;
       if (m.role === "user") {
         if (m.images && m.images.length > 0) {
           const grid = document.createElement("div");
@@ -920,7 +944,10 @@ function mount(): void {
       } else {
         bubble.innerHTML = renderSafeMarkdown(m.text);
         if (m.handoff) bubble.appendChild(buildHandoffEl(m.handoff));
-        if (m.messageId) {
+        if (m.isProactive && m.quickActions && m.quickActions.length > 0 && !m.quickActionUsed) {
+          bubble.appendChild(buildQuickActionsEl(m));
+        }
+        if (m.messageId && !m.isProactive) {
           bubble.appendChild(buildFeedbackEl(m));
         }
       }
@@ -1182,6 +1209,7 @@ function mount(): void {
     note?: string,
   ): Promise<void> {
     if (!msg.messageId) return;
+    clearProactiveTimer(true);
     msg.rating = rating;
     if (rating === "down" && !note) {
       msg.feedbackOpen = true;
@@ -1286,9 +1314,125 @@ function mount(): void {
     return row;
   }
 
+  function clearProactiveTimer(clearTarget = false): void {
+    if (proactiveTimer !== undefined) {
+      window.clearTimeout(proactiveTimer);
+      proactiveTimer = undefined;
+    }
+    if (clearTarget) {
+      proactiveTargetMsgId = null;
+    }
+  }
+
+  function scheduleProactiveTimer(targetMsg: ChatMsg | undefined): void {
+    clearProactiveTimer(true);
+    if (
+      !targetMsg ||
+      targetMsg.role !== "assistant" ||
+      targetMsg.pending ||
+      targetMsg.isProactive ||
+      !targetMsg.messageId ||
+      targetMsg.rating ||
+      targetMsg.text.trim().length < 20
+    ) {
+      return;
+    }
+    const targetId = targetMsg.messageId;
+    proactiveTargetMsgId = targetId;
+    proactiveTimer = window.setTimeout(() => {
+      void triggerProactiveCheck(targetId);
+    }, proactiveIdleMs);
+  }
+
+  function resetProactiveTimerIfActive(): void {
+    if (!proactiveTargetMsgId || busy) return;
+    const last = messages[messages.length - 1];
+    if (!last || last.messageId !== proactiveTargetMsgId || last.rating) {
+      clearProactiveTimer(true);
+      return;
+    }
+    scheduleProactiveTimer(last);
+  }
+
+  async function triggerProactiveCheck(targetMessageId: string): Promise<void> {
+    clearProactiveTimer(true);
+    if (busy) return;
+    const last = messages[messages.length - 1];
+    if (!last || last.messageId !== targetMessageId || last.rating) return;
+
+    const token = await ensureSession(false);
+    if (!token) return;
+    try {
+      const res = await fetch(`${apiBase}/api/chat/proactive`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ lastMessageId: targetMessageId }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        sent?: boolean;
+        messageId?: string;
+        targetMessageId?: string;
+        content?: string;
+        quickActions?: ProactiveQuickAction[];
+      };
+      if (!data.sent || !data.content) return;
+      // Ensure user did not send another message while request was in flight
+      const latest = messages[messages.length - 1];
+      if (!latest || latest.messageId !== targetMessageId || latest.rating) return;
+      messages.push({
+        role: "assistant",
+        text: data.content,
+        isProactive: true,
+        proactiveTargetId: data.targetMessageId || targetMessageId,
+        quickActions: Array.isArray(data.quickActions) ? data.quickActions : [],
+      });
+      renderMessages();
+    } catch {
+      // Non-blocking proactive check
+    }
+  }
+
+  function buildQuickActionsEl(msg: ChatMsg): HTMLDivElement {
+    const row = document.createElement("div");
+    row.className = "qa-row";
+    for (const qa of msg.quickActions || []) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "qa-btn";
+      btn.textContent = qa.label;
+      btn.addEventListener("click", () => {
+        msg.quickActionUsed = true;
+        const target = msg.proactiveTargetId
+          ? messages.find((m) => m.messageId === msg.proactiveTargetId)
+          : undefined;
+        if (qa.action === "feedback_up") {
+          if (target) void submitFeedback(target, "up");
+          else renderMessages();
+        } else if (qa.action === "feedback_down") {
+          if (target) void submitFeedback(target, "down");
+          else renderMessages();
+        } else if (qa.action === "prefill") {
+          const prompt = qa.prompt ? `${qa.prompt} ` : "";
+          inputEl.value = prompt;
+          inputEl.style.height = "auto";
+          inputEl.style.height = `${Math.min(inputEl.scrollHeight, 96)}px`;
+          renderMessages();
+          inputEl.focus();
+        }
+      });
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
   async function sendMessage(raw: string): Promise<void> {
     const text = raw.trim();
     if ((!text && pendingImages.length === 0) || busy) return;
+    clearProactiveTimer(true);
 
     const historyPayload = messages.slice(-8).map((m) => ({
       role: m.role,
@@ -1323,6 +1467,7 @@ function mount(): void {
       busy = false;
       sendBtn.disabled = false;
       renderMessages();
+      scheduleProactiveTimer(messages[messages.length - 1]);
       if (open) inputEl.focus();
     }
   }
@@ -1357,6 +1502,7 @@ function mount(): void {
   closeBtn.addEventListener("click", () => setOpen(false));
   resetBtn.addEventListener("click", () => {
     // The server keeps the history by session, so a new conversation needs a new one.
+    clearProactiveTimer(true);
     saveSession(null);
     messages = [];
     pendingImages = [];
@@ -1400,6 +1546,10 @@ function mount(): void {
   inputEl.addEventListener("input", () => {
     inputEl.style.height = "auto";
     inputEl.style.height = `${Math.min(inputEl.scrollHeight, 96)}px`;
+    resetProactiveTimerIfActive();
+  });
+  inputEl.addEventListener("focus", () => {
+    resetProactiveTimerIfActive();
   });
   inputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {

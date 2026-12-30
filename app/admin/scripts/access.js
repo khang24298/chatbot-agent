@@ -99,6 +99,12 @@
     ["accessKeysWrap", "auditWrap", "convList", "vaultKeysWrap", "kbList", "gqaTableWrap", "channelsWrap", "agentList", "convChannel", "roleList", "userRolesTableWrap", "rolePreviewOut"].forEach((id) => { $(id).innerHTML = ""; });
     $("convDetailPane").innerHTML = '<div class="muted">Select a conversation on the left to inspect transcript and resolve flagged issues.</div>';
     $("flaggedBadge").style.display = "none";
+    if ($("learningBadge")) $("learningBadge").style.display = "none";
+    if ($("learnProposalList")) $("learnProposalList").innerHTML = "";
+    if ($("learnDetailPane")) {
+      $("learnDetailPane").innerHTML = '<div class="empty-state"><strong>Chọn một đề xuất bên trái</strong><span>Xem chẩn đoán, bằng chứng hội thoại, chỉnh sửa nội dung đề xuất và duyệt áp dụng hoặc hoàn tác.</span></div>';
+    }
+    selectedProposalId = null;
     closeChannelForm();
     closeAgentForm();
     closeRoleForm();
@@ -127,6 +133,7 @@
         ["router:read", loadDecisionConfig],
         ["kb:read", loadKbDocs],
         ["conversations:read", loadConversations],
+        ["learning:read", loadLearningAll],
         ["bots:read", loadBots],
         ["roles:read", loadRoles],
         ["persona:read", loadPersona],

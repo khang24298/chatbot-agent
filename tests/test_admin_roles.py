@@ -99,6 +99,16 @@ EXPECTED: dict[tuple[str, str], set[str]] = {
     ("PUT", "/api/admin/channels/{connection_id}/user-roles/{user_id}"): EDITING,
     ("DELETE", "/api/admin/channels/{connection_id}/user-roles/{user_id}"): EDITING,
     ("POST", "/api/admin/roles/preview"): ALL,
+    ("GET", "/api/admin/learning/overview"): ALL,
+    ("GET", "/api/admin/learning/proposals"): ALL,
+    ("GET", "/api/admin/learning/proposals/{proposal_id}"): ALL,
+    ("POST", "/api/admin/learning/proposals/{proposal_id}/approve"): EDITING,
+    ("POST", "/api/admin/learning/proposals/{proposal_id}/reject"): EDITING,
+    ("POST", "/api/admin/learning/proposals/{proposal_id}/rollback"): EDITING,
+    ("GET", "/api/admin/learning/signals"): ALL,
+    ("POST", "/api/admin/learning/run"): EDITING,
+    ("GET", "/api/admin/learning/config"): ALL,
+    ("PUT", "/api/admin/learning/config"): EDITING,
 }
 
 

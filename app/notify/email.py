@@ -89,7 +89,11 @@ class NotifyDeliveryResult:
 @dataclass(slots=True)
 class AdminMessage:
     event: Literal[
-        "conversation.flagged", "conversation.rated", "lead.created", "channel.quota_exceeded"
+        "conversation.flagged",
+        "conversation.rated",
+        "lead.created",
+        "channel.quota_exceeded",
+        "learning.daily_digest",
     ]
     subject: str
     html: str
@@ -458,3 +462,119 @@ async def notify_lead_once(
     else:
         logger.warning("lead-notify: %s", delivery.error)
     return delivery
+
+
+@dataclass(slots=True)
+class LearningDigestProposalSummary:
+    id: str
+    kind: str
+    target_type: str
+    priority: str
+    title: str
+
+
+@dataclass(slots=True)
+class LearningDailyDigest:
+    run_id: str
+    local_date: str
+    signals_scanned: int
+    signals_confirmed: int
+    signals_dismissed: int
+    proposals_created: int
+    proposals_merged: int
+    proposals: list[LearningDigestProposalSummary]
+    admin_url: str | None = None
+    timestamp: str = ""
+
+    def to_api_dict(self) -> dict[str, Any]:
+        return {
+            "runId": self.run_id,
+            "localDate": self.local_date,
+            "signalsScanned": self.signals_scanned,
+            "signalsConfirmed": self.signals_confirmed,
+            "signalsDismissed": self.signals_dismissed,
+            "proposalsCreated": self.proposals_created,
+            "proposalsMerged": self.proposals_merged,
+            "proposals": [
+                {
+                    "id": p.id,
+                    "kind": p.kind,
+                    "targetType": p.target_type,
+                    "priority": p.priority,
+                    "title": p.title,
+                }
+                for p in self.proposals
+            ],
+            "adminUrl": self.admin_url,
+            "timestamp": self.timestamp,
+        }
+
+
+async def send_learning_digest_email(
+    config: AppConfig,
+    digest: LearningDailyDigest,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> NotifyDeliveryResult:
+    """Send daily Active Learning synthesis digest email to admin."""
+    subject = (
+        f"[Local MCP Support] Active Learning Digest ({digest.local_date}): "
+        f"{digest.proposals_created} new proposal(s)"
+    )[:180]
+    lines = [
+        subject,
+        f"Run ID: {digest.run_id}",
+        f"Signals: {digest.signals_scanned} scanned, {digest.signals_confirmed} confirmed, "
+        f"{digest.signals_dismissed} dismissed",
+        f"Proposals: {digest.proposals_created} created, {digest.proposals_merged} merged",
+    ]
+    if digest.proposals:
+        lines.append("")
+        lines.append("Pending proposals:")
+        for p in digest.proposals[:15]:
+            lines.append(
+                f"- [{p.priority.upper()}][{p.kind}:{p.target_type}] {p.title} ({p.id[:8]})"
+            )
+    if digest.admin_url:
+        lines.append("")
+        lines.append(f"Review in Admin Console: {digest.admin_url}")
+
+    items_html = "".join(
+        f"<li><strong>[{_esc(p.priority.upper())}] [{_esc(p.kind)}:{_esc(p.target_type)}]</strong> "
+        f"{_esc(p.title)} <code>{_esc(p.id[:8])}</code></li>"
+        for p in digest.proposals[:15]
+    )
+    link_html = (
+        f'<p style="margin:16px 0"><a href="{_esc(digest.admin_url)}" '
+        'style="display:inline-block;padding:10px 16px;background:#2563eb;color:#fff;'
+        'text-decoration:none;border-radius:6px;font-weight:600">'
+        "Mở Active Learning trong Admin Console</a></p>"
+        if digest.admin_url
+        else ""
+    )
+    html_body = (
+        '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:640px;'
+        'color:#0f172a;line-height:1.5">\n'
+        f'  <h2 style="margin:0 0 12px;color:#2563eb">{_esc(subject)}</h2>\n'
+        f'  <p style="margin:0 0 12px;color:#475569;font-size:13px">Run: <code>{_esc(digest.run_id)}</code></p>\n'
+        "  <ul>"
+        f"    <li>Signals scanned: <strong>{digest.signals_scanned}</strong> "
+        f"(confirmed: {digest.signals_confirmed}, dismissed: {digest.signals_dismissed})</li>"
+        f"    <li>Proposals created: <strong>{digest.proposals_created}</strong>, "
+        f"merged: <strong>{digest.proposals_merged}</strong></li>"
+        "  </ul>\n"
+        f"  {f'<ul>{items_html}</ul>' if items_html else ''}\n"
+        f"  {link_html}\n"
+        "</div>"
+    )
+    return await deliver_to_admin(
+        config,
+        AdminMessage(
+            event="learning.daily_digest",
+            subject=subject,
+            html=html_body,
+            text="\n".join(lines),
+            payload=digest.to_api_dict(),
+        ),
+        http_client=http_client,
+    )

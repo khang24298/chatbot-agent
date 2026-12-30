@@ -20,6 +20,7 @@ Runs today for Local MCP. Not yet ready for other businesses; [docs/RELEASE-PLAN
 |---|---|
 | [SELF-HOST-GUIDE-VI.md](docs/SELF-HOST-GUIDE-VI.md) | Installing and running it (Vietnamese) |
 | [CHANNELS.md](docs/CHANNELS.md) | Developers: channels, custom agents, knowledge bases |
+| [ACTIVE-LEARNING-DESIGN.md](docs/ACTIVE-LEARNING-DESIGN.md) | Active Learning & Proactive Follow-Up architecture (closed-loop human-in-the-loop improvement) |
 | [RELEASE-PLAN-SMB.md](docs/RELEASE-PLAN-SMB.md) | Release plan for small and medium businesses (Vietnamese) |
 | [CHATBOT-CORE-DESIGN.md](docs/CHATBOT-CORE-DESIGN.md) | Longer-term design; its first table says what is built (Vietnamese) |
 | `DOCKER-PYTHON-*.md`, `SALES-QUALITY-*.md`, `AGENT-PROMPTS.md` | History: finished plans and their prompts |
@@ -95,6 +96,15 @@ All sales-quality features stay disabled by default (`mode: "cost-saver"`) so ex
 - **Lead Memory & Owner Lead Alerts:** Conversation lead state (`lead_state_json`, `sales_stage`) is saved with each turn, before the reply completes; owner alerts are sent afterwards. The Handoff Guard automatically creates a handoff card when the bot confirms escalation or a visitor shares a phone number / `ready_to_buy` signal, triggering deduplicated owner alerts (1-hour KV dedup, bypassed on phone numbers) via Resend, SMTP, or webhook.
 - **SSE Streaming (`POST /api/chat?stream=1`):** Streams `text/event-stream` frames (`event: status`, `event: delta`, `event: done`) while keeping standard JSON on `POST /api/chat`. Supported automatically by the bundled `static/widget.js` (with clickable links).
 
+## Active Learning & Proactive Follow-Up
+
+Human-in-the-loop continuous improvement and idle follow-ups, managed live in `/admin` -> **Active Learning** (`GET/PUT /api/admin/learning/config`, stored in SQLite `kb_meta`):
+
+- **Signal Capture (`learning_signals`):** Captures explicit flags (`flagged`), negative ratings (`rating_down`), positive ratings (`rating_up`), and real-time Decision + heuristic implicit dissatisfaction/praise (`implicit_dissatisfied`, `implicit_positive`) with zero extra LLM calls on the live chat path.
+- **Daily Synthesis Cron (`learning_proposals`):** An APScheduler daily job (default `02:00` Asia/Ho_Chi_Minh, plus manual **Chạy tổng hợp ngay** via `POST /api/admin/learning/run`) uses the LLM router to verify implicit signals, cluster recurring issues, and draft reviewable **Fixes** (from flags/dislikes/dissatisfaction) and **Wins** (from likes/praise) targeting `kb`, `hot_data`, `persona`, or `golden_qa`. Explicit flags, 👎, and 👍 are never dismissed.
+- **Admin Review, Atomic Apply & 1-Click Rollback:** Nothing is auto-applied. Admins inspect evidence links, edit diffs, and approve (`POST /api/admin/learning/proposals/{id}/approve`, enforcing both `learning:write` and the target resource's write permission), triggering normal re-chunking/re-embedding and cache invalidation while saving a `rollback_snapshot` for 1-click undo (`.../rollback`).
+- **Proactive Follow-Up (Widget + Channels):** After a substantive advisory/support reply, if the user stays idle without rating and the bot is not paused for human takeover, the website widget (`POST /api/chat/proactive`, default 90s idle) shows a contextual check-in with quick-action chips (`👍 Rõ ràng, hữu ích`, `🔧 Vẫn đang vướng`, `👎 Chưa đúng ý`), while a 5-minute channel-agnostic sweep sends bounded check-ins on connected channels within local active hours.
+
 ## Alerts and Flags
 
 Set `ADMIN_NOTIFY_EMAIL`: it has no default, and without it no email is sent. A webhook (`NOTIFY_WEBHOOK_URL`) works without it. While no alert can be sent, `/admin` shows a reminder.
@@ -135,7 +145,7 @@ If every route fails there is no model left to answer, so configure at least two
      -H "Authorization: Bearer $ADMIN_API_KEY"
    ```
 
-Migrations `0006` (document access, admin keys, audit log) and `0007` (channels, agents, knowledge bases) need no extra step. Existing documents stay public, and existing conversations are kept as channel `website`.
+Migrations `0006` (document access, admin keys, audit log), `0007`–`0010` (channels, agents, human takeover, chat roles), and `0011` (active learning tables & proactive tracking) need no extra step. Existing documents stay public, and existing conversations are kept as channel `website`.
 
 ## Backup & Restore SQLite
 

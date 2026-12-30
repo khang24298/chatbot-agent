@@ -12,6 +12,7 @@ _SCRIPTS_DIR = _ADMIN_DIR / "scripts"
 _TAB_SLOTS: tuple[tuple[str, str], ...] = (
     ("{{TAB_CONVERSATIONS}}", "tab_conversations.html"),
     ("{{TAB_KB}}", "tab_kb.html"),
+    ("{{TAB_LEARNING}}", "tab_learning.html"),
     ("{{TAB_BOTS}}", "tab_bots.html"),
     ("{{TAB_PERSONA}}", "tab_persona.html"),
     ("{{TAB_MODELS}}", "tab_models.html"),
@@ -23,6 +24,7 @@ _SCRIPT_ORDER: tuple[str, ...] = (
     "models.js",
     "kb.js",
     "conversations.js",
+    "learning.js",
     "bots.js",
     "persona.js",
     "access.js",

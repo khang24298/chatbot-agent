@@ -4,6 +4,8 @@
 - `BM-001` | `.agent/OVERVIEW.md` | `L1-L15` | `LOCKED` - Repo purpose, key paths, and hard invariants. *Read when:* cold-starting a session.
 
 ## 10 - Active Plans and Working Docs
+- `BM-114` | `docs/ACTIVE-LEARNING-DESIGN.md` | `ALL` | `ACTIVE` - Closed-loop Active Learning (Decision+LLM dissatisfaction, flags, likes -> daily synthesis -> Admin approve/edit/apply/rollback for KB/Hot-Data/Persona/Golden Q&A) + Proactive Follow-Up (Widget & Channels). *Read when:* implementing or reviewing Active Learning & Proactive Follow-Up.
+- `BM-115` | `docs/ACTIVE-LEARNING-PLAN.md` | `ALL` | `ACTIVE` - 5-phase Docker implementation plan & Verify Gates for Active Learning & Proactive Follow-Up. *Read when:* executing or resuming Active Learning work on support-agent-docker.
 - `BM-106` | `docs/RELEASE-PLAN-SMB.md` | `ALL` | `ACTIVE` - Releases 1.1 to 2.0 for small and medium businesses: all bots sell, shared inbox with human takeover, product catalog, channels, admin redesign. *Read when:* starting any new feature.
 - `BM-110` | `docs/KB-ARCHITECTURE-DESIGN.md` | `ALL` | `ACTIVE` - 3-Tier Volatility KB architecture (kb/ + kb/support/ + kb-hot/ + delta ingest + push_hot_data.py) for support-agent-docker. *Read when:* porting or updating KB volatility separation.
 - `BM-111` | `docs/KB-ARCHITECTURE-PLAN.md` | `ALL` | `ACTIVE` - Phased implementation plan & Verify Gates for 3-Tier KB architecture on support-agent-docker. *Read when:* executing or resuming the KB refactor.
